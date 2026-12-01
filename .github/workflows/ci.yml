@@ -252,6 +252,14 @@ jobs:
           CARGO_TARGET_DIR: ${{ github.workspace }}/runtime-target
         run: node --test edict/replace-range/tests/proof-harness.spec.mjs
 
+      - name: Verify the authored bounded read builds to Echo's retained package
+        working-directory: jedit
+        env:
+          EDICT_REPO: ${{ github.workspace }}/edict
+          ECHO_REPO: ${{ github.workspace }}/echo
+          CARGO_TARGET_DIR: ${{ github.workspace }}/runtime-target
+        run: node --test edict/bounded-read/tests/package-chain.spec.mjs
+
       - name: Verify authoritative checkouts remain clean
         run: |
           for repository in jedit edict echo; do

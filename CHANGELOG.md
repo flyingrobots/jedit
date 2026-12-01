@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Restored Jim's authored bounded read (`edict/bounded-read/`, the
+  `jedit.text.replace_range@1` atom read) and added it to the required package
+  chain. The pinned compiler and Echo provider build it to Echo's retained
+  bounded-read package byte for byte (SHA-256 `afd93170…`); a one-byte change
+  to the source or the lawpack configuration fails the chain. The ReplaceRange
+  locks were regenerated only for the changed CI workflow bytes.
+
 - Relocked Jedit to Echo main `d527f47176d506deae30d3ee4bbf36b924e7bb30` and
   Amblicit main `7dbcbc23d72705c5e224fc994a6c767881958912`, which carry the
   public rope prerequisites (ContentAddressV1 identity, typed-edge and guided

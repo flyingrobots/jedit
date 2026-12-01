@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0 OR LicenseRef-MIND-UCAL-1.0
+// © James Ross Ω FLYING•ROBOTS <https://github.com/flyingrobots>
+
+// Builds Jim's authored bounded read with the pinned Ambyte compiler and the
+// pinned Echo provider, and proves the package equals the one Echo retains as
+// its bounded-read fixture, byte for byte.
+//
+//   EDICT_REPO=DIR ECHO_REPO=DIR node edict/bounded-read/tests/package-chain.mjs
+//
+// The pins are the ReplaceRange toolchain lock's, so one relock moves both
+// applications. Prints `JEDIT_BOUNDED_READ_PACKAGE_OK <sha256>` on success.
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
+import { cp, mkdir, readFile, realpath, rm } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { buildCompiler } from "../../replace-range/tests/compiler.mjs";
+import { canonicalArtifactDigest } from "../../replace-range/tests/verification-evidence.mjs";
+
+const PACKAGE_DOMAIN = "echo.operation-package/v1";
+const PROVIDER_PACKAGE = path.join("schemas", "edict-provider", "package", "v1");
+export const PACKAGE_OK_MARKER = "JEDIT_BOUNDED_READ_PACKAGE_OK";
+
+function run(command, arguments_, options = {}) {
+  const result = spawnSync(command, arguments_, {
+    cwd: options.cwd,
+    encoding: "utf8",
+    input: options.input,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (result.error) {
+    throw result.error;
+  }
+  if (result.status !== 0) {
+    process.stderr.write(result.stdout ?? "");
+    process.stderr.write(result.stderr ?? "");
+    throw new Error(`${command} exited with status ${result.status}`);
+  }
+  return result.stdout.trim();
+}
+
+function sha256Hex(bytes) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+async function verifyGitCheckout(repository, expectedCommit, label) {
+  assert.ok(repository, `${label} repository path is required`);
+  const git = (...arguments_) => run("git", ["-C", repository, ...arguments_]);
+  assert.equal(
+    await realpath(git("rev-parse", "--show-toplevel")),
+    await realpath(repository),
+    `${label} path must be the checkout root`,
+  );
+  assert.equal(git("rev-parse", "HEAD"), expectedCommit, `${label} commit mismatch`);
+  assert.equal(
+    git("status", "--porcelain=v1", "--untracked-files=all"),
+    "",
+    `${label} checkout must be clean`,
+  );
+}
+
+function compile(compiler, applicationRoot, settings) {
+  run(compiler, [], {
+    cwd: applicationRoot,
+    input: `${JSON.stringify({
+      schema: "edict.compiler.settings/v1",
+      type: "compilerSettings",
+      operation: "build",
+      ...settings,
+    })}\n`,
+  });
+}
+
+/** The source must be Echo's retained fixture source, byte for byte. */
+async function verifySource(applicationRoot, echoRepository, lock) {
+  const source = await readFile(path.join(applicationRoot, lock.source.path));
+  const echoSource = await readFile(path.join(echoRepository, lock.source.echoFixture));
+  assert.equal(sha256Hex(source), lock.source.sha256, "authored source differs from the build lock");
+  assert.ok(source.equals(echoSource), "authored source differs from Echo's fixture source");
+}
+
+/** Compares the built package with the lock and with Echo's retained bytes. */
+async function verifyPackage(packageBytes, echoRepository, lock) {
+  const expected = lock.executablePackage;
+  assert.equal(packageBytes.length, expected.byteLength, "package length differs from Echo's fixture");
+  assert.equal(sha256Hex(packageBytes), expected.rawSha256, "package SHA-256 differs from Echo's fixture");
+  assert.equal(
+    canonicalArtifactDigest(PACKAGE_DOMAIN, packageBytes).toString("hex"),
+    expected.digest.slice("sha256:".length),
+    "operation-package digest differs from Echo's fixture",
+  );
+  const retainedHex = await readFile(path.join(echoRepository, expected.echoRetainedHex), "utf8");
+  assert.ok(
+    packageBytes.equals(Buffer.from(retainedHex.trim(), "hex")),
+    "package bytes differ from Echo's retained package",
+  );
+}
+
+/** Builds the application under `applicationRoot` and returns the package path. */
+export async function buildBoundedRead({ applicationRoot, edictRepository, echoRepository }) {
+  const toolchain = JSON.parse(await readFile(
+    path.join(applicationRoot, "..", "replace-range", "edict.toolchain-lock.json"),
+    "utf8",
+  ));
+  const lock = JSON.parse(await readFile(path.join(applicationRoot, "edict.build-lock.json"), "utf8"));
+  assert.equal(lock.schema, "jedit.edict-bounded-read-build-lock/v1");
+  await verifyGitCheckout(edictRepository, toolchain.edict.commit, "Ambyte compiler");
+  await verifyGitCheckout(echoRepository, toolchain.echo.commit, "Echo");
+  await verifySource(applicationRoot, echoRepository, lock);
+
+  const compiler = buildCompiler(edictRepository, toolchain.rust.toolchain);
+  compile(compiler, applicationRoot, { lawpack: "edict.lawpack.json", checkOnly: true });
+  const buildRoot = path.join(applicationRoot, ".build");
+  const provider = path.join(buildRoot, "echo-provider");
+  const output = path.join(buildRoot, "application");
+  await rm(provider, { recursive: true, force: true });
+  await rm(output, { recursive: true, force: true });
+  await mkdir(provider, { recursive: true });
+  await cp(path.join(echoRepository, PROVIDER_PACKAGE), provider, { recursive: true });
+  compile(compiler, applicationRoot, { application: "edict.application.json" });
+
+  const packagePath = path.join(output, "executable-operation-package.cbor");
+  await verifyPackage(await readFile(packagePath), echoRepository, lock);
+  return { packagePath, sha256: lock.executablePackage.rawSha256 };
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const built = await buildBoundedRead({
+    applicationRoot: path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."),
+    edictRepository: process.env.EDICT_REPO,
+    echoRepository: process.env.ECHO_REPO,
+  });
+  process.stdout.write(`${PACKAGE_OK_MARKER} ${built.sha256}\n`);
+}

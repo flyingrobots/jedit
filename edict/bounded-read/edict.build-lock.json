@@ -1,0 +1,19 @@
+{
+  "schema": "jedit.edict-bounded-read-build-lock/v1",
+  "about": "Expected identities of Jim's bounded-read package. The values are Echo's, not this build's: they are copied from Echo's crates/warp-core/tests/fixtures/ambyte-node-atom-read/MANIFEST.json (Echo main 66307c28), and the package chain fails unless the freshly compiled package equals them and Echo's retained bytes at the pinned Echo commit.",
+  "applicationCoordinate": "jedit.text.replace_range@1",
+  "operationCoordinate": "jedit.text.replace_range@1.replaceRange",
+  "packageKind": "compiler-produced-bounded-read/v1",
+  "source": {
+    "path": "src/ReplaceRange.edict",
+    "sha256": "4ec3cbf32fd5d98987cbeeaff95d7c9c5ab734dac555e443aac52e8ab02bfbc5",
+    "echoFixture": "crates/echo-edict-provider-lowerer/tests/fixtures/node-atom-read/source/ReplaceRange.edict"
+  },
+  "executablePackage": {
+    "domain": "echo.operation-package/v1",
+    "digest": "sha256:a2ae35d39ae74a26da916544464529bc6c7af32a76b6e6f354ef79c5063ab109",
+    "rawSha256": "afd931700018312d6c0d1e249871313d2c21c0ece1ae41d1f17f2be7af9e5284",
+    "byteLength": 10473,
+    "echoRetainedHex": "crates/warp-core/tests/fixtures/edict-node-read/single-executable-operation-package.hex"
+  }
+}

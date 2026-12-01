@@ -13,7 +13,7 @@ This document owns how Jedit CI decides what to run. The executable rules live i
 | `test / <shard>` | One job per planned shard, using the uploaded `dist` with `JEDIT_DIST_PREBUILT=1`. |
 | `quality` | `scripts/quality-gate.mjs`, then `scripts/ci/shellcheck.sh` (see [ShellCheck](#shellcheck)). |
 | `release-gate / jedit-echo` | The Echo host witness, when the plan requires it. |
-| `edict / replace-range package and pure runtime chain` | The pinned Edict and Echo package chain for `edict/replace-range`, plus authored draft module-pin and inventory-provenance checks, on every change. |
+| `edict / replace-range package and pure runtime chain` | The pinned Edict and Echo package chain for `edict/replace-range` and the bounded-read chain for `edict/bounded-read`, plus authored draft module-pin and inventory-provenance checks, on every change. |
 | `check` | The required aggregate. It fails if plan, build, quality, or the Edict chain did not succeed, or if shards or the release gate failed rather than being skipped. |
 
 ## Shards

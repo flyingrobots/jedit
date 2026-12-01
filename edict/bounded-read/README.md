@@ -1,0 +1,40 @@
+# Bounded-read Ambyte application
+
+This directory holds Jim's authored bounded read
+`jedit.text.replace_range@1.replaceRange`: one `text.readFact` of a
+`jedit.text@1.FactBytes` atom and one equality requirement on what it read.
+Echo retains the package this source compiles to as its bounded-read fixture.
+
+- `src/ReplaceRange.edict` is the source, byte-identical to Echo's
+  `crates/echo-edict-provider-lowerer/tests/fixtures/node-atom-read/source/ReplaceRange.edict`.
+- `edict.lawpack.json` authors `jedit.text@1` with the target configuration
+  `compiler-produced-bounded-read/v1`, `maxReadBytes` 1,048,576, `maxReads` 64
+  and no `graphReads`; `vendor/atom-read/` is its published closure.
+- `edict.build-lock.json` records the expected package identities, copied from
+  Echo's `crates/warp-core/tests/fixtures/ambyte-node-atom-read/MANIFEST.json`:
+  SHA-256 `afd931700018312d6c0d1e249871313d2c21c0ece1ae41d1f17f2be7af9e5284`
+  and `echo.operation-package/v1` digest
+  `sha256:a2ae35d39ae74a26da916544464529bc6c7af32a76b6e6f354ef79c5063ab109`.
+
+The compiler and Echo pins are those of
+`../replace-range/edict.toolchain-lock.json`, so a relock moves both
+applications.
+
+## Package chain
+
+`tests/package-chain.mjs` checks that both checkouts are clean at the pinned
+commits and that the source equals Echo's fixture source, checks the vendored
+lawpack against `edict.lawpack.json`, builds the application with the pinned
+compiler and Echo's provider, and fails unless the package SHA-256, its
+operation-package digest and its bytes equal Echo's retained package at the
+pinned Echo commit. `tests/package-chain.spec.mjs` runs it on disposable copies,
+including a one-byte source change and a one-byte lawpack configuration change,
+both of which must fail. The required CI job
+`edict / replace-range package and pure runtime chain` runs the spec.
+
+```bash
+EDICT_REPO=/path/to/compiler ECHO_REPO=/path/to/echo \
+  node --test edict/bounded-read/tests/package-chain.spec.mjs
+```
+
+Nothing here installs or runs the package.
