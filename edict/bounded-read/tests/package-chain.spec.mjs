@@ -128,17 +128,24 @@ test("the required package-chain job runs this chain", async () => {
   assertRequiredStep(await workflowText(), "edict-replace-range", CHAIN_COMMAND);
 });
 
-test("the workflow check refuses a disabled, tolerated, commented or replaced step", async () => {
+test("the workflow check refuses a disabled, tolerated, commented, replaced or re-shelled step", async () => {
   const workflow = await workflowText();
   const step = `        run: ${CHAIN_COMMAND}\n`;
+  const job = "  edict-replace-range:\n";
   assert.ok(workflow.includes(step));
-  for (const [label, mutated] of [
-    ["disabled step", workflow.replace(step, `        if: \${{ false }}\n${step}`)],
-    ["tolerated step", workflow.replace(step, `        continue-on-error: true\n${step}`)],
-    ["commented command", workflow.replace(step, `        run: "true"\n        # ${CHAIN_COMMAND}\n`)],
-    ["replaced command", workflow.replace(step, "        run: node --version\n")],
-    ["disabled job", workflow.replace("  edict-replace-range:\n", "  edict-replace-range:\n    if: \${{ false }}\n")],
+  const ignoringShell = "bash -c 'exit 0' {0}";
+  const once = /^job edict-replace-range must run .* in exactly one step\n/;
+  for (const [label, mutated, diagnostic] of [
+    ["disabled step", workflow.replace(step, `        if: \${{ false }}\n${step}`), /^the step running .* must not set if\n/],
+    ["tolerated step", workflow.replace(step, `        continue-on-error: true\n${step}`), /^the step running .* must not set continue-on-error\n/],
+    ["commented command", workflow.replace(step, `        run: "true"\n        # ${CHAIN_COMMAND}\n`), once],
+    ["replaced command", workflow.replace(step, "        run: node --version\n"), once],
+    ["disabled job", workflow.replace(job, `${job}    if: \${{ false }}\n`), /^job edict-replace-range must not set if\n/],
+    ["step shell", workflow.replace(step, `        shell: ${ignoringShell}\n${step}`), /^the step running .* must not set shell\n/],
+    ["job default shell", workflow.replace(job, `${job}    defaults:\n      run:\n        shell: ${ignoringShell}\n`), /^job edict-replace-range must use the default shell/],
+    ["workflow default shell", workflow.replace("\njobs:\n", `\ndefaults:\n  run:\n    shell: ${ignoringShell}\n\njobs:\n`), /^the workflow must use the default shell/],
   ]) {
-    assert.throws(() => assertRequiredStep(mutated, "edict-replace-range", CHAIN_COMMAND), undefined, label);
+    assert.notEqual(mutated, workflow, label);
+    assert.throws(() => assertRequiredStep(mutated, "edict-replace-range", CHAIN_COMMAND), { message: diagnostic }, label);
   }
 });

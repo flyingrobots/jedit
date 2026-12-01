@@ -98,16 +98,20 @@ export function parseJob(workflow, name) {
 
 /**
  * Fails unless job `name` runs `command` as the whole `run` of one step that
- * neither the job nor the step can disable or let fail silently.
+ * neither the job nor the step can disable, let fail silently, or hand to a
+ * shell other than the runner's default.
  */
 export function assertRequiredStep(workflow, name, command) {
   const job = parseJob(workflow, name);
+  // The runner's default shell runs `run` as a script; any override could ignore it.
+  assert.ok(!/^defaults:/m.test(workflow), "the workflow must use the default shell: it sets defaults");
+  assert.equal(job.keys.defaults, undefined, `job ${name} must use the default shell: it sets defaults`);
   for (const key of ["if", "continue-on-error"]) {
     assert.equal(job.keys[key], undefined, `job ${name} must not set ${key}`);
   }
   const steps = job.steps.filter((step) => step.run === command);
   assert.equal(steps.length, 1, `job ${name} must run \`${command}\` in exactly one step`);
-  for (const key of ["if", "continue-on-error"]) {
+  for (const key of ["if", "continue-on-error", "shell"]) {
     assert.equal(steps[0][key], undefined, `the step running \`${command}\` must not set ${key}`);
   }
 }
