@@ -73,10 +73,13 @@ function readValue(lines, index, keyIndent, inline) {
   const block = [];
   let next = index + 1;
   while (next < lines.length && (lines[next].trim() === "" || indentOf(lines[next]) > keyIndent)) {
-    block.push(lines[next].trim());
+    block.push(lines[next]);
     next += 1;
   }
-  return { value: block.join("\n").trim(), next };
+  // Strip the block's own indentation and keep each line's relative indent.
+  const indents = block.filter((line) => line.trim() !== "").map(indentOf);
+  const base = indents.length === 0 ? 0 : Math.min(...indents);
+  return { value: block.map((line) => line.slice(base).trimEnd()).join("\n").trim(), next };
 }
 
 /** Parses a job into its own keys and its steps, each a plain object. */
@@ -158,7 +161,7 @@ function aggregateStep(workflow, name, stepName) {
 }
 
 /**
- * Runs the aggregate step's script as the runner's default bash shell would,
+ * Runs the aggregate step's script exactly as the runner's default shell would,
  * with each `${{ needs.JOB.result }}` in its environment set from `results`
  * (`success` for any job not named), and returns the exit status.
  */
@@ -178,7 +181,11 @@ export function runAggregateStep(workflow, name, stepName, results) {
       assert.ok(need, `the ${stepName} step environment may hold only needs results: ${key}`);
       env[key.slice("env.".length)] = results[need[1]] ?? "success";
     }
-    const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", script], { env, encoding: "utf8" });
+    // GitHub Actions runs a step with no `shell` on Linux as `bash -e {0}`
+    // (workflow syntax reference, jobs.<job_id>.steps[*].shell, "unspecified
+    // on non-Windows platforms"); `--noprofile --norc -eo pipefail` applies
+    // only when `shell: bash` is written out.
+    const result = spawnSync("bash", ["-e", script], { env, encoding: "utf8" });
     assert.equal(result.error, undefined, result.error?.message);
     return result.status;
   } finally {
@@ -193,10 +200,7 @@ export function runAggregateStep(workflow, name, stepName, results) {
 export function assertAggregatePropagates(workflow, name, stepName, required) {
   assert.equal(runAggregateStep(workflow, name, stepName, {}), 0, `the ${stepName} step must pass when every job succeeds`);
   for (const need of required) {
-    assert.notEqual(
-      runAggregateStep(workflow, name, stepName, { [need]: "failure" }),
-      0,
-      `the ${stepName} step must fail when ${need} fails`,
-    );
+    const status = runAggregateStep(workflow, name, stepName, { [need]: "failure" });
+    assert.ok(Number.isInteger(status) && status !== 0, `the ${stepName} step must fail when ${need} fails`);
   }
 }
