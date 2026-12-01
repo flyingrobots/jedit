@@ -9,6 +9,10 @@
 // construct fails the check instead of being skipped.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 const JOB_INDENT = 2;
 const JOB_KEY_INDENT = 4;
@@ -138,28 +142,61 @@ export function assertRequiredStep(workflow, name, command) {
   }
 }
 
-/**
- * Fails unless the aggregate job `name` always runs and its step `stepName`
- * fails when any job in `required` did not succeed: each result reaches the
- * step's environment from `needs` and appears in its success loop, and the
- * step cannot be skipped, tolerated or handed to another shell.
- */
-export function assertAggregateStep(workflow, name, stepName, required) {
+/** Returns the aggregate's step, after checking nothing can skip, tolerate or re-shell it. */
+function aggregateStep(workflow, name, stepName) {
   const job = parseJob(workflow, name);
   assert.equal(job.keys.if, "always()", `job ${name} must run with if: always()`);
   assert.equal(job.keys["continue-on-error"], undefined, `job ${name} must not set continue-on-error`);
+  assert.ok(!rootKeys(workflow).includes("defaults"), "the workflow must use the default shell: it sets defaults");
+  assert.equal(job.keys.defaults, undefined, `job ${name} must use the default shell: it sets defaults`);
   const steps = job.steps.filter((step) => step.name === stepName);
   assert.equal(steps.length, 1, `job ${name} must have one step named ${stepName}`);
-  const [step] = steps;
   for (const key of ["if", "continue-on-error", "shell"]) {
-    assert.equal(step[key], undefined, `the ${stepName} step must not set ${key}`);
+    assert.equal(steps[0][key], undefined, `the ${stepName} step must not set ${key}`);
   }
-  const loop = /^for result in (.*); do\n\s*if \[\[ "\$result" != "success" \]\]; then\n\s*failed=1$/m.exec(step.run ?? "");
-  assert.ok(loop, `the ${stepName} step must fail on any unsuccessful result`);
-  assert.match(step.run, /\nexit "\$failed"$/, `the ${stepName} step must exit nonzero on failure`);
+  return steps[0];
+}
+
+/**
+ * Runs the aggregate step's script as the runner's default bash shell would,
+ * with each `${{ needs.JOB.result }}` in its environment set from `results`
+ * (`success` for any job not named), and returns the exit status.
+ */
+export function runAggregateStep(workflow, name, stepName, results) {
+  const step = aggregateStep(workflow, name, stepName);
+  assert.ok(!step.run.includes("${{"), `the ${stepName} script must read results only from its environment`);
+  const directory = mkdtempSync(path.join(os.tmpdir(), "jedit-aggregate-"));
+  try {
+    const script = path.join(directory, "step.sh");
+    writeFileSync(script, `${step.run}\n`);
+    const env = { PATH: process.env.PATH, GITHUB_STEP_SUMMARY: path.join(directory, "summary.md") };
+    for (const [key, value] of Object.entries(step)) {
+      if (!key.startsWith("env.")) {
+        continue;
+      }
+      const need = /^\$\{\{ needs\.([A-Za-z0-9_-]+)\.result \}\}$/.exec(value);
+      assert.ok(need, `the ${stepName} step environment may hold only needs results: ${key}`);
+      env[key.slice("env.".length)] = results[need[1]] ?? "success";
+    }
+    const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", script], { env, encoding: "utf8" });
+    assert.equal(result.error, undefined, result.error?.message);
+    return result.status;
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Fails unless the aggregate step exits zero when every job succeeds and
+ * non-zero when any job in `required` fails: checked by running it.
+ */
+export function assertAggregatePropagates(workflow, name, stepName, required) {
+  assert.equal(runAggregateStep(workflow, name, stepName, {}), 0, `the ${stepName} step must pass when every job succeeds`);
   for (const need of required) {
-    const variable = Object.keys(step).find((key) => key.startsWith("env.") && step[key] === `\${{ needs.${need}.result }}`);
-    assert.ok(variable, `the ${stepName} step must read needs.${need}.result`);
-    assert.ok(loop[1].split(" ").includes(`"$${variable.slice("env.".length)}"`), `the ${stepName} step must require ${need} to succeed`);
+    assert.notEqual(
+      runAggregateStep(workflow, name, stepName, { [need]: "failure" }),
+      0,
+      `the ${stepName} step must fail when ${need} fails`,
+    );
   }
 }
