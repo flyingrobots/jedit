@@ -174,11 +174,13 @@ export async function buildBoundedRead({ applicationRoot, edictRepository, echoR
   const buildRoot = path.join(applicationRoot, ".build");
   const provider = path.join(applicationRoot, PROVIDER_DIRECTORY);
   const output = path.join(applicationRoot, OUTPUT_DIRECTORY);
-  await requireRealDirectory(buildRoot, "build root");
-  for (const [directory, label] of [[provider, "provider directory"], [output, "output directory"]]) {
+  // Validate every path this step removes or writes before removing any.
+  const owned = [[buildRoot, "build root"], [provider, "provider directory"], [output, "output directory"]];
+  for (const [directory, label] of owned) {
     await requireRealDirectory(directory, label);
-    await rm(directory, { recursive: true, force: true });
   }
+  await rm(provider, { recursive: true, force: true });
+  await rm(output, { recursive: true, force: true });
   await mkdir(provider, { recursive: true });
   await cp(path.join(echoRepository, PROVIDER_PACKAGE), provider, { recursive: true });
   compile(compiler, applicationRoot, { application: APPLICATION_MANIFEST });

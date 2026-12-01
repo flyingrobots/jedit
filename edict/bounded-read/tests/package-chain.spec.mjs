@@ -246,3 +246,21 @@ test("a lawpack published to a second directory fails the chain", { timeout: CHA
     await subject.dispose();
   }
 });
+
+test("an invalid output path is refused before the provider directory is removed", { timeout: CHAIN_TIMEOUT_MS }, async () => {
+  const subject = await fixture();
+  try {
+    const sentinel = path.join(subject.application, ".build", "echo-provider", "sentinel");
+    await mkdir(path.dirname(sentinel), { recursive: true });
+    await writeFile(sentinel, "must survive\n");
+    const elsewhere = path.join(subject.root, "elsewhere");
+    await mkdir(elsewhere);
+    await symlink(elsewhere, path.join(subject.application, ".build", "application"), "dir");
+    const result = runChain(subject.application);
+    await access(sentinel);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /output directory must be a directory, not a symbolic link/);
+  } finally {
+    await subject.dispose();
+  }
+});
