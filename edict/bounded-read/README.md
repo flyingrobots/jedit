@@ -15,12 +15,18 @@ Echo retains the package this source compiles to as its bounded-read fixture.
   but imports `sha256:add46dc1…`, the manifest of a lawpack that selected
   `compiler-produced-bounded-pure/v1` on purpose; that line is its only
   difference, and it is not the file restored here.
-- `edict.application.json` is Echo's fixture manifest byte for byte, and the
-  chain requires that: it fixes every input the compiler selects (the source,
-  the four `vendor/atom-read/` closure files, the staged provider
-  `.build/echo-provider` and the output directory). The chain also refuses an
-  `edict.application.json` whose `sources` resolve to anything other than this
-  one file, and any symbolic link in this directory.
+- `edict.application.json` is the one manifest the compiler receives, and the
+  root of every other input: every file the compiler reads is a file the chain
+  has verified, by path identity, not by content equality.
+  `tests/application-inputs.mjs` requires the build lock to name this manifest
+  and each manifest field to resolve to the path the chain checks or stages:
+  `sources` to `src/ReplaceRange.edict`; `lawpacks[0].manifest`, `exports`,
+  `adapter` and `targetConfiguration` to the closure files in the authoring
+  document's `outputDirectory`, which the lawpack check-only build validates;
+  `target.providerPackage` to the staged `.build/echo-provider`; and
+  `outputDirectory` to `.build/application`. The manifest must also equal
+  Echo's fixture manifest byte for byte (fixing `schema`, `coordinate` and
+  `target.profile`), and the directory may hold no symbolic link.
 - `edict.lawpack.json` authors `jedit.text@1` with the target configuration
   `compiler-produced-bounded-read/v1`, `maxReadBytes` 1,048,576, `maxReads` 64
   and no `graphReads`; `vendor/atom-read/` is its published closure.

@@ -7,6 +7,11 @@
 //
 //   EDICT_REPO=DIR ECHO_REPO=DIR node edict/bounded-read/tests/package-chain.mjs
 //
+// Invariant: every file the compiler reads is a file this chain has verified,
+// by path identity, not by content equality. The application manifest the
+// compiler receives (APPLICATION_MANIFEST) is the single root: every other
+// input is derived from it and bound in application-inputs.mjs.
+//
 // The pins are the ReplaceRange toolchain lock's, so one relock moves both
 // applications. Prints `JEDIT_BOUNDED_READ_PACKAGE_OK <sha256>`, then runs the
 // frontier test in tests/runtime on that package, which prints
@@ -22,6 +27,13 @@ import { fileURLToPath } from "node:url";
 
 import { buildCompiler } from "../../replace-range/tests/compiler.mjs";
 import { canonicalArtifactDigest } from "../../replace-range/tests/verification-evidence.mjs";
+import {
+  APPLICATION_MANIFEST,
+  bindApplicationInputs,
+  LAWPACK_AUTHORING,
+  OUTPUT_DIRECTORY,
+  PROVIDER_DIRECTORY,
+} from "./application-inputs.mjs";
 
 const PACKAGE_DOMAIN = "echo.operation-package/v1";
 const PROVIDER_PACKAGE = path.join("schemas", "edict-provider", "package", "v1");
@@ -81,26 +93,14 @@ function compile(compiler, applicationRoot, settings) {
   });
 }
 
-/** The application must compile exactly one source: the verified file. */
-async function verifyApplicationSource(applicationRoot, lock) {
-  const application = JSON.parse(await readFile(path.join(applicationRoot, "edict.application.json"), "utf8"));
-  const sources = Array.isArray(application.sources) ? application.sources : [];
-  const resolved = await Promise.all(sources.map((source) => realpath(path.resolve(applicationRoot, source))));
-  assert.deepEqual(
-    resolved,
-    [await realpath(path.join(applicationRoot, lock.source.path))],
-    "the application must compile exactly the verified source",
-  );
-}
-
 /**
- * The manifest selects every other compiler input (lawpack closure files,
- * target configuration, provider package, output directory). Requiring Echo's
- * fixture manifest byte for byte binds each to the files this chain checks or
- * stages, and refusing symbolic links keeps those paths from pointing elsewhere.
+ * Binds every manifest-selected input by path identity, then requires the
+ * manifest itself to be Echo's fixture manifest byte for byte, and refuses
+ * symbolic links in the application directory.
  */
 async function verifyApplicationManifest(applicationRoot, echoRepository, lock) {
-  const manifest = await readFile(path.join(applicationRoot, lock.application.path));
+  await bindApplicationInputs(applicationRoot, lock);
+  const manifest = await readFile(path.join(applicationRoot, APPLICATION_MANIFEST));
   const echoManifest = await readFile(path.join(echoRepository, lock.application.echoFixture));
   assert.ok(manifest.equals(echoManifest), "application manifest differs from Echo's fixture manifest");
   await rejectSymlinks(applicationRoot);
@@ -121,12 +121,10 @@ async function rejectSymlinks(directory) {
 
 /** The source must be Echo's retained fixture source, byte for byte. */
 async function verifySource(applicationRoot, echoRepository, lock) {
-  await verifyApplicationSource(applicationRoot, lock);
   const source = await readFile(path.join(applicationRoot, lock.source.path));
   const echoSource = await readFile(path.join(echoRepository, lock.source.echoFixture));
   assert.equal(sha256Hex(source), lock.source.sha256, "authored source differs from the build lock");
   assert.ok(source.equals(echoSource), "authored source differs from Echo's fixture source");
-  await verifyApplicationManifest(applicationRoot, echoRepository, lock);
 }
 
 /** Compares the built package with the lock and with Echo's retained bytes. */
@@ -174,13 +172,14 @@ export async function buildBoundedRead({ applicationRoot, edictRepository, echoR
   assert.equal(lock.schema, "jedit.edict-bounded-read-build-lock/v1");
   await verifyGitCheckout(edictRepository, toolchain.edict.commit, "Ambyte compiler");
   await verifyGitCheckout(echoRepository, toolchain.echo.commit, "Echo");
+  await verifyApplicationManifest(applicationRoot, echoRepository, lock);
   await verifySource(applicationRoot, echoRepository, lock);
 
   const compiler = buildCompiler(edictRepository, toolchain.rust.toolchain);
-  compile(compiler, applicationRoot, { lawpack: "edict.lawpack.json", checkOnly: true });
+  compile(compiler, applicationRoot, { lawpack: LAWPACK_AUTHORING, checkOnly: true });
   const buildRoot = path.join(applicationRoot, ".build");
-  const provider = path.join(buildRoot, "echo-provider");
-  const output = path.join(buildRoot, "application");
+  const provider = path.join(applicationRoot, PROVIDER_DIRECTORY);
+  const output = path.join(applicationRoot, OUTPUT_DIRECTORY);
   await requireRealDirectory(buildRoot, "build root");
   for (const [directory, label] of [[provider, "provider directory"], [output, "output directory"]]) {
     await requireRealDirectory(directory, label);
@@ -188,7 +187,7 @@ export async function buildBoundedRead({ applicationRoot, edictRepository, echoR
   }
   await mkdir(provider, { recursive: true });
   await cp(path.join(echoRepository, PROVIDER_PACKAGE), provider, { recursive: true });
-  compile(compiler, applicationRoot, { application: "edict.application.json" });
+  compile(compiler, applicationRoot, { application: APPLICATION_MANIFEST });
 
   const packagePath = path.join(output, "executable-operation-package.cbor");
   await verifyPackage(await readFile(packagePath), echoRepository, lock);

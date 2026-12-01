@@ -13,6 +13,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { buildCompiler } from "../../replace-range/tests/compiler.mjs";
+
 const testsDirectory = path.dirname(fileURLToPath(import.meta.url));
 const applicationRoot = path.resolve(testsDirectory, "..");
 const projectRoot = path.resolve(applicationRoot, "../..");
@@ -104,7 +106,7 @@ test("a manifest redirected to an identical copy of the source fails the chain",
     await flipOneByte(path.join(subject.application, "edict.application.json"), "src/ReplaceRange.edict", "src/Copy.edict");
     const result = runChain(subject.application);
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /application must compile exactly the verified source/);
+    assert.match(result.stderr, /manifest sources must be /);
   } finally {
     await subject.dispose();
   }
@@ -129,7 +131,7 @@ test("a manifest redirected to an identical copy of the provider fails the chain
     await flipOneByte(path.join(subject.application, "edict.application.json"), ".build/echo-provider", "provider-copy");
     const result = runChain(subject.application);
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /application manifest differs from Echo's fixture manifest/);
+    assert.match(result.stderr, /manifest target\.providerPackage must be /);
   } finally {
     await subject.dispose();
   }
@@ -151,6 +153,97 @@ test("a symbolic link at the build root is refused before anything is removed", 
     }
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /build root must be a directory, not a symbolic link/);
+  } finally {
+    await subject.dispose();
+  }
+});
+
+async function copyWithin(application, from, to) {
+  await mkdir(path.dirname(path.join(application, to)), { recursive: true });
+  await cp(path.join(application, from), path.join(application, to), { recursive: true });
+}
+
+async function editJson(filePath, edit) {
+  const value = JSON.parse(await readFile(filePath, "utf8"));
+  edit(value);
+  await writeFile(filePath, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+const MANIFEST_REDIRECTS = [
+  ["lawpacks[0].manifest", "vendor/atom-read/manifest.cbor", (m, to) => { m.lawpacks[0].manifest = to; }],
+  ["lawpacks[0].exports", "vendor/atom-read/exports.cbor", (m, to) => { m.lawpacks[0].exports = to; }],
+  ["lawpacks[0].adapter", "vendor/atom-read/adapter.cbor", (m, to) => { m.lawpacks[0].adapter = to; }],
+  [
+    "lawpacks[0].targetConfiguration",
+    "vendor/atom-read/echo-operation-configuration.cbor",
+    (m, to) => { m.lawpacks[0].targetConfiguration = to; },
+  ],
+];
+
+for (const [field, from, redirect] of MANIFEST_REDIRECTS) {
+  test(`a manifest ${field} redirected to an identical copy fails the chain`, { timeout: CHAIN_TIMEOUT_MS }, async () => {
+    const subject = await fixture();
+    try {
+      const to = `vendor/copy/${path.basename(from)}`;
+      await copyWithin(subject.application, from, to);
+      await editJson(path.join(subject.application, "edict.application.json"), (m) => redirect(m, to));
+      const result = runChain(subject.application);
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, new RegExp(`manifest ${field.replace(/[[\].]/g, "\\$&")} must be `));
+    } finally {
+      await subject.dispose();
+    }
+  });
+}
+
+test("a manifest outputDirectory moved elsewhere fails the chain", { timeout: CHAIN_TIMEOUT_MS }, async () => {
+  const subject = await fixture();
+  try {
+    await editJson(path.join(subject.application, "edict.application.json"), (m) => { m.outputDirectory = ".build/other"; });
+    const result = runChain(subject.application);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /manifest outputDirectory must be /);
+  } finally {
+    await subject.dispose();
+  }
+});
+
+test("a build lock naming another manifest fails the chain", { timeout: CHAIN_TIMEOUT_MS }, async () => {
+  const subject = await fixture();
+  try {
+    await copyWithin(subject.application, "edict.application.json", "copy.application.json");
+    await editJson(path.join(subject.application, "edict.build-lock.json"), (l) => { l.application.path = "copy.application.json"; });
+    await cp(
+      path.join(process.env.ECHO_REPO, "schemas", "edict-provider", "package", "v1"),
+      path.join(subject.application, "provider-copy"),
+      { recursive: true },
+    );
+    await flipOneByte(path.join(subject.application, "edict.application.json"), ".build/echo-provider", "provider-copy");
+    const result = runChain(subject.application);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /build lock must name the compiled manifest edict\.application\.json/);
+  } finally {
+    await subject.dispose();
+  }
+});
+
+test("a lawpack published to a second directory fails the chain", { timeout: CHAIN_TIMEOUT_MS }, async () => {
+  const subject = await fixture();
+  try {
+    const authoring = path.join(subject.application, "edict.lawpack.json");
+    await flipOneByte(authoring, "\"maxReads\": 64", "\"maxReads\": 63");
+    await flipOneByte(authoring, "\"outputDirectory\": \"vendor/atom-read\"", "\"outputDirectory\": \"vendor/second\"");
+    // Publish the changed lawpack to the second directory, as an author would.
+    const toolchain = JSON.parse(await readFile(path.join(subject.root, SHARED_FILES[0]), "utf8"));
+    const published = spawnSync(buildCompiler(process.env.EDICT_REPO, toolchain.rust.toolchain), [], {
+      cwd: subject.application,
+      encoding: "utf8",
+      input: `${JSON.stringify({ schema: "edict.compiler.settings/v1", type: "compilerSettings", operation: "build", lawpack: "edict.lawpack.json" })}\n`,
+    });
+    assert.equal(published.status, 0, published.stdout);
+    const result = runChain(subject.application);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /manifest lawpacks\[0\]\.manifest must be vendor\/second\/manifest\.cbor/);
   } finally {
     await subject.dispose();
   }
