@@ -310,3 +310,36 @@ test("Echo inputs come from the pinned commit's objects, not its working tree", 
     await subject.dispose();
   }
 });
+
+test("a replacement ref for the pinned Echo commit cannot substitute its inputs", { timeout: CHAIN_TIMEOUT_MS }, async () => {
+  const subject = await fixture();
+  try {
+    const toolchain = JSON.parse(await readFile(path.join(subject.root, SHARED_FILES[0]), "utf8"));
+    const pinned = toolchain.echo.commit;
+    const clone = path.join(subject.root, "echo");
+    const git = (...args) => {
+      const result = spawnSync("git", ["-C", clone, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], {
+        encoding: "buffer",
+        env: { ...process.env, GIT_NO_REPLACE_OBJECTS: "" },
+      });
+      assert.equal(result.status, 0, `${args.join(" ")}: ${result.stderr}`);
+      return result.stdout;
+    };
+    assert.equal(spawnSync("git", ["clone", "-q", "--shared", "--no-checkout", process.env.ECHO_REPO, clone]).status, 0);
+    git("checkout", "-q", pinned);
+    const manifestPath = "schemas/edict-provider/package/v1/provider-manifest.echo.json";
+    const original = git("--no-replace-objects", "show", `${pinned}:${manifestPath}`);
+    await writeFile(path.join(clone, manifestPath), Buffer.concat([original, Buffer.from(" ")]));
+    git("commit", "-q", "-a", "-m", "replacement");
+    const replacement = git("rev-parse", "HEAD").toString().trim();
+    git("replace", pinned, replacement);
+    git("checkout", "-q", "--detach", pinned);
+    const result = runChain(subject.application, { ECHO_REPO: clone });
+    assert.equal(result.status, 0, result.stderr);
+    const staged = /^JEDIT_BOUNDED_READ_PROVIDER_MANIFEST ([0-9a-f]{64})$/m.exec(result.stdout);
+    assert.ok(staged);
+    assert.equal(staged[1], createHash("sha256").update(original).digest("hex"), "the chain staged the replacement's bytes");
+  } finally {
+    await subject.dispose();
+  }
+});

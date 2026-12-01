@@ -178,6 +178,9 @@ jobs:
     name: edict / replace-range package and pure runtime chain
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # Git reads of pinned content and pin resolution ignore refs/replace.
+      GIT_NO_REPLACE_OBJECTS: '1'
 
     steps:
       - name: Checkout Jedit

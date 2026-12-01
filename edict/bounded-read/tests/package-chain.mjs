@@ -45,6 +45,7 @@ function run(command, arguments_, options = {}) {
     cwd: options.cwd,
     encoding: "utf8",
     input: options.input,
+    env: options.env ?? process.env,
     maxBuffer: 64 * 1024 * 1024,
   });
   if (result.error) {
@@ -58,21 +59,35 @@ function run(command, arguments_, options = {}) {
   return result.stdout.trim();
 }
 
+/**
+ * Environment for every git command the chain runs. GIT_NO_REPLACE_OBJECTS
+ * stops a local `refs/replace/` entry from substituting a pinned object.
+ * Not covered by a setting: grafts and alternates. Neither can change the
+ * content of an object named by its hash (alternates only supply objects by
+ * hash; grafts only rewrite parentage, and the chain reads one commit's tree).
+ */
+function gitEnvironment() {
+  return { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" };
+}
+
+function git(repository, ...arguments_) {
+  return run("git", ["-C", repository, ...arguments_], { env: gitEnvironment() });
+}
+
 function sha256Hex(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
 async function verifyGitCheckout(repository, expectedCommit, label) {
   assert.ok(repository, `${label} repository path is required`);
-  const git = (...arguments_) => run("git", ["-C", repository, ...arguments_]);
   assert.equal(
-    await realpath(git("rev-parse", "--show-toplevel")),
+    await realpath(git(repository, "rev-parse", "--show-toplevel")),
     await realpath(repository),
     `${label} path must be the checkout root`,
   );
-  assert.equal(git("rev-parse", "HEAD"), expectedCommit, `${label} commit mismatch`);
+  assert.equal(git(repository, "rev-parse", "HEAD"), expectedCommit, `${label} commit mismatch`);
   assert.equal(
-    git("status", "--porcelain=v1", "--untracked-files=all"),
+    git(repository, "status", "--porcelain=v1", "--untracked-files=all"),
     "",
     `${label} checkout must be clean`,
   );
@@ -82,7 +97,7 @@ async function verifyGitCheckout(repository, expectedCommit, label) {
 function requireCommit(repository, commit) {
   assert.ok(repository, "Echo repository path is required");
   assert.equal(
-    run("git", ["-C", repository, "rev-parse", "--verify", "--quiet", `${commit}^{commit}`]),
+    git(repository, "rev-parse", "--verify", "--quiet", `${commit}^{commit}`),
     commit,
     `Echo clone must contain the pinned commit ${commit}`,
   );
@@ -91,6 +106,7 @@ function requireCommit(repository, commit) {
 /** Writes `paths` as committed at `commit` into `destination`, from Git objects. */
 function extractCommit(repository, commit, destination, paths) {
   const archive = spawnSync("git", ["-C", repository, "archive", "--format=tar", commit, "--", ...paths], {
+    env: gitEnvironment(),
     maxBuffer: 512 * 1024 * 1024,
   });
   assert.equal(archive.status, 0, `git archive failed: ${archive.stderr}`);
