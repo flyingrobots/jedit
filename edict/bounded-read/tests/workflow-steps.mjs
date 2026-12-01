@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: Apache-2.0 OR LicenseRef-MIND-UCAL-1.0
+// © James Ross Ω FLYING•ROBOTS <https://github.com/flyingrobots>
+
+// Reads the jobs and steps of .github/workflows/ci.yml. The repository has no
+// YAML dependency, so this accepts only the block-style subset the workflow
+// uses (two-space indentation, `key: value`, `key: |` block scalars, `- `
+// step items) and refuses anything else it meets inside a job, so an
+// unexpected construct fails the check instead of being skipped.
+
+import assert from "node:assert/strict";
+
+const JOB_INDENT = 2;
+const JOB_KEY_INDENT = 4;
+const STEP_INDENT = 6;
+const STEP_KEY_INDENT = 8;
+
+function indentOf(line) {
+  return line.length - line.trimStart().length;
+}
+
+function isBlank(line) {
+  const trimmed = line.trim();
+  return trimmed === "" || trimmed.startsWith("#");
+}
+
+function keyValue(text, where) {
+  const match = /^([A-Za-z0-9_-]+):(?: (.*))?$/.exec(text);
+  assert.ok(match, `unsupported workflow line ${where}: ${text}`);
+  return [match[1], match[2] ?? ""];
+}
+
+/** Returns the lines of job `name` under `jobs:`, comments removed. */
+function jobLines(workflow, name) {
+  const lines = workflow.split("\n");
+  const start = lines.findIndex((line) => line === `${" ".repeat(JOB_INDENT)}${name}:`);
+  assert.ok(start >= 0, `workflow has no job ${name}`);
+  const body = [];
+  for (const line of lines.slice(start + 1)) {
+    if (!isBlank(line) && indentOf(line) <= JOB_INDENT) {
+      break;
+    }
+    body.push(line);
+  }
+  return body;
+}
+
+/** Reads a scalar or a `|` block scalar starting at `lines[index]`. */
+function readValue(lines, index, keyIndent, inline) {
+  if (inline !== "|") {
+    return { value: inline, next: index + 1 };
+  }
+  const block = [];
+  let next = index + 1;
+  while (next < lines.length && (lines[next].trim() === "" || indentOf(lines[next]) > keyIndent)) {
+    block.push(lines[next].trim());
+    next += 1;
+  }
+  return { value: block.join("\n").trim(), next };
+}
+
+/** Parses a job into its own keys and its steps, each a plain object. */
+export function parseJob(workflow, name) {
+  const lines = jobLines(workflow, name);
+  const job = { keys: {}, steps: [] };
+  let index = 0;
+  let step;
+  while (index < lines.length) {
+    const line = lines[index];
+    if (isBlank(line)) {
+      index += 1;
+      continue;
+    }
+    const indent = indentOf(line);
+    let text = line.trim();
+    if (indent === STEP_INDENT && text.startsWith("- ")) {
+      step = {};
+      job.steps.push(step);
+      text = text.slice(2);
+    } else if (indent === JOB_KEY_INDENT) {
+      step = undefined;
+    }
+    const keyIndent = indent === STEP_INDENT ? STEP_KEY_INDENT : indent;
+    const [key, inline] = keyValue(text, `in job ${name}`);
+    const { value, next } = readValue(lines, index, keyIndent, inline);
+    if (step && keyIndent === STEP_KEY_INDENT) {
+      step[key] = value;
+      index = next;
+      continue;
+    }
+    if (keyIndent === JOB_KEY_INDENT) {
+      job.keys[key] = value;
+    }
+    // Nested maps (`env:`, `with:`) of a step are skipped line by line.
+    index = next;
+  }
+  return job;
+}
+
+/**
+ * Fails unless job `name` runs `command` as the whole `run` of one step that
+ * neither the job nor the step can disable or let fail silently.
+ */
+export function assertRequiredStep(workflow, name, command) {
+  const job = parseJob(workflow, name);
+  for (const key of ["if", "continue-on-error"]) {
+    assert.equal(job.keys[key], undefined, `job ${name} must not set ${key}`);
+  }
+  const steps = job.steps.filter((step) => step.run === command);
+  assert.equal(steps.length, 1, `job ${name} must run \`${command}\` in exactly one step`);
+  for (const key of ["if", "continue-on-error"]) {
+    assert.equal(steps[0][key], undefined, `the step running \`${command}\` must not set ${key}`);
+  }
+}

@@ -75,8 +75,21 @@ function compile(compiler, applicationRoot, settings) {
   });
 }
 
+/** The application must compile exactly one source: the verified file. */
+async function verifyApplicationSource(applicationRoot, lock) {
+  const application = JSON.parse(await readFile(path.join(applicationRoot, "edict.application.json"), "utf8"));
+  const sources = Array.isArray(application.sources) ? application.sources : [];
+  const resolved = await Promise.all(sources.map((source) => realpath(path.resolve(applicationRoot, source))));
+  assert.deepEqual(
+    resolved,
+    [await realpath(path.join(applicationRoot, lock.source.path))],
+    "the application must compile exactly the verified source",
+  );
+}
+
 /** The source must be Echo's retained fixture source, byte for byte. */
 async function verifySource(applicationRoot, echoRepository, lock) {
+  await verifyApplicationSource(applicationRoot, lock);
   const source = await readFile(path.join(applicationRoot, lock.source.path));
   const echoSource = await readFile(path.join(echoRepository, lock.source.echoFixture));
   assert.equal(sha256Hex(source), lock.source.sha256, "authored source differs from the build lock");

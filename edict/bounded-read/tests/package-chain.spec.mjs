@@ -6,11 +6,14 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { assertRequiredStep } from "./workflow-steps.mjs";
 
 const testsDirectory = path.dirname(fileURLToPath(import.meta.url));
 const applicationRoot = path.resolve(testsDirectory, "..");
@@ -93,8 +96,49 @@ test("a one-byte change to the lawpack configuration fails the chain", { timeout
   }
 });
 
+test("a manifest redirected to an identical copy of the source fails the chain", { timeout: CHAIN_TIMEOUT_MS }, async () => {
+  const subject = await fixture();
+  try {
+    const source = path.join(subject.application, "src", "ReplaceRange.edict");
+    await cp(source, path.join(subject.application, "src", "Copy.edict"));
+    await flipOneByte(path.join(subject.application, "edict.application.json"), "src/ReplaceRange.edict", "src/Copy.edict");
+    const result = runChain(subject.application);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /application must compile exactly the verified source/);
+  } finally {
+    await subject.dispose();
+  }
+});
+
+test("the restored source is the historical file Jim authored", async () => {
+  // `git rev-parse ac2c93d:edict/replace-range-probes/buffer-decoder/control/src/ReplaceRange.edict`,
+  // the file deleted in 9ee2435 (unchanged in between).
+  const bytes = await readFile(path.join(applicationRoot, "src", "ReplaceRange.edict"));
+  const blob = createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+  assert.equal(blob, "1031dfc9a975505723006992b0a4f89e2fc647f4");
+});
+
+const CHAIN_COMMAND = "node --test edict/bounded-read/tests/package-chain.spec.mjs";
+
+async function workflowText() {
+  return readFile(path.join(projectRoot, ".github", "workflows", "ci.yml"), "utf8");
+}
+
 test("the required package-chain job runs this chain", async () => {
-  const workflow = await readFile(path.join(projectRoot, ".github", "workflows", "ci.yml"), "utf8");
-  const job = workflow.slice(workflow.indexOf("\n  edict-replace-range:\n"), workflow.indexOf("\n  check:\n"));
-  assert.match(job, /node --test edict\/bounded-read\/tests\/package-chain\.spec\.mjs/);
+  assertRequiredStep(await workflowText(), "edict-replace-range", CHAIN_COMMAND);
+});
+
+test("the workflow check refuses a disabled, tolerated, commented or replaced step", async () => {
+  const workflow = await workflowText();
+  const step = `        run: ${CHAIN_COMMAND}\n`;
+  assert.ok(workflow.includes(step));
+  for (const [label, mutated] of [
+    ["disabled step", workflow.replace(step, `        if: \${{ false }}\n${step}`)],
+    ["tolerated step", workflow.replace(step, `        continue-on-error: true\n${step}`)],
+    ["commented command", workflow.replace(step, `        run: "true"\n        # ${CHAIN_COMMAND}\n`)],
+    ["replaced command", workflow.replace(step, "        run: node --version\n")],
+    ["disabled job", workflow.replace("  edict-replace-range:\n", "  edict-replace-range:\n    if: \${{ false }}\n")],
+  ]) {
+    assert.throws(() => assertRequiredStep(mutated, "edict-replace-range", CHAIN_COMMAND), undefined, label);
+  }
 });

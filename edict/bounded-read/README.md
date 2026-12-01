@@ -5,8 +5,18 @@ This directory holds Jim's authored bounded read
 `jedit.text@1.FactBytes` atom and one equality requirement on what it read.
 Echo retains the package this source compiles to as its bounded-read fixture.
 
-- `src/ReplaceRange.edict` is the source, byte-identical to Echo's
+- `src/ReplaceRange.edict` is the source. It is byte-identical to the file Jim
+  authored at `edict/replace-range-probes/buffer-decoder/control/src/` (added in
+  `ac2c93d`, deleted unchanged in `9ee2435`; Git blob `1031dfc9…`) and to Echo's
   `crates/echo-edict-provider-lowerer/tests/fixtures/node-atom-read/source/ReplaceRange.edict`.
+  Its line 2 imports `jedit.text@1` at `sha256:2ea16429…`, the manifest of the
+  bounded-read lawpack in `vendor/atom-read/`. Jim's earlier probe
+  `edict/replace-range-probes/node-atom-read/` (`f694a74`) has the same program
+  but imports `sha256:add46dc1…`, the manifest of a lawpack that selected
+  `compiler-produced-bounded-pure/v1` on purpose; that line is its only
+  difference, and it is not the file restored here.
+- The chain refuses an `edict.application.json` whose `sources` are anything
+  other than this one file.
 - `edict.lawpack.json` authors `jedit.text@1` with the target configuration
   `compiler-produced-bounded-read/v1`, `maxReadBytes` 1,048,576, `maxReads` 64
   and no `graphReads`; `vendor/atom-read/` is its published closure.
