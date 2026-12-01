@@ -14,6 +14,7 @@ const JOB_INDENT = 2;
 const JOB_KEY_INDENT = 4;
 const STEP_INDENT = 6;
 const STEP_KEY_INDENT = 8;
+const STEP_MAP_INDENT = 10;
 
 function indentOf(line) {
   return line.length - line.trimStart().length;
@@ -80,6 +81,7 @@ export function parseJob(workflow, name) {
   const job = { keys: {}, steps: [] };
   let index = 0;
   let step;
+  let stepKey;
   while (index < lines.length) {
     const line = lines[index];
     if (isBlank(line)) {
@@ -100,13 +102,17 @@ export function parseJob(workflow, name) {
     const { value, next } = readValue(lines, index, keyIndent, inline);
     if (step && keyIndent === STEP_KEY_INDENT) {
       step[key] = value;
+      stepKey = key;
       index = next;
       continue;
+    }
+    if (step && keyIndent === STEP_MAP_INDENT) {
+      // One level of a step's map (`env:`, `with:`) as `env.NAME`.
+      step[`${stepKey}.${key}`] = value;
     }
     if (keyIndent === JOB_KEY_INDENT) {
       job.keys[key] = value;
     }
-    // Nested maps (`env:`, `with:`) of a step are skipped line by line.
     index = next;
   }
   return job;
@@ -129,5 +135,31 @@ export function assertRequiredStep(workflow, name, command) {
   assert.equal(steps.length, 1, `job ${name} must run \`${command}\` in exactly one step`);
   for (const key of ["if", "continue-on-error", "shell"]) {
     assert.equal(steps[0][key], undefined, `the step running \`${command}\` must not set ${key}`);
+  }
+}
+
+/**
+ * Fails unless the aggregate job `name` always runs and its step `stepName`
+ * fails when any job in `required` did not succeed: each result reaches the
+ * step's environment from `needs` and appears in its success loop, and the
+ * step cannot be skipped, tolerated or handed to another shell.
+ */
+export function assertAggregateStep(workflow, name, stepName, required) {
+  const job = parseJob(workflow, name);
+  assert.equal(job.keys.if, "always()", `job ${name} must run with if: always()`);
+  assert.equal(job.keys["continue-on-error"], undefined, `job ${name} must not set continue-on-error`);
+  const steps = job.steps.filter((step) => step.name === stepName);
+  assert.equal(steps.length, 1, `job ${name} must have one step named ${stepName}`);
+  const [step] = steps;
+  for (const key of ["if", "continue-on-error", "shell"]) {
+    assert.equal(step[key], undefined, `the ${stepName} step must not set ${key}`);
+  }
+  const loop = /^for result in (.*); do\n\s*if \[\[ "\$result" != "success" \]\]; then\n\s*failed=1$/m.exec(step.run ?? "");
+  assert.ok(loop, `the ${stepName} step must fail on any unsuccessful result`);
+  assert.match(step.run, /\nexit "\$failed"$/, `the ${stepName} step must exit nonzero on failure`);
+  for (const need of required) {
+    const variable = Object.keys(step).find((key) => key.startsWith("env.") && step[key] === `\${{ needs.${need}.result }}`);
+    assert.ok(variable, `the ${stepName} step must read needs.${need}.result`);
+    assert.ok(loop[1].split(" ").includes(`"$${variable.slice("env.".length)}"`), `the ${stepName} step must require ${need} to succeed`);
   }
 }

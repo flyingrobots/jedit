@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -130,6 +130,27 @@ test("a manifest redirected to an identical copy of the provider fails the chain
     const result = runChain(subject.application);
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /application manifest differs from Echo's fixture manifest/);
+  } finally {
+    await subject.dispose();
+  }
+});
+
+test("a symbolic link at the build root is refused before anything is removed", { timeout: CHAIN_TIMEOUT_MS }, async () => {
+  const subject = await fixture();
+  try {
+    const target = path.join(subject.root, "elsewhere");
+    const sentinels = ["echo-provider", "application"].map((name) => path.join(target, name, "sentinel"));
+    for (const sentinel of sentinels) {
+      await mkdir(path.dirname(sentinel), { recursive: true });
+      await writeFile(sentinel, "must survive\n");
+    }
+    await symlink(target, path.join(subject.application, ".build"), "dir");
+    const result = runChain(subject.application);
+    for (const sentinel of sentinels) {
+      await access(sentinel);
+    }
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /build root must be a directory, not a symbolic link/);
   } finally {
     await subject.dispose();
   }
