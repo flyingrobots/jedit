@@ -45,14 +45,22 @@ applications.
 `tests/package-chain.mjs` builds in a private temporary tree (a copy of this
 directory without `.build`, removed on exit), so it never deletes, reuses or
 follows anything under the checkout's `.build` and leaves no output there; its
-result is the comparison with Echo's package. Every Echo input (the provider
-package, the fixture manifest and source, and the retained package hex) is
-extracted with `git archive` from the pinned Echo commit, which must exist in
-the clone; Echo's working tree is never read. The compiler is built from its
-checkout, which must be clean at the pinned commit before and after the build
-(residual: an edit made and reverted during the build would not be seen). It
-checks that both checkouts are clean at the pinned
-commits and that the source equals Echo's fixture source, checks the vendored
+result is the comparison with Echo's package. Requirements on the two repositories differ:
+
+- Echo: every Echo input (the provider package, the fixture manifest and
+  source, and the retained package hex) is extracted with `git archive` from
+  Git objects at the pinned commit, so the Echo clone need only contain that
+  commit; its HEAD and working tree are never read.
+- Compiler: it is built from its checkout, which must be clean and at its
+  pinned commit immediately before and after the build (residual: an edit
+  made and reverted within the build window is not seen).
+- Every git command the chain runs sets `GIT_NO_REPLACE_OBJECTS=1`, so a local
+  replacement ref cannot substitute a pinned object; grafts and alternates
+  cannot change the content of an object named by its hash.
+- The CI job additionally checks that the Jim, compiler and Echo worktrees are
+  unchanged after the run.
+
+The chain checks that the source equals Echo's fixture source, checks the vendored
 lawpack against `edict.lawpack.json`, builds the application with the pinned
 compiler and Echo's provider, and fails unless the package SHA-256, its
 operation-package digest and its bytes equal Echo's retained package at the
