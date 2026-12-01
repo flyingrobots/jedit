@@ -8,7 +8,9 @@
 //   EDICT_REPO=DIR ECHO_REPO=DIR node edict/bounded-read/tests/package-chain.mjs
 //
 // The pins are the ReplaceRange toolchain lock's, so one relock moves both
-// applications. Prints `JEDIT_BOUNDED_READ_PACKAGE_OK <sha256>` on success.
+// applications. Prints `JEDIT_BOUNDED_READ_PACKAGE_OK <sha256>`, then runs the
+// frontier test in tests/runtime on that package, which prints
+// `JEDIT_BOUNDED_READ_FRONTIER_OK`.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -24,12 +26,16 @@ import { canonicalArtifactDigest } from "../../replace-range/tests/verification-
 const PACKAGE_DOMAIN = "echo.operation-package/v1";
 const PROVIDER_PACKAGE = path.join("schemas", "edict-provider", "package", "v1");
 export const PACKAGE_OK_MARKER = "JEDIT_BOUNDED_READ_PACKAGE_OK";
+const FRONTIER_MARKER = "JEDIT_BOUNDED_READ_FRONTIER_OK";
+const RUNTIME_TIMEOUT_MS = 1_800_000;
 
 function run(command, arguments_, options = {}) {
   const result = spawnSync(command, arguments_, {
     cwd: options.cwd,
     encoding: "utf8",
     input: options.input,
+    env: { ...process.env, ...options.env },
+    timeout: options.timeout,
     maxBuffer: 64 * 1024 * 1024,
   });
   if (result.error) {
@@ -125,14 +131,38 @@ export async function buildBoundedRead({ applicationRoot, edictRepository, echoR
 
   const packagePath = path.join(output, "executable-operation-package.cbor");
   await verifyPackage(await readFile(packagePath), echoRepository, lock);
-  return { packagePath, sha256: lock.executablePackage.rawSha256 };
+  return { packagePath, sha256: lock.executablePackage.rawSha256, toolchain: toolchain.rust.toolchain };
+}
+
+/**
+ * Runs the frontier test (tests/runtime, its own Echo pin) on the package
+ * this build compiled, and returns its marker once it ran.
+ */
+export function runFrontier({ applicationRoot, packagePath, toolchain }) {
+  const output = run("cargo", [
+    `+${toolchain}`, "test", "--locked", "--manifest-path",
+    path.join(applicationRoot, "tests", "runtime", "Cargo.toml"),
+    "--test", "frontier", "--", "--nocapture", "--test-threads=1",
+  ], {
+    cwd: applicationRoot,
+    timeout: RUNTIME_TIMEOUT_MS,
+    env: {
+      CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR ?? path.join(applicationRoot, ".build", "runtime-target"),
+      JEDIT_BOUNDED_READ_PACKAGE: packagePath,
+    },
+  });
+  // Test output may share a line with the harness's progress text.
+  assert.ok(output.includes(FRONTIER_MARKER), "the frontier test did not run");
+  return FRONTIER_MARKER;
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const applicationRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const built = await buildBoundedRead({
-    applicationRoot: path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."),
+    applicationRoot,
     edictRepository: process.env.EDICT_REPO,
     echoRepository: process.env.ECHO_REPO,
   });
   process.stdout.write(`${PACKAGE_OK_MARKER} ${built.sha256}\n`);
+  process.stdout.write(`${runFrontier({ applicationRoot, ...built })}\n`);
 }

@@ -1,0 +1,20 @@
+[package]
+name = "jedit-bounded-read-frontier"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# This standalone, test-only trusted host is never a product dependency. It
+# pins its own Echo commit, which must carry bounded-read installation
+# (flyingrobots/echo#1090); scripts/deps/echo-edict-relock.mjs moves it.
+[workspace]
+
+[dev-dependencies]
+blake3 = "1.8"
+echo-edict-canonical = { git = "https://github.com/flyingrobots/echo", rev = "66307c28beea577775426334edfe6ec46c8fbfb3" }
+sha2 = "0.10"
+warp-core = { git = "https://github.com/flyingrobots/echo", rev = "66307c28beea577775426334edfe6ec46c8fbfb3", features = ["trusted_runtime"] }
+
+[[test]]
+name = "frontier"
+path = "frontier.rs"

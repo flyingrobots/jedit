@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The bounded-read package chain now drives the package compiled from Jim's
+  source through Echo's public trusted host (`edict/bounded-read/tests/runtime`,
+  a test-only crate pinned to Echo `66307c28`): admission and installation
+  succeed, and the Action envelope refuses W9's five-byte invocation with
+  `InvalidStructure` ("unsupported invocation kind"), the frontier
+  flyingrobots/echo#1074 owns. The relock moves this crate's Echo pin.
+
 - Restored Jim's authored bounded read (`edict/bounded-read/`, the
   `jedit.text.replace_range@1` atom read) and added it to the required package
   chain. The pinned compiler and Echo provider build it to Echo's retained

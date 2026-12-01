@@ -64,6 +64,8 @@ test("restored source builds to Echo's retained bounded-read package", { timeout
       result.stdout,
       /^JEDIT_BOUNDED_READ_PACKAGE_OK afd931700018312d6c0d1e249871313d2c21c0ece1ae41d1f17f2be7af9e5284$/m,
     );
+    // The frontier test ran on that package in an Echo trusted host.
+    assert.match(result.stdout, /^JEDIT_BOUNDED_READ_FRONTIER_OK$/m);
   } finally {
     await subject.dispose();
   }

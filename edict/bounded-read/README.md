@@ -27,7 +27,8 @@ commits and that the source equals Echo's fixture source, checks the vendored
 lawpack against `edict.lawpack.json`, builds the application with the pinned
 compiler and Echo's provider, and fails unless the package SHA-256, its
 operation-package digest and its bytes equal Echo's retained package at the
-pinned Echo commit. `tests/package-chain.spec.mjs` runs it on disposable copies,
+pinned Echo commit, then runs the frontier test below on that package.
+`tests/package-chain.spec.mjs` runs it on disposable copies,
 including a one-byte source change and a one-byte lawpack configuration change,
 both of which must fail. The required CI job
 `edict / replace-range package and pure runtime chain` runs the spec.
@@ -37,4 +38,31 @@ EDICT_REPO=/path/to/compiler ECHO_REPO=/path/to/echo \
   node --test edict/bounded-read/tests/package-chain.spec.mjs
 ```
 
-Nothing here installs or runs the package.
+## Frontier test
+
+`tests/runtime/` is a test-only crate with its own Cargo workspace, never a
+product dependency. It pins its own Echo commit, which must carry
+bounded-read installation (flyingrobots/echo#1090);
+`scripts/deps/echo-edict-relock.mjs` moves it with the other Echo pins. After
+the chain has checked the package, it runs `frontier.rs` on that package
+through Echo's public trusted-host entry points:
+
+1. `TrustedRuntimeHost::admit_echo_operation_package` and
+   `install_admitted_echo_operation_package` accept the package.
+2. The test builds W9's "five bytes" invocation: the ten-field
+   `compiler-produced-bounded-read/v1` invocation reading the five-byte
+   `document` atom `alpha`, with semantic budget 1,048,584 (`U` under
+   `ambyte-tariff/2`) and a read aperture of that one node.
+3. `echo_operation_action_envelope_v1` refuses it with
+   `EchoOperationArtifactErrorKindV1::InvalidStructure` and the detail
+   `unsupported invocation kind`: Echo cannot decode the invocation kind yet.
+
+That is today's frontier, the same stop as Echo's
+`w9_frontier_every_case_stops_at_the_action_envelope`. flyingrobots/echo#1074
+owns the next step; when it lands, the test fails and must be advanced to the
+next boundary. A package with one byte changed is refused at admission with
+`PackageIdentityMismatch`.
+
+This test is an additional product-level witness for Ambyte witness W9. It
+does not replace Echo's conformance test: it has no oracle comparison, no
+mutation run and no charge.
