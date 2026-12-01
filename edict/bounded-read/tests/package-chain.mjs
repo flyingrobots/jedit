@@ -8,7 +8,8 @@
 //   EDICT_REPO=DIR ECHO_REPO=DIR node edict/bounded-read/tests/package-chain.mjs
 //
 // Invariant: every file the compiler reads is a file this chain has verified,
-// by path identity, not by content equality. The application manifest the
+// by path identity, not by content equality. Echo inputs come from Git
+// objects at the pinned commit, never from Echo's working tree. The application manifest the
 // compiler receives (APPLICATION_MANIFEST) is the single root: every other
 // input is derived from it and bound in application-inputs.mjs.
 //
@@ -18,7 +19,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -37,6 +38,7 @@ import {
 const PACKAGE_DOMAIN = "echo.operation-package/v1";
 const PROVIDER_PACKAGE = path.join("schemas", "edict-provider", "package", "v1");
 export const PACKAGE_OK_MARKER = "JEDIT_BOUNDED_READ_PACKAGE_OK";
+const PROVIDER_MANIFEST_MARKER = "JEDIT_BOUNDED_READ_PROVIDER_MANIFEST";
 
 function run(command, arguments_, options = {}) {
   const result = spawnSync(command, arguments_, {
@@ -74,6 +76,27 @@ async function verifyGitCheckout(repository, expectedCommit, label) {
     "",
     `${label} checkout must be clean`,
   );
+}
+
+/** Fails unless `commit` is a commit object in `repository`. */
+function requireCommit(repository, commit) {
+  assert.ok(repository, "Echo repository path is required");
+  assert.equal(
+    run("git", ["-C", repository, "rev-parse", "--verify", "--quiet", `${commit}^{commit}`]),
+    commit,
+    `Echo clone must contain the pinned commit ${commit}`,
+  );
+}
+
+/** Writes `paths` as committed at `commit` into `destination`, from Git objects. */
+function extractCommit(repository, commit, destination, paths) {
+  const archive = spawnSync("git", ["-C", repository, "archive", "--format=tar", commit, "--", ...paths], {
+    maxBuffer: 512 * 1024 * 1024,
+  });
+  assert.equal(archive.status, 0, `git archive failed: ${archive.stderr}`);
+  mkdirSync(destination, { recursive: true });
+  const extract = spawnSync("tar", ["-x", "-C", destination], { input: archive.stdout });
+  assert.equal(extract.status, 0, `tar failed: ${extract.stderr}`);
 }
 
 function compile(compiler, applicationRoot, settings) {
@@ -153,7 +176,7 @@ export async function withBoundedReadPackage({ applicationRoot, edictRepository,
     "utf8",
   ));
   await verifyGitCheckout(edictRepository, toolchain.edict.commit, "Ambyte compiler");
-  await verifyGitCheckout(echoRepository, toolchain.echo.commit, "Echo");
+  requireCommit(echoRepository, toolchain.echo.commit);
   await rejectSymlinks(applicationRoot);
   const privateRoot = await mkdtemp(path.join(os.tmpdir(), "jedit-bounded-read-build-")).catch((error) => {
     throw new Error(`cannot create the private build tree: ${error.message}`);
@@ -164,18 +187,31 @@ export async function withBoundedReadPackage({ applicationRoot, edictRepository,
     await cp(applicationRoot, application, { recursive: true, filter: (source) => source !== checkoutBuild });
     const lock = JSON.parse(await readFile(path.join(application, "edict.build-lock.json"), "utf8"));
     assert.equal(lock.schema, "jedit.edict-bounded-read-build-lock/v1");
-    await verifyApplicationManifest(application, echoRepository, lock);
-    await verifySource(application, echoRepository, lock);
+    // Every Echo input, from Git objects at the pinned commit, never Echo's working tree.
+    const echo = path.join(privateRoot, "echo");
+    extractCommit(echoRepository, toolchain.echo.commit, echo, [
+      PROVIDER_PACKAGE,
+      lock.application.echoFixture,
+      lock.source.echoFixture,
+      lock.executablePackage.echoRetainedHex,
+    ]);
+    await verifyApplicationManifest(application, echo, lock);
+    await verifySource(application, echo, lock);
 
     const compiler = buildCompiler(edictRepository, toolchain.rust.toolchain);
+    // The compiler is built from its working tree; residual: an edit made and
+    // reverted during the build is not seen. Checked again after the build.
+    await verifyGitCheckout(edictRepository, toolchain.edict.commit, "Ambyte compiler");
     compile(compiler, application, { lawpack: LAWPACK_AUTHORING, checkOnly: true });
     const provider = path.join(application, PROVIDER_DIRECTORY);
     await mkdir(provider, { recursive: true });
-    await cp(path.join(echoRepository, PROVIDER_PACKAGE), provider, { recursive: true });
+    await cp(path.join(echo, PROVIDER_PACKAGE), provider, { recursive: true });
+    const stagedManifest = await readFile(path.join(provider, "provider-manifest.echo.json"));
+    process.stdout.write(`${PROVIDER_MANIFEST_MARKER} ${sha256Hex(stagedManifest)}\n`);
     compile(compiler, application, { application: APPLICATION_MANIFEST });
 
     const packagePath = path.join(application, OUTPUT_DIRECTORY, "executable-operation-package.cbor");
-    await verifyPackage(await readFile(packagePath), echoRepository, lock);
+    await verifyPackage(await readFile(packagePath), echo, lock);
     return await use({
       buildRoot: path.join(application, ".build"),
       packagePath,
