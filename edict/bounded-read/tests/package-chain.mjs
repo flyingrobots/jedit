@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { cp, mkdir, readdir, readFile, realpath, rm } from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, readFile, realpath, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -140,6 +140,24 @@ async function verifyPackage(packageBytes, echoRepository, lock) {
   );
 }
 
+/**
+ * Fails unless `directory` is absent or a real directory, so a recursive
+ * removal under it can never follow a symbolic link out of the checkout.
+ */
+async function requireRealDirectory(directory, label) {
+  let metadata;
+  try {
+    metadata = await lstat(directory);
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      return;
+    }
+    throw error;
+  }
+  assert.ok(!metadata.isSymbolicLink(), `${label} must be a directory, not a symbolic link: ${directory}`);
+  assert.ok(metadata.isDirectory(), `${label} must be a directory: ${directory}`);
+}
+
 /** Builds the application under `applicationRoot` and returns the package path. */
 export async function buildBoundedRead({ applicationRoot, edictRepository, echoRepository }) {
   const toolchain = JSON.parse(await readFile(
@@ -157,8 +175,11 @@ export async function buildBoundedRead({ applicationRoot, edictRepository, echoR
   const buildRoot = path.join(applicationRoot, ".build");
   const provider = path.join(buildRoot, "echo-provider");
   const output = path.join(buildRoot, "application");
-  await rm(provider, { recursive: true, force: true });
-  await rm(output, { recursive: true, force: true });
+  await requireRealDirectory(buildRoot, "build root");
+  for (const [directory, label] of [[provider, "provider directory"], [output, "output directory"]]) {
+    await requireRealDirectory(directory, label);
+    await rm(directory, { recursive: true, force: true });
+  }
   await mkdir(provider, { recursive: true });
   await cp(path.join(echoRepository, PROVIDER_PACKAGE), provider, { recursive: true });
   compile(compiler, applicationRoot, { application: "edict.application.json" });

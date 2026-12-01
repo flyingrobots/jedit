@@ -10,7 +10,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { assertRequiredStep, jobNeeds } from "./workflow-steps.mjs";
+import { assertAggregateStep, assertRequiredStep, jobNeeds } from "./workflow-steps.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CHAIN_JOB = "edict-replace-range";
@@ -18,6 +18,7 @@ const CHAIN_COMMAND = "node --test edict/bounded-read/tests/package-chain.spec.m
 const WIRING_JOB = "quality";
 const WIRING_COMMAND = "node --test edict/bounded-read/tests/ci-wiring.spec.mjs";
 const AGGREGATE_JOB = "check";
+const AGGREGATE_STEP = "Verify required jobs";
 
 async function workflowText() {
   return readFile(path.join(projectRoot, ".github", "workflows", "ci.yml"), "utf8");
@@ -30,6 +31,7 @@ function assertWired(workflow) {
   for (const job of [CHAIN_JOB, WIRING_JOB]) {
     assert.ok(needs.includes(job), `the ${AGGREGATE_JOB} aggregate must need ${job}`);
   }
+  assertAggregateStep(workflow, AGGREGATE_JOB, AGGREGATE_STEP, [CHAIN_JOB, WIRING_JOB]);
 }
 
 test("the required aggregate depends on the bounded-read chain step and on this check", async () => {
@@ -55,6 +57,11 @@ test("the wiring check refuses each way of bypassing the chain step", async () =
     ["workflow default shell", workflow.replace("\njobs:\n", `\ndefaults:\n  run:\n    shell: ${ignoringShell}\n\njobs:\n`), /^the workflow must use the default shell/],
     ["quoted root defaults", workflow.replace("\njobs:\n", `\n"defaults":\n  run:\n    shell: ${ignoringShell}\n\njobs:\n`), /^unsupported workflow line at the workflow root/],
     ["chain job not required", workflow.replace(needs[0], needs[0].replace(`, ${CHAIN_JOB}`, "")), /^the check aggregate must need edict-replace-range/],
+    ["aggregate step shell", workflow.replace(`      - name: ${AGGREGATE_STEP}\n`, `      - name: ${AGGREGATE_STEP}\n        shell: ${ignoringShell}\n`), /^the Verify required jobs step must not set shell\n/],
+    ["aggregate tolerated", workflow.replace(`      - name: ${AGGREGATE_STEP}\n`, `      - name: ${AGGREGATE_STEP}\n        continue-on-error: true\n`), /^the Verify required jobs step must not set continue-on-error\n/],
+    ["aggregate not always", workflow.replace("    if: always()\n", ""), /^job check must run with if: always\(\)\n/],
+    ["chain result ignored", workflow.replace(' "$EDICT_REPLACE_RANGE_RESULT"; do', "; do"), /^the Verify required jobs step must require edict-replace-range to succeed/],
+    ["failure not propagated", workflow.replace('          exit "$failed"\n', "          exit 0\n"), /^the Verify required jobs step must exit nonzero on failure/],
     ["wiring check removed", workflow.replace(`        run: ${WIRING_COMMAND}\n`, "        run: node --version\n"), /^job quality must run .* in exactly one step\n/],
   ]) {
     assert.notEqual(mutated, workflow, label);
