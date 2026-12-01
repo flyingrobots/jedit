@@ -5,9 +5,9 @@
 // so adversarial edits never touch the checkout.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { access, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -137,27 +137,6 @@ test("a manifest redirected to an identical copy of the provider fails the chain
   }
 });
 
-test("a symbolic link at the build root is refused before anything is removed", { timeout: CHAIN_TIMEOUT_MS }, async () => {
-  const subject = await fixture();
-  try {
-    const target = path.join(subject.root, "elsewhere");
-    const sentinels = ["echo-provider", "application"].map((name) => path.join(target, name, "sentinel"));
-    for (const sentinel of sentinels) {
-      await mkdir(path.dirname(sentinel), { recursive: true });
-      await writeFile(sentinel, "must survive\n");
-    }
-    await symlink(target, path.join(subject.application, ".build"), "dir");
-    const result = runChain(subject.application);
-    for (const sentinel of sentinels) {
-      await access(sentinel);
-    }
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /build root must be a directory, not a symbolic link/);
-  } finally {
-    await subject.dispose();
-  }
-});
-
 async function copyWithin(application, from, to) {
   await mkdir(path.dirname(path.join(application, to)), { recursive: true });
   await cp(path.join(application, from), path.join(application, to), { recursive: true });
@@ -249,20 +228,64 @@ test("a lawpack published to a second directory fails the chain", { timeout: CHA
   }
 });
 
-test("an invalid output path is refused before the provider directory is removed", { timeout: CHAIN_TIMEOUT_MS }, async () => {
+const PACKAGE_OK = /^JEDIT_BOUNDED_READ_PACKAGE_OK afd931700018312d6c0d1e249871313d2c21c0ece1ae41d1f17f2be7af9e5284$/m;
+
+function runChainAsync(application) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(application, "tests", "package-chain.mjs")], { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("close", (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
+test("two concurrent direct runs on one checkout both succeed", { timeout: CHAIN_TIMEOUT_MS }, async () => {
   const subject = await fixture();
   try {
-    const sentinel = path.join(subject.application, ".build", "echo-provider", "sentinel");
-    await mkdir(path.dirname(sentinel), { recursive: true });
-    await writeFile(sentinel, "must survive\n");
-    const elsewhere = path.join(subject.root, "elsewhere");
-    await mkdir(elsewhere);
-    await symlink(elsewhere, path.join(subject.application, ".build", "application"), "dir");
-    const result = runChain(subject.application);
-    await access(sentinel);
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /output directory must be a directory, not a symbolic link/);
+    const results = await Promise.all([runChainAsync(subject.application), runChainAsync(subject.application)]);
+    for (const result of results) {
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, PACKAGE_OK);
+    }
   } finally {
     await subject.dispose();
+  }
+});
+
+test("the chain never touches the checkout's .build, even through links", { timeout: CHAIN_TIMEOUT_MS }, async () => {
+  for (const shape of ["linked build root", "linked output", "dangling lock"]) {
+    const subject = await fixture();
+    try {
+      const outside = path.join(subject.root, "outside");
+      const sentinel = path.join(outside, "echo-provider", "sentinel");
+      await mkdir(path.dirname(sentinel), { recursive: true });
+      await writeFile(sentinel, "must survive\n");
+      const build = path.join(subject.application, ".build");
+      if (shape === "linked build root") {
+        await symlink(outside, build, "dir");
+      } else {
+        await mkdir(path.join(build, "echo-provider"), { recursive: true });
+        await writeFile(path.join(build, "echo-provider", "sentinel"), "must survive\n");
+        if (shape === "linked output") {
+          await symlink(outside, path.join(build, "application"), "dir");
+        } else {
+          await symlink(path.join(outside, "created-by-lock"), path.join(build, ".application.edict-application-build.lock"));
+        }
+      }
+      const before = (await readdir(outside, { recursive: true })).sort();
+      const result = runChain(subject.application);
+      assert.equal(result.status, 0, `${shape}: ${result.stderr}`);
+      assert.match(result.stdout, PACKAGE_OK, shape);
+      await access(sentinel);
+      assert.deepEqual((await readdir(outside, { recursive: true })).sort(), before, `${shape}: nothing created outside`);
+      if (shape !== "linked build root") {
+        await access(path.join(build, "echo-provider", "sentinel"));
+      }
+    } finally {
+      await subject.dispose();
+    }
   }
 });

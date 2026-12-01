@@ -21,7 +21,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { cp, lstat, mkdir, readdir, readFile, realpath, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -145,62 +146,59 @@ async function verifyPackage(packageBytes, echoRepository, lock) {
 }
 
 /**
- * Fails unless `directory` is absent or a real directory, so a recursive
- * removal under it can never follow a symbolic link out of the checkout.
+ * Builds the application in a private tree: a fresh temporary directory per
+ * invocation holding a copy of the application without `.build`. The chain
+ * never deletes, reuses or follows anything under the checkout's `.build`,
+ * so concurrent runs cannot disturb each other. It leaves no output in the
+ * checkout: the result is the comparison with Echo's package. `use` receives
+ * the package while the tree exists; the tree is removed afterwards.
  */
-async function requireRealDirectory(directory, label) {
-  let metadata;
-  try {
-    metadata = await lstat(directory);
-  } catch (error) {
-    if (error.code === "ENOENT") {
-      return;
-    }
-    throw error;
-  }
-  assert.ok(!metadata.isSymbolicLink(), `${label} must be a directory, not a symbolic link: ${directory}`);
-  assert.ok(metadata.isDirectory(), `${label} must be a directory: ${directory}`);
-}
-
-/** Builds the application under `applicationRoot` and returns the package path. */
-export async function buildBoundedRead({ applicationRoot, edictRepository, echoRepository }) {
+export async function withBoundedReadPackage({ applicationRoot, edictRepository, echoRepository }, use) {
   const toolchain = JSON.parse(await readFile(
     path.join(applicationRoot, "..", "replace-range", "edict.toolchain-lock.json"),
     "utf8",
   ));
-  const lock = JSON.parse(await readFile(path.join(applicationRoot, "edict.build-lock.json"), "utf8"));
-  assert.equal(lock.schema, "jedit.edict-bounded-read-build-lock/v1");
   await verifyGitCheckout(edictRepository, toolchain.edict.commit, "Ambyte compiler");
   await verifyGitCheckout(echoRepository, toolchain.echo.commit, "Echo");
-  await verifyApplicationManifest(applicationRoot, echoRepository, lock);
-  await verifySource(applicationRoot, echoRepository, lock);
+  await rejectSymlinks(applicationRoot);
+  const privateRoot = await mkdtemp(path.join(os.tmpdir(), "jedit-bounded-read-build-")).catch((error) => {
+    throw new Error(`cannot create the private build tree: ${error.message}`);
+  });
+  try {
+    const application = path.join(privateRoot, "bounded-read");
+    const checkoutBuild = path.join(applicationRoot, ".build");
+    await cp(applicationRoot, application, { recursive: true, filter: (source) => source !== checkoutBuild });
+    const lock = JSON.parse(await readFile(path.join(application, "edict.build-lock.json"), "utf8"));
+    assert.equal(lock.schema, "jedit.edict-bounded-read-build-lock/v1");
+    await verifyApplicationManifest(application, echoRepository, lock);
+    await verifySource(application, echoRepository, lock);
 
-  const compiler = buildCompiler(edictRepository, toolchain.rust.toolchain);
-  compile(compiler, applicationRoot, { lawpack: LAWPACK_AUTHORING, checkOnly: true });
-  const buildRoot = path.join(applicationRoot, ".build");
-  const provider = path.join(applicationRoot, PROVIDER_DIRECTORY);
-  const output = path.join(applicationRoot, OUTPUT_DIRECTORY);
-  // Validate every path this step removes or writes before removing any.
-  const owned = [[buildRoot, "build root"], [provider, "provider directory"], [output, "output directory"]];
-  for (const [directory, label] of owned) {
-    await requireRealDirectory(directory, label);
+    const compiler = buildCompiler(edictRepository, toolchain.rust.toolchain);
+    compile(compiler, application, { lawpack: LAWPACK_AUTHORING, checkOnly: true });
+    const provider = path.join(application, PROVIDER_DIRECTORY);
+    await mkdir(provider, { recursive: true });
+    await cp(path.join(echoRepository, PROVIDER_PACKAGE), provider, { recursive: true });
+    compile(compiler, application, { application: APPLICATION_MANIFEST });
+
+    const packagePath = path.join(application, OUTPUT_DIRECTORY, "executable-operation-package.cbor");
+    await verifyPackage(await readFile(packagePath), echoRepository, lock);
+    return await use({
+      buildRoot: path.join(application, ".build"),
+      packagePath,
+      sha256: lock.executablePackage.rawSha256,
+      toolchain: toolchain.rust.toolchain,
+    });
+  } finally {
+    await rm(privateRoot, { recursive: true, force: true });
   }
-  await rm(provider, { recursive: true, force: true });
-  await rm(output, { recursive: true, force: true });
-  await mkdir(provider, { recursive: true });
-  await cp(path.join(echoRepository, PROVIDER_PACKAGE), provider, { recursive: true });
-  compile(compiler, applicationRoot, { application: APPLICATION_MANIFEST });
-
-  const packagePath = path.join(output, "executable-operation-package.cbor");
-  await verifyPackage(await readFile(packagePath), echoRepository, lock);
-  return { packagePath, sha256: lock.executablePackage.rawSha256, toolchain: toolchain.rust.toolchain };
 }
 
 /**
  * Runs the frontier test (tests/runtime, its own Echo pin) on the package
- * this build compiled, and returns its marker once it ran.
+ * this build compiled, and returns its marker once it ran. Without
+ * CARGO_TARGET_DIR it builds inside the private tree.
  */
-export function runFrontier({ applicationRoot, packagePath, toolchain }) {
+export function runFrontier({ applicationRoot, buildRoot, packagePath, toolchain }) {
   const output = run("cargo", [
     `+${toolchain}`, "test", "--locked", "--manifest-path",
     path.join(applicationRoot, "tests", "runtime", "Cargo.toml"),
@@ -209,7 +207,7 @@ export function runFrontier({ applicationRoot, packagePath, toolchain }) {
     cwd: applicationRoot,
     timeout: RUNTIME_TIMEOUT_MS,
     env: {
-      CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR ?? path.join(applicationRoot, ".build", "runtime-target"),
+      CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR ?? path.join(buildRoot, "runtime-target"),
       JEDIT_BOUNDED_READ_PACKAGE: packagePath,
     },
   });
@@ -220,11 +218,12 @@ export function runFrontier({ applicationRoot, packagePath, toolchain }) {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const applicationRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const built = await buildBoundedRead({
+  await withBoundedReadPackage({
     applicationRoot,
     edictRepository: process.env.EDICT_REPO,
     echoRepository: process.env.ECHO_REPO,
+  }, async (built) => {
+    process.stdout.write(`${PACKAGE_OK_MARKER} ${built.sha256}\n`);
+    process.stdout.write(`${runFrontier({ applicationRoot, ...built })}\n`);
   });
-  process.stdout.write(`${PACKAGE_OK_MARKER} ${built.sha256}\n`);
-  process.stdout.write(`${runFrontier({ applicationRoot, ...built })}\n`);
 }

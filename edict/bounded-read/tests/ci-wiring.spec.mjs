@@ -64,6 +64,8 @@ test("the wiring check refuses each way of bypassing the chain step", async () =
     ["failure not propagated", workflow.replace('          exit "$failed"\n', "          exit 0\n"), /^the Verify required jobs step must fail when edict-replace-range fails/],
     ["failure reset", workflow.replace('          exit "$failed"\n', '          failed=0\n          exit "$failed"\n'), /^the Verify required jobs step must fail when edict-replace-range fails/],
     ["swallowed by a pipe", workflow.replace('          exit "$failed"\n', '          if [[ "$failed" != 0 ]]; then\n            false | true\n            exit 0\n          fi\n          exit 0\n'), /^the Verify required jobs step must fail when edict-replace-range fails/],
+    // A trailing space after the backslash ends the line, so `exit 0` runs.
+    ["trailing whitespace", workflow.replace('          exit "$failed"\n', '          echo \\ \n          exit 0\n          exit "$failed"\n'), /^the Verify required jobs step must fail when edict-replace-range fails/],
     ["aggregate job default shell", workflow.replace("    if: always()\n", `    if: always()\n    defaults:\n      run:\n        shell: ${ignoringShell}\n`), /^job check must use the default shell/],
     ["wiring check removed", workflow.replace(`        run: ${WIRING_COMMAND}\n`, "        run: node --version\n"), /^job quality must run .* in exactly one step\n/],
   ]) {

@@ -42,7 +42,10 @@ applications.
 
 ## Package chain
 
-`tests/package-chain.mjs` checks that both checkouts are clean at the pinned
+`tests/package-chain.mjs` builds in a private temporary tree (a copy of this
+directory without `.build`, removed on exit), so it never deletes, reuses or
+follows anything under the checkout's `.build` and leaves no output there; its
+result is the comparison with Echo's package. It checks that both checkouts are clean at the pinned
 commits and that the source equals Echo's fixture source, checks the vendored
 lawpack against `edict.lawpack.json`, builds the application with the pinned
 compiler and Echo's provider, and fails unless the package SHA-256, its

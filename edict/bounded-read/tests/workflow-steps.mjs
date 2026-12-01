@@ -79,7 +79,13 @@ function readValue(lines, index, keyIndent, inline) {
   // Strip the block's own indentation and keep each line's relative indent.
   const indents = block.filter((line) => line.trim() !== "").map(indentOf);
   const base = indents.length === 0 ? 0 : Math.min(...indents);
-  return { value: block.map((line) => line.slice(base).trimEnd()).join("\n").trim(), next };
+  // A `|` block keeps every character after the indentation, trailing
+  // whitespace included; only trailing empty lines are clipped.
+  const content = block.map((line) => line.slice(base));
+  while (content.length > 0 && content.at(-1).trim() === "") {
+    content.pop();
+  }
+  return { value: content.join("\n"), next };
 }
 
 /** Parses a job into its own keys and its steps, each a plain object. */
