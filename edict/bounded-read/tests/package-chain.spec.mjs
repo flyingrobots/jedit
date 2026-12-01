@@ -40,11 +40,12 @@ async function fixture() {
   return { root, application, dispose: () => rm(root, { recursive: true, force: true }) };
 }
 
-function runChain(application) {
+function runChain(application, env = {}) {
   assert.ok(process.env.EDICT_REPO, "EDICT_REPO must name the pinned compiler checkout");
   assert.ok(process.env.ECHO_REPO, "ECHO_REPO must name the pinned Echo checkout");
   const result = spawnSync(process.execPath, [path.join(application, "tests", "package-chain.mjs")], {
     encoding: "utf8",
+    env: { ...process.env, ...env },
     timeout: CHAIN_TIMEOUT_MS,
   });
   assert.equal(result.error, undefined, result.error?.message);
@@ -287,5 +288,27 @@ test("the chain never touches the checkout's .build, even through links", { time
     } finally {
       await subject.dispose();
     }
+  }
+});
+
+test("Echo inputs come from the pinned commit's objects, not its working tree", { timeout: CHAIN_TIMEOUT_MS }, async () => {
+  const subject = await fixture();
+  try {
+    const toolchain = JSON.parse(await readFile(path.join(subject.root, SHARED_FILES[0]), "utf8"));
+    const clone = path.join(subject.root, "echo");
+    for (const args of [["clone", "-q", "--shared", "--no-checkout", process.env.ECHO_REPO, clone], ["-C", clone, "checkout", "-q", toolchain.echo.commit]]) {
+      assert.equal(spawnSync("git", args, { encoding: "utf8" }).status, 0, args.join(" "));
+    }
+    const manifestPath = "schemas/edict-provider/package/v1/provider-manifest.echo.json";
+    const committed = spawnSync("git", ["-C", clone, "show", `${toolchain.echo.commit}:${manifestPath}`], { encoding: "buffer" }).stdout;
+    // An edit saved in Echo's working tree, invisible to the decoded manifest.
+    await writeFile(path.join(clone, manifestPath), Buffer.concat([committed, Buffer.from(" ")]));
+    const result = runChain(subject.application, { ECHO_REPO: clone });
+    assert.equal(result.status, 0, result.stderr);
+    const staged = /^JEDIT_BOUNDED_READ_PROVIDER_MANIFEST ([0-9a-f]{64})$/m.exec(result.stdout);
+    assert.ok(staged, "the chain names the staged provider manifest");
+    assert.equal(staged[1], createHash("sha256").update(committed).digest("hex"));
+  } finally {
+    await subject.dispose();
   }
 });
