@@ -15,8 +15,12 @@ Echo retains the package this source compiles to as its bounded-read fixture.
   but imports `sha256:add46dc1…`, the manifest of a lawpack that selected
   `compiler-produced-bounded-pure/v1` on purpose; that line is its only
   difference, and it is not the file restored here.
-- The chain refuses an `edict.application.json` whose `sources` are anything
-  other than this one file.
+- `edict.application.json` is Echo's fixture manifest byte for byte, and the
+  chain requires that: it fixes every input the compiler selects (the source,
+  the four `vendor/atom-read/` closure files, the staged provider
+  `.build/echo-provider` and the output directory). The chain also refuses an
+  `edict.application.json` whose `sources` resolve to anything other than this
+  one file, and any symbolic link in this directory.
 - `edict.lawpack.json` authors `jedit.text@1` with the target configuration
   `compiler-produced-bounded-read/v1`, `maxReadBytes` 1,048,576, `maxReads` 64
   and no `graphReads`; `vendor/atom-read/` is its published closure.
@@ -40,8 +44,13 @@ operation-package digest and its bytes equal Echo's retained package at the
 pinned Echo commit, then runs the frontier test below on that package.
 `tests/package-chain.spec.mjs` runs it on disposable copies,
 including a one-byte source change and a one-byte lawpack configuration change,
-both of which must fail. The required CI job
-`edict / replace-range package and pure runtime chain` runs the spec.
+both of which must fail. The lawpack check fails on a configuration change
+that alters the published closure; a change the compiler normalises away
+(such as added whitespace) does not. The required CI job
+`edict / replace-range package and pure runtime chain` runs the spec, and
+`tests/ci-wiring.spec.mjs`, run by the separate `quality` job, checks that the
+step exists, runs the chain with no condition, tolerance or shell override,
+and that both jobs are in the `check` aggregate's `needs`.
 
 ```bash
 EDICT_REPO=/path/to/compiler ECHO_REPO=/path/to/echo \

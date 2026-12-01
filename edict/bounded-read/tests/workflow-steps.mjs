@@ -3,9 +3,10 @@
 
 // Reads the jobs and steps of .github/workflows/ci.yml. The repository has no
 // YAML dependency, so this accepts only the block-style subset the workflow
-// uses (two-space indentation, `key: value`, `key: |` block scalars, `- `
-// step items) and refuses anything else it meets inside a job, so an
-// unexpected construct fails the check instead of being skipped.
+// uses (two-space indentation, plain `key: value` keys, `key: |` block
+// scalars, `- ` step items) and refuses anything else it meets at the root or
+// inside a job (quoted keys, flow mappings, anchors), so an unexpected
+// construct fails the check instead of being skipped.
 
 import assert from "node:assert/strict";
 
@@ -27,6 +28,21 @@ function keyValue(text, where) {
   const match = /^([A-Za-z0-9_-]+):(?: (.*))?$/.exec(text);
   assert.ok(match, `unsupported workflow line ${where}: ${text}`);
   return [match[1], match[2] ?? ""];
+}
+
+/** Returns the workflow's root keys, refusing any root syntax this reader does not support. */
+export function rootKeys(workflow) {
+  return workflow.split("\n")
+    .filter((line) => !isBlank(line) && indentOf(line) === 0)
+    .map((line) => keyValue(line, "at the workflow root")[0]);
+}
+
+/** Returns the jobs a job `needs`, from the flow list form `[ a, b ]`. */
+export function jobNeeds(workflow, name) {
+  const needs = parseJob(workflow, name).keys.needs ?? "";
+  const match = /^\[ ?([A-Za-z0-9_, -]*?) ?\]$/.exec(needs);
+  assert.ok(match, `job ${name} must list its needs as [ a, b ]`);
+  return match[1].split(",").map((need) => need.trim()).filter(Boolean);
 }
 
 /** Returns the lines of job `name` under `jobs:`, comments removed. */
@@ -104,7 +120,7 @@ export function parseJob(workflow, name) {
 export function assertRequiredStep(workflow, name, command) {
   const job = parseJob(workflow, name);
   // The runner's default shell runs `run` as a script; any override could ignore it.
-  assert.ok(!/^defaults:/m.test(workflow), "the workflow must use the default shell: it sets defaults");
+  assert.ok(!rootKeys(workflow).includes("defaults"), "the workflow must use the default shell: it sets defaults");
   assert.equal(job.keys.defaults, undefined, `job ${name} must use the default shell: it sets defaults`);
   for (const key of ["if", "continue-on-error"]) {
     assert.equal(job.keys[key], undefined, `job ${name} must not set ${key}`);

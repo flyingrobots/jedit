@@ -9,6 +9,10 @@
     "sha256": "4ec3cbf32fd5d98987cbeeaff95d7c9c5ab734dac555e443aac52e8ab02bfbc5",
     "echoFixture": "crates/echo-edict-provider-lowerer/tests/fixtures/node-atom-read/source/ReplaceRange.edict"
   },
+  "application": {
+    "path": "edict.application.json",
+    "echoFixture": "crates/echo-edict-provider-lowerer/tests/fixtures/node-atom-read/source/edict.application.json"
+  },
   "executablePackage": {
     "domain": "echo.operation-package/v1",
     "digest": "sha256:a2ae35d39ae74a26da916544464529bc6c7af32a76b6e6f354ef79c5063ab109",

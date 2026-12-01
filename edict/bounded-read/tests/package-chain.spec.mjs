@@ -13,8 +13,6 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { assertRequiredStep } from "./workflow-steps.mjs";
-
 const testsDirectory = path.dirname(fileURLToPath(import.meta.url));
 const applicationRoot = path.resolve(testsDirectory, "..");
 const projectRoot = path.resolve(applicationRoot, "../..");
@@ -120,34 +118,19 @@ test("the restored source is the historical file Jim authored", async () => {
   assert.equal(blob, "1031dfc9a975505723006992b0a4f89e2fc647f4");
 });
 
-const CHAIN_COMMAND = "node --test edict/bounded-read/tests/package-chain.spec.mjs";
-
-async function workflowText() {
-  return readFile(path.join(projectRoot, ".github", "workflows", "ci.yml"), "utf8");
-}
-
-test("the required package-chain job runs this chain", async () => {
-  assertRequiredStep(await workflowText(), "edict-replace-range", CHAIN_COMMAND);
-});
-
-test("the workflow check refuses a disabled, tolerated, commented, replaced or re-shelled step", async () => {
-  const workflow = await workflowText();
-  const step = `        run: ${CHAIN_COMMAND}\n`;
-  const job = "  edict-replace-range:\n";
-  assert.ok(workflow.includes(step));
-  const ignoringShell = "bash -c 'exit 0' {0}";
-  const once = /^job edict-replace-range must run .* in exactly one step\n/;
-  for (const [label, mutated, diagnostic] of [
-    ["disabled step", workflow.replace(step, `        if: \${{ false }}\n${step}`), /^the step running .* must not set if\n/],
-    ["tolerated step", workflow.replace(step, `        continue-on-error: true\n${step}`), /^the step running .* must not set continue-on-error\n/],
-    ["commented command", workflow.replace(step, `        run: "true"\n        # ${CHAIN_COMMAND}\n`), once],
-    ["replaced command", workflow.replace(step, "        run: node --version\n"), once],
-    ["disabled job", workflow.replace(job, `${job}    if: \${{ false }}\n`), /^job edict-replace-range must not set if\n/],
-    ["step shell", workflow.replace(step, `        shell: ${ignoringShell}\n${step}`), /^the step running .* must not set shell\n/],
-    ["job default shell", workflow.replace(job, `${job}    defaults:\n      run:\n        shell: ${ignoringShell}\n`), /^job edict-replace-range must use the default shell/],
-    ["workflow default shell", workflow.replace("\njobs:\n", `\ndefaults:\n  run:\n    shell: ${ignoringShell}\n\njobs:\n`), /^the workflow must use the default shell/],
-  ]) {
-    assert.notEqual(mutated, workflow, label);
-    assert.throws(() => assertRequiredStep(mutated, "edict-replace-range", CHAIN_COMMAND), { message: diagnostic }, label);
+test("a manifest redirected to an identical copy of the provider fails the chain", { timeout: CHAIN_TIMEOUT_MS }, async () => {
+  const subject = await fixture();
+  try {
+    await cp(
+      path.join(process.env.ECHO_REPO, "schemas", "edict-provider", "package", "v1"),
+      path.join(subject.application, "provider-copy"),
+      { recursive: true },
+    );
+    await flipOneByte(path.join(subject.application, "edict.application.json"), ".build/echo-provider", "provider-copy");
+    const result = runChain(subject.application);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /application manifest differs from Echo's fixture manifest/);
+  } finally {
+    await subject.dispose();
   }
 });

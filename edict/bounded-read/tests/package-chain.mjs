@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { cp, mkdir, readFile, realpath, rm } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, realpath, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -93,6 +93,32 @@ async function verifyApplicationSource(applicationRoot, lock) {
   );
 }
 
+/**
+ * The manifest selects every other compiler input (lawpack closure files,
+ * target configuration, provider package, output directory). Requiring Echo's
+ * fixture manifest byte for byte binds each to the files this chain checks or
+ * stages, and refusing symbolic links keeps those paths from pointing elsewhere.
+ */
+async function verifyApplicationManifest(applicationRoot, echoRepository, lock) {
+  const manifest = await readFile(path.join(applicationRoot, lock.application.path));
+  const echoManifest = await readFile(path.join(echoRepository, lock.application.echoFixture));
+  assert.ok(manifest.equals(echoManifest), "application manifest differs from Echo's fixture manifest");
+  await rejectSymlinks(applicationRoot);
+}
+
+async function rejectSymlinks(directory) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (entry.name === ".build") {
+      continue;
+    }
+    const entryPath = path.join(directory, entry.name);
+    assert.equal(entry.isSymbolicLink(), false, `symbolic link is forbidden: ${entryPath}`);
+    if (entry.isDirectory()) {
+      await rejectSymlinks(entryPath);
+    }
+  }
+}
+
 /** The source must be Echo's retained fixture source, byte for byte. */
 async function verifySource(applicationRoot, echoRepository, lock) {
   await verifyApplicationSource(applicationRoot, lock);
@@ -100,6 +126,7 @@ async function verifySource(applicationRoot, echoRepository, lock) {
   const echoSource = await readFile(path.join(echoRepository, lock.source.echoFixture));
   assert.equal(sha256Hex(source), lock.source.sha256, "authored source differs from the build lock");
   assert.ok(source.equals(echoSource), "authored source differs from Echo's fixture source");
+  await verifyApplicationManifest(applicationRoot, echoRepository, lock);
 }
 
 /** Compares the built package with the lock and with Echo's retained bytes. */
