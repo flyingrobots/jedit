@@ -147,6 +147,9 @@ jobs:
       - name: Run quality gate
         run: npm run quality
 
+      - name: Verify the bounded-read chain is wired into the required checks
+        run: node --test edict/bounded-read/tests/ci-wiring.spec.mjs
+
       - name: ShellCheck scripts and generated hook launchers
         run: scripts/ci/shellcheck.sh
 

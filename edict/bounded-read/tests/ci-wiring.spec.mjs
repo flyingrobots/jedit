@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: Apache-2.0 OR LicenseRef-MIND-UCAL-1.0
+// © James Ross Ω FLYING•ROBOTS <https://github.com/flyingrobots>
+
+// Runs in the `quality` job, outside the job it checks, so replacing or
+// disabling the bounded-read step cannot also silence this check.
+
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { assertRequiredStep, jobNeeds } from "./workflow-steps.mjs";
+
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const CHAIN_JOB = "edict-replace-range";
+const CHAIN_COMMAND = "node --test edict/bounded-read/tests/package-chain.spec.mjs";
+const WIRING_JOB = "quality";
+const WIRING_COMMAND = "node --test edict/bounded-read/tests/ci-wiring.spec.mjs";
+const AGGREGATE_JOB = "check";
+
+async function workflowText() {
+  return readFile(path.join(projectRoot, ".github", "workflows", "ci.yml"), "utf8");
+}
+
+function assertWired(workflow) {
+  assertRequiredStep(workflow, CHAIN_JOB, CHAIN_COMMAND);
+  assertRequiredStep(workflow, WIRING_JOB, WIRING_COMMAND);
+  const needs = jobNeeds(workflow, AGGREGATE_JOB);
+  for (const job of [CHAIN_JOB, WIRING_JOB]) {
+    assert.ok(needs.includes(job), `the ${AGGREGATE_JOB} aggregate must need ${job}`);
+  }
+}
+
+test("the required aggregate depends on the bounded-read chain step and on this check", async () => {
+  assertWired(await workflowText());
+});
+
+test("the wiring check refuses each way of bypassing the chain step", async () => {
+  const workflow = await workflowText();
+  const step = `        run: ${CHAIN_COMMAND}\n`;
+  const job = `  ${CHAIN_JOB}:\n`;
+  const ignoringShell = "bash -c 'exit 0' {0}";
+  const once = /^job edict-replace-range must run .* in exactly one step\n/;
+  const needs = /^ {4}needs: \[ (.*) \]$/m.exec(workflow.slice(workflow.indexOf(`\n  ${AGGREGATE_JOB}:\n`)));
+  assert.ok(needs);
+  for (const [label, mutated, diagnostic] of [
+    ["disabled step", workflow.replace(step, `        if: \${{ false }}\n${step}`), /^the step running .* must not set if\n/],
+    ["tolerated step", workflow.replace(step, `        continue-on-error: true\n${step}`), /^the step running .* must not set continue-on-error\n/],
+    ["commented command", workflow.replace(step, `        run: "true"\n        # ${CHAIN_COMMAND}\n`), once],
+    ["replaced command", workflow.replace(step, "        run: node --version\n"), once],
+    ["disabled job", workflow.replace(job, `${job}    if: \${{ false }}\n`), /^job edict-replace-range must not set if\n/],
+    ["step shell", workflow.replace(step, `        shell: ${ignoringShell}\n${step}`), /^the step running .* must not set shell\n/],
+    ["job default shell", workflow.replace(job, `${job}    defaults:\n      run:\n        shell: ${ignoringShell}\n`), /^job edict-replace-range must use the default shell/],
+    ["workflow default shell", workflow.replace("\njobs:\n", `\ndefaults:\n  run:\n    shell: ${ignoringShell}\n\njobs:\n`), /^the workflow must use the default shell/],
+    ["quoted root defaults", workflow.replace("\njobs:\n", `\n"defaults":\n  run:\n    shell: ${ignoringShell}\n\njobs:\n`), /^unsupported workflow line at the workflow root/],
+    ["chain job not required", workflow.replace(needs[0], needs[0].replace(`, ${CHAIN_JOB}`, "")), /^the check aggregate must need edict-replace-range/],
+    ["wiring check removed", workflow.replace(`        run: ${WIRING_COMMAND}\n`, "        run: node --version\n"), /^job quality must run .* in exactly one step\n/],
+  ]) {
+    assert.notEqual(mutated, workflow, label);
+    assert.throws(() => assertWired(mutated), { message: diagnostic }, label);
+  }
+});
