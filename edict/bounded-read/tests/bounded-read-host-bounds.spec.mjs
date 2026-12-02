@@ -4,8 +4,9 @@
 // Admission and bounds: whole-batch validation, the 64-read window, session keys, host ceilings, the wire contract and the adapter's resilience.
 // Jim's bounded read through Jim's product host (see README.md, "Through
 // Jim's product host"): the Jim part of Ambyte witness W9. The low-U
-// violation is the mutation run of flyingrobots/echo#1085 option 3; it
-// patches Echo, which Jim never does, and runs in Echo's CI only.
+// violation is the mutation run of flyingrobots/echo#1085 option 3
+// (bounded-read-host-low-u.spec.mjs): it runs a scratch copy of Echo, never
+// the main build, from low-u/mutation.sh.
 
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";

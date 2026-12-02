@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   EchoBoundedReadOutcomeKinds,
   EchoBoundedReadPostures,
+  EchoBoundedReadViolationCodes,
 } from '../ports/echo-bounded-read-host.js';
 
 const NodeSchema = z.object({ warpId: z.string().min(1), nodeId: z.string().min(1) });
@@ -18,10 +19,24 @@ const ObservationSchema = z.object({
   reads: z.array(AddressSchema.extend({ kind: z.string().min(1) })),
 });
 
+const WireInteger = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+
+/**
+ * Echo's rules, at this boundary: `charge-exceeds-bound` carries a bound
+ * below its charge, and no other violation carries one.
+ */
 const ViolationSchema = z.object({
   code: z.string().min(1),
   capability: z.string().nullable(),
-  charge: z.number().int().nonnegative(),
+  charge: WireInteger,
+  bound: WireInteger.optional(),
+}).superRefine((violation, context) => {
+  const carriesBound = violation.code === EchoBoundedReadViolationCodes.ChargeExceedsBound;
+  if (carriesBound !== (violation.bound !== undefined)) {
+    context.addIssue({ code: 'custom', path: ['bound'], message: 'bound is present exactly for charge-exceeds-bound' });
+  } else if (violation.bound !== undefined && violation.charge <= violation.bound) {
+    context.addIssue({ code: 'custom', path: ['charge'], message: 'charge must exceed the bound' });
+  }
 });
 
 const PostureSchema = z.enum([

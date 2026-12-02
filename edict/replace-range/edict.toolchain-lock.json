@@ -24,7 +24,7 @@
       },
       {
         "path": ".github/workflows/ci.yml",
-        "sha256": "f8603d7c4818a6dbd538a632a925406c94b77268f1da78e9825def3afbaaffcd"
+        "sha256": "cab4c2fd6b30a0038eee738dd295dd31c17c8bf6fefeb53e7ed3e864ddda1466"
       }
     ]
   },

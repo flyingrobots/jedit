@@ -88,7 +88,7 @@ fn observation(host: &TrustedRuntimeHost, submission: &[u8; 32]) -> Option<Obser
 }
 
 fn violation(violation: &EchoOperationViolationV1) -> Violation {
-    let (code, capability) = match violation {
+    let (code, capability, bound) = match violation {
         EchoOperationViolationV1::CapabilityNotGranted { capability } => (
             "capability-not-granted",
             Some(match capability {
@@ -96,13 +96,18 @@ fn violation(violation: &EchoOperationViolationV1) -> Violation {
                 EchoOperationViolationCapabilityV1::ReadSlots => "read-slots",
                 EchoOperationViolationCapabilityV1::WriteSlots => "write-slots",
             }),
+            None,
         ),
-        _ => ("other-violation", None),
+        EchoOperationViolationV1::ChargeExceedsBound { bound, .. } => {
+            ("charge-exceeds-bound", None, Some(*bound))
+        }
+        _ => ("other-violation", None, None),
     };
     Violation {
         code,
         capability,
         charge: violation.charge(),
+        bound,
     }
 }
 
@@ -138,5 +143,35 @@ fn observed(observation: &AmbyteObservationV1) -> Observation {
                 AmbyteReadDependency::AtomAbsent(a) => address("atom-absent", a),
             })
             .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// W9's low-`U` violation: Echo's F5 record, published with both numbers.
+    #[test]
+    fn charge_exceeds_bound_is_published_with_charge_and_bound() {
+        let published = violation(&EchoOperationViolationV1::ChargeExceedsBound {
+            charge: 1_048_584,
+            bound: 1_048_583,
+        });
+        assert_eq!(published.code, "charge-exceeds-bound");
+        assert_eq!(published.capability, None);
+        assert_eq!(published.charge, 1_048_584);
+        assert_eq!(published.bound, Some(1_048_583));
+    }
+
+    /// A violation that carries no bound publishes none.
+    #[test]
+    fn a_capability_violation_has_no_bound() {
+        let published = violation(&EchoOperationViolationV1::CapabilityNotGranted {
+            capability: EchoOperationViolationCapabilityV1::ReadAtoms,
+        });
+        assert_eq!(
+            (published.code, published.bound, published.charge),
+            ("capability-not-granted", None, 0)
+        );
     }
 }
