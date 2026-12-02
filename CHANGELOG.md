@@ -17,7 +17,7 @@
   (`RefusedStale`) and a read outside the aperture (`ReadOutsideAperture`). The
   low-`U` mutation run stays in Echo's CI. The compiler pin moved to `fe87531d`
   (flyingrobots/amblicit#401) and the Echo pin to `1aac89b8`; the relock also
-  moved the ReplaceRange pins (package identity `sha256:11355cab...`). This
+  moved the ReplaceRange pins (package identity `sha256:fb2aaaf1...`). This
   supersedes the frontier test of jedit#416.
 
 - Restored Jim's authored bounded read (`edict/bounded-read/`, the

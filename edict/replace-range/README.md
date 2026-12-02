@@ -42,7 +42,7 @@ provider and test closure. The relock reproduces the locked package and
 verifier-report bytes on macOS; the required CI job checks the package chain on
 native Linux. Cross-platform reproduction has not been established for these pins. The
 package identity is
-`sha256:11355cab12dd849bb4ec396d9c9fae8d779e00b1a4248a2eda3d81885ee7870f`.
+`sha256:fb2aaaf1874c0f428507e1b95c2032bec401ff0d5c17024ce01b702d5e63b141`.
 The package-chain gate checks the exact clean Git toolchains, rebuilds
 through the public CLI, verifies the locks, runs both runtime targets and
 refuses mutation of authoritative inputs.
