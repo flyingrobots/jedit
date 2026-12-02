@@ -90,7 +90,14 @@ Jim's bounded read is a capability of the product host, `native/jedit-echo-host`
 reached through the interface the editor uses: the host's JSON-lines protocol
 over stdin and stdout, spoken by the TypeScript adapter
 `src/adapters/echo-text-contract-host-process.ts` (port
-`src/ports/echo-bounded-read-host.ts`). Five requests:
+`src/ports/echo-bounded-read-host.ts`). The wire contract: every request is one
+line of JSON that begins exactly `{"requestId":<digits>,` (no whitespace, the
+id first; the adapter always writes it so). The host answers a line that does
+not begin so as `invalid-protocol-request` with request id 0, which the adapter
+hands to its oldest pending request, and an oversized line the same way, with
+`frame-too-large`; a line that begins correctly but does not decode (a negative
+budget, say) is answered with its own id. The adapter refuses a semantic budget
+that is not a non-negative safe integer before sending. Five requests:
 
 - `bounded-read-open` installs a package the client pinned by SHA-256 and a
   grant over a session's worldline of facts (atoms, a non-atom attachment, or
@@ -109,13 +116,16 @@ over stdin and stdout, spoken by the TypeScript adapter
   or `unsettled`, with its commit and its Ambyte observation (value or failure,
   reads, charge, canonical bytes and their SHA-256).
 - `bounded-read-tick` runs one tick over the session's pending work and reports
-  it. Pending work is the reads that stayed `unsettled` and the reads refused at
+  it. On open, the pending work is initialized from Echo's recovered witnessed
+  submissions that have no decision, so a reopened session's tick advances them
+  and the 64-read bound counts them. Pending work is the reads that stayed `unsettled` and the reads refused at
   admission (`admission-obstructed`, for example `SemanticBudgetExceeded`),
   which Echo evaluates again on each tick. Both count against the 64-read
   window until they settle or the session's WAL is abandoned, so a session
   whose window fills with obstructed reads must be opened under a new key.
-- `bounded-read-outcome` answers a submission's outcome and remembers it as
-  pending if it is not terminal. After the host process is restarted over the
+- `bounded-read-outcome` answers a submission's outcome. An id Echo never
+  witnessed is `unknown-submission` and is never tracked; a witnessed id that
+  is not terminal is remembered as pending. After the host process is restarted over the
   same WAL directory and the session is opened again, a committed or failed
   read returns the same commit and observation. An admission obstruction is
   transient: Echo restores undecided work as pending on recovery, so the same

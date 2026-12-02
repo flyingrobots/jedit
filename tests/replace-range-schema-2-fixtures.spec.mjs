@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 // SPDX-License-Identifier: Apache-2.0 OR LicenseRef-MIND-UCAL-1.0
 // © James Ross Ω FLYING•ROBOTS <https://github.com/flyingrobots>
 // Schema-2 ReplaceRange acceptance fixtures (#389). These checks validate the
@@ -21,7 +22,9 @@ const ORACLE_PATH = path.join(ROOT, 'contracts/jedit/lawpacks/replace-range-v1/r
 const ARTIFACT_PATH = path.join(ROOT,
   'contracts/jedit/acceptance/replace-range-schema-2/replace-range-schema-2.fixtures.json');
 const TOOLING = path.join(ROOT, 'tests/support/replace-range-schema-2');
-// Oracle: the retained oracle's own sidecar at merge d8915f3e; the oracle must never move.
+// Oracle: the retained oracle file's own sidecar. The file changes with `sourceSet.digestHex`, which hashes
+// the host's Cargo files, so a relock moves this pin by an authorized, reviewed rebaseline (DL-0163). The
+// frozen invariant is the case corpus below.
 const RETAINED_ORACLE_SHA256 = 'be7d874c92defac12ac707f352a8b61b3104dc90a450b67491f2a62bfd665d38';
 
 // Oracle: DL-0159 "ReplaceRange acceptance across representations", copied by hand.
@@ -29,6 +32,10 @@ const COUNTERPARTS = new Set(['malformed-buffer', 'bad-blob-content-hash', 'cycl
   'leaf-ends-inside-codepoint-at-exact-end', 'leaf-exceeds-blob-at-zero', 'leaf-exceeds-blob-at-exact-end',
   'leaf-exceeds-blob-at-internal-boundary', 'leaf-range-start-overflow', 'leaf-range-end-overflow',
   'leaf-extent-u64-max-at-zero', 'rope-utf16-length-overflow', 'branch-height-u32-max-at-zero']);
+
+// Oracle: SHA-256 of `JSON.stringify(oracle.cases)`, equal at the schema-1 merge d8915f3e and now; the 40
+// retained cases must never move, whatever the provenance wrapper around them does.
+const RETAINED_CASES_SHA256 = 'e7cdde98161af710eac57583783597d0fdecb205710288fccd69251cc2e1af90';
 
 const oracleBytes = readFileSync(ORACLE_PATH);
 const oracle = JSON.parse(oracleBytes.toString('utf8'));
@@ -85,7 +92,12 @@ test('the canonical decoder rejects non-canonical, trailing and duplicate encodi
   assert.doesNotThrow(() => decodeCanonicalCbor(Uint8Array.of(0xa2, 0x61, 0x61, 0x00, 0x61, 0x62, 0x00)));
 });
 
-test('the retained schema-1 oracle bytes are unchanged and pinned by the artifact', () => {
+test('the retained schema-1 case corpus is frozen', () => {
+  assert.equal(createHash('sha256').update(JSON.stringify(oracle.cases)).digest('hex'), RETAINED_CASES_SHA256);
+  assert.equal(oracle.cases.length, 40);
+});
+
+test('the artifact pins the current retained oracle file', () => {
   checkOracleUnchanged(oracleBytes, artifact, RETAINED_ORACLE_SHA256);
   assert.throws(() => checkOracleUnchanged(Buffer.concat([oracleBytes, Buffer.from(' ')]), artifact,
     RETAINED_ORACLE_SHA256), /oracle-unchanged/);

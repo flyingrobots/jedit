@@ -33,6 +33,7 @@ const PostureSchema = z.enum([
   EchoBoundedReadPostures.Violated,
   EchoBoundedReadPostures.AdmissionObstructed,
   EchoBoundedReadPostures.Unsettled,
+  EchoBoundedReadPostures.UnknownSubmission,
 ]);
 
 const ResultSchema = z.object({

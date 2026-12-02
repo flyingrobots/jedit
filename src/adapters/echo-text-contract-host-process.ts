@@ -19,7 +19,9 @@ import {
 } from '../ports/echo-text-contract-host.js';
 import {
   EchoBoundedReadOutcomeKinds,
+  EchoBoundedReadInvalidRequestCode,
   EchoBoundedReadRequestKinds,
+  isEchoBoundedReadBudget,
   type EchoBoundedReadHostPort,
   type EchoBoundedReadObstructed,
   type EchoBoundedReadOpenRequest,
@@ -42,6 +44,8 @@ const DEFAULT_HOST_BINARY = 'native/jedit-echo-host/target/debug/jedit-echo-host
 const HOST_UNAVAILABLE_CODE = 'echo-host-unavailable';
 const HOST_PROTOCOL_CODE = 'echo-host-protocol-obstructed';
 const STDERR_LIMIT = 8192;
+/** The id of an answer the host could not correlate; the adapter's ids start at 1. */
+const UNCORRELATED_REQUEST_ID = 0;
 
 const BufferEvidenceSchema = z.object({
   bufferId: z.string().min(1),
@@ -270,6 +274,13 @@ class EchoTextContractHostProcess implements EchoTextContractHostPort, EchoBound
   async submitBoundedReads(
     request: EchoBoundedReadSubmitRequest,
   ): Promise<EchoBoundedReadSettled | EchoBoundedReadObstructed> {
+    if (!request.reads.every((read) => isEchoBoundedReadBudget(read.budget))) {
+      return {
+        kind: EchoBoundedReadOutcomeKinds.Obstructed,
+        code: EchoBoundedReadInvalidRequestCode,
+        message: 'a semantic budget must be a non-negative safe integer',
+      };
+    }
     return this.#settled(
       await this.#send({ kind: EchoBoundedReadRequestKinds.Submit, ...request }),
       'submitBoundedReads',
@@ -370,6 +381,9 @@ class EchoTextContractHostProcess implements EchoTextContractHostPort, EchoBound
       this.#fail(`Echo host emitted an invalid response: ${parsed.error.message}`);
       return;
     }
+    if (this.#resolveUncorrelated(parsed.data)) {
+      return;
+    }
     const pending = this.#pending.get(parsed.data.requestId);
     if (pending == null) {
       this.#fail(`Echo host emitted an uncorrelated response ${parsed.data.requestId}`);
@@ -377,6 +391,22 @@ class EchoTextContractHostProcess implements EchoTextContractHostPort, EchoBound
     }
     this.#pending.delete(parsed.data.requestId);
     pending.resolve(parsed.data);
+  }
+
+  /**
+   * The host answers lines in order, so an error it could not correlate (a
+   * line that broke the wire contract) belongs to the oldest pending request.
+   */
+  #resolveUncorrelated(response: WireResponse): boolean {
+    if (response.requestId !== UNCORRELATED_REQUEST_ID || response.kind !== EchoTextHostOutcomeKinds.Obstructed) {
+      return false;
+    }
+    const oldest = this.#pending.keys().next();
+    if (oldest.done === true) {
+      return false;
+    }
+    this.#resolveObstructed(oldest.value, response.code, response.message);
+    return true;
   }
 
   #resolveObstructed(requestId: number, code: string, message: string): void {

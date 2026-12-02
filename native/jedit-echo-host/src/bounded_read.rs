@@ -25,8 +25,8 @@ use warp_core::{
     EchoOperationAdmissionPolicy, EchoOperationApplicationBasisV1,
     EchoOperationBoundedReadCeilingsV1, EchoOperationBoundedReadHostPolicyV1,
     EchoOperationBudgetV1, EchoOperationEvaluationBasisV1, EchoOperationInvocation,
-    EchoOperationInvocationAdmissionPolicy, IngressTarget, InstalledEchoOperation, NodeId, NodeKey,
-    TrustedRuntimeHost, WarpId, WriterHeadKey,
+    EchoOperationInvocationAdmissionPolicy, IngressTarget, InstalledEchoOperation, IntentOutcome,
+    NodeId, NodeKey, TrustedRuntimeHost, WarpId, WriterHeadKey,
 };
 
 use crate::error::{HostError, HostResult};
@@ -217,6 +217,12 @@ impl BoundedReadSessions {
             session.pending.len() + 1,
             ADMISSION_WINDOW + 1,
         )?;
+        if matches!(
+            session.host.app().observe_intent_outcome(&submission),
+            IntentOutcome::Unknown { .. }
+        ) {
+            return Ok(ReadResult::unknown(&submission));
+        }
         let result = report::settled(&session.host, &submission);
         session.track(&submission, &result);
         Ok(result)
@@ -329,6 +335,16 @@ impl Session {
         })
     }
 
+    /// After a reopen: Echo's recovered witnessed submissions that have no
+    /// decision, as this host reports them, are the session's pending work.
+    fn recover_pending(&mut self) {
+        let witnessed = self.host.runtime().witnessed_submission_replay_records();
+        for record in witnessed {
+            let result = report::settled(&self.host, &record.submission_id);
+            self.track(&record.submission_id, &result);
+        }
+    }
+
     fn track(&mut self, submission: &[u8; 32], result: &ReadResult) {
         if matches!(
             result.posture,
@@ -435,6 +451,7 @@ impl Session {
             let basis = session.basis(node)?;
             session.opening.insert(node, basis);
         }
+        session.recover_pending();
         Ok(session)
     }
 

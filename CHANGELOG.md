@@ -18,7 +18,8 @@
   low-`U` mutation run stays in Echo's CI. A batch is validated whole before any
   write, bounded to Echo's 64-read admission window, and a request line, a
   session key, package, facts and open sessions have stated host ceilings
-  (`limits.rs`); pending work is queryable and a tick advances it. The compiler pin moved to `fe87531d`
+  (`limits.rs`); pending work is queryable, recovered after a reopen, and a tick advances it;
+  `requestId` must be the first field of every request. The compiler pin moved to `fe87531d`
   (flyingrobots/amblicit#401) and the Echo pin to `1aac89b8`; the relock also
   moved the ReplaceRange pins (package identity `sha256:fb2aaaf1...`). This
   supersedes the frontier test of jedit#416.

@@ -4,14 +4,14 @@ use std::io::{self, BufRead};
 
 /// How much of an oversized line is kept to find its request id.
 const SNIFF_BYTES: usize = 512;
-const REQUEST_ID_KEY: &[u8] = b"\"requestId\":";
+const REQUEST_ID_PREFIX: &[u8] = b"{\"requestId\":";
 
 #[derive(Debug, Eq, PartialEq)]
 pub enum Frame {
     /// One complete line, without its newline.
     Line(Vec<u8>),
     /// A line longer than the limit, discarded as it was read. The request id
-    /// is 0 when the first bytes of the line do not name one.
+    /// is 0 when the line does not begin as the wire contract requires.
     TooLarge { request_id: u64 },
     /// The end of the input.
     End,
@@ -50,27 +50,25 @@ pub fn read_frame(reader: &mut impl BufRead, limit: usize) -> io::Result<Frame> 
     Ok(match (seen, overflow) {
         (false, _) => Frame::End,
         (true, true) => Frame::TooLarge {
-            request_id: sniff_request_id(&line),
+            request_id: request_id_prefix(&line).unwrap_or(0),
         },
         (true, false) => Frame::Line(line),
     })
 }
 
-fn sniff_request_id(prefix: &[u8]) -> u64 {
-    prefix
-        .windows(REQUEST_ID_KEY.len())
-        .position(|window| window == REQUEST_ID_KEY)
-        .map(|at| &prefix[at + REQUEST_ID_KEY.len()..])
-        .map(|rest| {
-            rest.iter()
-                .skip_while(|byte| **byte == b' ')
-                .take_while(|byte| byte.is_ascii_digit())
-                .fold(0_u64, |id, digit| {
-                    id.saturating_mul(10)
-                        .saturating_add(u64::from(digit - b'0'))
-                })
-        })
-        .unwrap_or(0)
+/// The request id of a line written as the wire contract requires: the line
+/// begins `{"requestId":`, then decimal digits, then `,` or `}`. Anything else
+/// (the field later in the line, whitespace around the colon, a sign) is not
+/// the contract and has no id.
+pub fn request_id_prefix(line: &[u8]) -> Option<u64> {
+    let rest = line.strip_prefix(REQUEST_ID_PREFIX)?;
+    let digits = rest.iter().take_while(|byte| byte.is_ascii_digit()).count();
+    if digits == 0 || !matches!(rest.get(digits), Some(b',' | b'}')) {
+        return None;
+    }
+    rest[..digits].iter().try_fold(0_u64, |id, digit| {
+        id.checked_mul(10)?.checked_add(u64::from(digit - b'0'))
+    })
 }
 
 #[cfg(test)]
@@ -109,6 +107,30 @@ mod tests {
                 Frame::Line(b"ok".to_vec())
             ]
         );
+    }
+
+    #[test]
+    fn the_id_must_be_the_first_field_written_without_spaces() {
+        assert_eq!(
+            request_id_prefix(b"{\"requestId\":42,\"kind\":1}"),
+            Some(42)
+        );
+        assert_eq!(request_id_prefix(b"{\"requestId\":7}"), Some(7));
+        for bad in [
+            &b"{\"requestId\" : 42,"[..],
+            b"{\"kind\":1,\"requestId\":42}",
+            b"{ \"requestId\":42,",
+            b"{\"requestId\":-1,",
+            b"{\"requestId\":,",
+            b"{\"requestId\":99999999999999999999,",
+        ] {
+            assert_eq!(
+                request_id_prefix(bad),
+                None,
+                "{}",
+                String::from_utf8_lossy(bad)
+            );
+        }
     }
 
     #[test]

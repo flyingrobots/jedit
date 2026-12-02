@@ -23,6 +23,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 const { createEchoBoundedReadHostProcess } = await import(
@@ -455,4 +456,133 @@ for await (const line of createInterface({ input: process.stdin })) {
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+/** The host binary with raw lines on its stdin: the wire contract without the adapter. */
+function rawHost(wal, lines) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.env.JEDIT_ECHO_HOST_BIN, [], {
+      env: { ...process.env, JEDIT_ECHO_WAL_DIR: wal },
+      stdio: ["pipe", "pipe", "inherit"],
+    });
+    let out = "";
+    child.stdout.on("data", (chunk) => { out += chunk; });
+    child.on("error", reject);
+    child.on("close", () => resolve(out.split("\n").filter(Boolean).map((line) => JSON.parse(line))));
+    for (const line of lines) child.stdin.write(`${line}\n`);
+    child.stdin.end();
+  });
+}
+
+const BAD_READ = JSON.stringify({
+  address: { warpId: WARP, nodeId: NODE_A, typeId: DOCUMENT }, expectedHex: "", budget: -1, aperture: [], basis: "current",
+});
+
+test("the wire contract: requestId is the first field, exactly as `{\"requestId\":N,`; anything else is refused, and a payload the host cannot decode keeps its id", async () => {
+  await withHost(async ({ wal }) => {
+    const tick = (id) => `{"requestId":${id},"kind":"bounded-read-tick","sessionKey":"k"}`;
+    const pad = "x".repeat(9_000_000);
+    const responses = await rawHost(wal, [
+      `{"requestId":7,"kind":"bounded-read-submit","sessionKey":"k","reads":[${BAD_READ}]}`,
+      '{"kind":"bounded-read-tick","requestId":8,"sessionKey":"k"}',
+      '{"requestId" : 9,"kind":"bounded-read-tick","sessionKey":"k"}',
+      `{"requestId":42,"kind":"bounded-read-tick","sessionKey":"k","pad":"${pad}"}`,
+      `{"requestId" : 43,"kind":"bounded-read-tick","sessionKey":"k","pad":"${pad}"}`,
+      `{"kind":"bounded-read-tick","pad":"${pad}","requestId":44}`,
+      tick(10),
+    ]);
+    const brief = responses.map(({ requestId, kind, code }) => [requestId, kind, code]);
+    assert.deepEqual(brief, [
+      [7, "obstructed", "invalid-protocol-request"],
+      [0, "obstructed", "invalid-protocol-request"],
+      [0, "obstructed", "invalid-protocol-request"],
+      [42, "obstructed", "frame-too-large"],
+      [0, "obstructed", "frame-too-large"],
+      [0, "obstructed", "frame-too-large"],
+      [10, "obstructed", "invalid-request"],
+    ]);
+  });
+});
+
+test("the adapter refuses a semantic budget that is not a non-negative safe integer, and keeps working", async () => {
+  await withHost(async ({ open }) => {
+    const host = open();
+    await openSession(host, "budget", FACTS);
+    for (const budget of [-1, 1.5, 2 ** 53, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const refused = await host.submitBoundedReads({ sessionKey: "budget", reads: [read(NODE_A, ALPHA, { budget })] });
+      assert.equal(refused.kind, "obstructed", String(budget));
+      assert.equal(refused.code, "invalid-request", String(budget));
+    }
+    const [ok] = await settle(host, "budget", [read(NODE_A, ALPHA)]);
+    assert.equal(ok.posture, "committed");
+  });
+});
+
+test("an uncorrelated error response fails one request, not the adapter", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "jedit-fake-host-"));
+  try {
+    const fake = path.join(directory, "fake-host.mjs");
+    await writeFile(fake, `#!/usr/bin/env node
+import { createInterface } from "node:readline";
+let seen = 0;
+for await (const line of createInterface({ input: process.stdin })) {
+  const { requestId } = JSON.parse(line);
+  seen += 1;
+  const uncorrelated = { kind: "obstructed", requestId: 0, code: "invalid-protocol-request", message: "m" };
+  const good = { kind: "obstructed", requestId, code: "invalid-request", message: "fine" };
+  process.stdout.write(JSON.stringify(seen === 1 ? uncorrelated : good) + "\\n");
+}
+`, { mode: 0o755 });
+    const host = createEchoBoundedReadHostProcess({ binaryPath: fake, walDirectory: directory });
+    try {
+      const first = await host.tickBoundedRead({ sessionKey: "a" });
+      assert.equal(first.code, "invalid-protocol-request");
+      const second = await host.tickBoundedRead({ sessionKey: "a" });
+      assert.equal(second.code, "invalid-request", "the next request is still served");
+    } finally {
+      await host.close();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("after a reopen the host's pending set is Echo's recovered work: a tick advances it and the 64-read bound counts it", async () => {
+  await withHost(async ({ open }) => {
+    const first = open();
+    await openSession(first, "backlog", FACTS);
+    const under = Array.from({ length: 64 }, (_, index) => read(NODE_A, ALPHA, { budget: index + 1 }));
+    const submitted = await settle(first, "backlog", under);
+    assert.ok(submitted.every((result) => result.posture === "admission-obstructed"));
+    await first.close();
+
+    const second = open();
+    await openSession(second, "backlog", FACTS);
+    const refused = await second.submitBoundedReads({ sessionKey: "backlog", reads: [read(NODE_A, ALPHA)] });
+    assert.equal(refused.kind, "obstructed", "recovered work fills the window");
+    assert.equal(refused.code, "invalid-request");
+    const ticked = await second.tickBoundedRead({ sessionKey: "backlog" });
+    assert.equal(ticked.results.length, 64, "a tick with no earlier lookup advances the recovered work");
+    assert.ok(ticked.results.every((result) => result.posture === "admission-obstructed"));
+  });
+});
+
+test("an id the host never accepted is unknown-submission and never enters the pending set", async () => {
+  await withHost(async ({ open }) => {
+    const host = open();
+    await openSession(host, "unknown", FACTS);
+    for (let index = 0; index < 70; index += 1) {
+      const answered = await host.boundedReadOutcome({
+        sessionKey: "unknown",
+        submissionId: index.toString(16).padStart(64, "0"),
+      });
+      assert.equal(answered.kind, "bounded-read-settled");
+      assert.equal(answered.results[0].posture, "unknown-submission");
+    }
+    assert.deepEqual((await host.tickBoundedRead({ sessionKey: "unknown" })).results, []);
+    const [ok] = await settle(host, "unknown", [read(NODE_A, ALPHA)]);
+    assert.equal(ok.posture, "committed", "a fresh session is not filled by lookups");
+    const again = await host.boundedReadOutcome({ sessionKey: "unknown", submissionId: ok.submissionId });
+    assert.equal(again.results[0].posture, "committed", "terminal lookups stay available");
+  });
 });

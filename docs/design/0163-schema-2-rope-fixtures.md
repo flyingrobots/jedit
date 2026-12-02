@@ -238,7 +238,12 @@ Option C, with all profile choices recorded above and in the artifact.
   observations never satisfy a persistent row.
 - [x] Ids and atoms recompute from their preimages; hashing matches Echo's
   frozen vectors and the BLAKE3 reference crate.
-- [x] The schema-1 oracle bytes are unchanged.
+- [x] The schema-1 case corpus is unchanged: the 40 retained cases hash to the same
+      SHA-256 as at the schema-1 merge. The oracle file's bytes were rebaselined once, by an
+      authorized relock (flyingrobots/jedit#417): `sourceSet.digestHex` changed because the
+      host's Cargo files belong to the oracle's source set and gained a dependency. Nothing
+      else in the file changed. The artifact and its gate pin the new file digest; the frozen
+      invariant is the case corpus.
 
 ## Acceptance Criteria
 

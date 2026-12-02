@@ -129,6 +129,8 @@ pub enum Posture {
     AdmissionObstructed,
     /// Neither settled nor obstructed.
     Unsettled,
+    /// An id Echo never witnessed from this session.
+    UnknownSubmission,
 }
 
 /// Why a batch stopped after some reads were accepted: the accepted reads are
@@ -162,6 +164,23 @@ pub struct ReadResult {
     pub stopped_at: Option<NodeAddress>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub obstruction: Option<String>,
+}
+
+impl ReadResult {
+    /// The answer for an id Echo never witnessed.
+    pub fn unknown(submission: &[u8; 32]) -> Self {
+        Self {
+            submission_id: hex::encode(submission),
+            posture: Posture::UnknownSubmission,
+            commit_id: None,
+            decided_by_commit_id: None,
+            evaluation_basis_id: None,
+            observation: None,
+            violation: None,
+            stopped_at: None,
+            obstruction: None,
+        }
+    }
 }
 
 /// Parses 32 lowercase-hex bytes.

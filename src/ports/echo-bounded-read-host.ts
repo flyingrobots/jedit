@@ -39,7 +39,19 @@ export const EchoBoundedReadPostures = Object.freeze({
   Violated: 'violated',
   AdmissionObstructed: 'admission-obstructed',
   Unsettled: 'unsettled',
+  UnknownSubmission: 'unknown-submission',
 } as const);
+
+/** The refusal code for a request the client or the host can see is invalid. */
+export const EchoBoundedReadInvalidRequestCode = 'invalid-request';
+
+/**
+ * A semantic budget is a count of `ambyte-tariff/2` units: a non-negative
+ * integer a JavaScript number holds exactly, which is below the host's u64.
+ */
+export function isEchoBoundedReadBudget(budget: number): boolean {
+  return Number.isSafeInteger(budget) && budget >= 0;
+}
 
 export type EchoBoundedReadPosture =
   typeof EchoBoundedReadPostures[keyof typeof EchoBoundedReadPostures];
@@ -86,7 +98,7 @@ export interface EchoBoundedReadOpenRequest {
 export interface EchoBoundedReadSpec {
   readonly address: EchoBoundedReadAddress;
   readonly expectedHex: string;
-  /** The semantic budget `B`, in units of `ambyte-tariff/2`. */
+  /** The semantic budget `B`, in units of `ambyte-tariff/2`: see `isEchoBoundedReadBudget`. */
   readonly budget: number;
   readonly aperture: readonly EchoBoundedReadNode[];
   readonly basis: EchoBoundedReadBasis;
