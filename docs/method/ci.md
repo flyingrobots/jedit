@@ -13,7 +13,7 @@ This document owns how Jedit CI decides what to run. The executable rules live i
 | `test / <shard>` | One job per planned shard, using the uploaded `dist` with `JEDIT_DIST_PREBUILT=1`. |
 | `quality` | `scripts/quality-gate.mjs`, the bounded-read CI wiring check (`edict/bounded-read/tests/ci-wiring.spec.mjs`), then `scripts/ci/shellcheck.sh` (see [ShellCheck](#shellcheck)). |
 | `release-gate / jedit-echo` | The Echo host witness, when the plan requires it. |
-| `edict / replace-range package and pure runtime chain` | The pinned Edict and Echo package chain for `edict/replace-range` and the bounded-read chain for `edict/bounded-read`, plus authored draft module-pin and inventory-provenance checks, on every change. |
+| `edict / replace-range package and pure runtime chain` | The pinned Edict and Echo package chain for `edict/replace-range` and the bounded-read chain for `edict/bounded-read`, plus authored draft module-pin and inventory-provenance checks, on every change. It then runs the labelled step `W9 low-U mutation run (echo#1085 option 3)` (`edict/bounded-read/low-u/mutation.sh`) and its calibration, which must fail (`calibration.sh`). Both build a mutated scratch copy of Echo in their own target directory and never touch the normal build or run. |
 | `check` | The required aggregate. It fails if plan, build, quality, or the Edict chain did not succeed, or if shards or the release gate failed rather than being skipped. |
 
 ## Shards

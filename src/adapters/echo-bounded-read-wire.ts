@@ -22,6 +22,7 @@ const ViolationSchema = z.object({
   code: z.string().min(1),
   capability: z.string().nullable(),
   charge: z.number().int().nonnegative(),
+  bound: z.number().int().nonnegative().optional(),
 });
 
 const PostureSchema = z.enum([

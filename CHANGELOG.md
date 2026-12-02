@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Added the W9 low-`U` mutation run (flyingrobots/echo#1085 option 3) to Jim's
+  CI as its own labelled step, and its calibration. It applies a vendored copy
+  of Echo's `low-u-guard-unpriced.patch` (source path, Echo commit and SHA-256 in
+  `edict/bounded-read/low-u/mutation.lock.json`, checked against Echo's object)
+  to a scratch copy of the pinned Echo, so `U' = M + 7`; builds Jim's host and
+  a package rewriter against it in a scratch target directory; produces the
+  consistent low-bound package from Jim's own source; and drives the read
+  through the host and the TypeScript adapter. It requires
+  `ChargeExceedsBound { charge: M + 8, bound: M + 7 }`, equal to the oracle's,
+  with no observation and no commit. The host now publishes that violation as
+  `charge-exceeds-bound` with `charge` and `bound` (it was `other-violation`
+  without a bound); `bound` is absent for other violations. A patch that leaves
+  the price intact must fail the run.
+
 - Jim's bounded read now runs through Jim's product host and Echo's public
   `tick_once`, as the Jim part of Ambyte witness W9. `native/jedit-echo-host`
   gains `bounded-read-open`, `bounded-read-submit`, `bounded-read-tick`,
@@ -15,7 +29,7 @@
   `B = U` and `B = U - 1` (`SemanticBudgetExceeded`), no `ReadAtoms`
   (`CapabilityNotGranted`, charge 0), a stale read beside a committing peer
   (`RefusedStale`) and a read outside the aperture (`ReadOutsideAperture`). The
-  low-`U` mutation run stays in Echo's CI. A batch is validated whole before any
+  low-`U` mutation run is described in the entry below. A batch is validated whole before any
   write, bounded to Echo's 64-read admission window, and a request line, a
   session key, package, facts and open sessions have stated host ceilings
   (`limits.rs`); pending work is queryable, recovered after a reopen, and a tick advances it;

@@ -168,7 +168,54 @@ is asserted against the Ambyte specification (Appendix A.1, Table 15) and
 | outside the authorized aperture | `ReadOutsideAperture` at the address read | none | none |
 
 The low-`U` violation is the labelled mutation run of flyingrobots/echo#1085
-option 3. It patches Echo, which Jim never does, and runs in Echo's CI only.
+option 3, below.
+
+## W9 low-`U` mutation run (echo#1085 option 3)
+
+MUTATION RUN, not conformance. Echo runs it on its own tree
+(`scripts/ambyte-w9-low-u-mutation.sh`); Jim runs the same mutation through the
+product host, in a separate CI step that never touches the normal build or the
+normal specs. `low-u/mutation.sh`:
+
+- verifies `low-u/low-u-guard-unpriced.patch`, a vendored copy of Echo's
+  `tests/ambyte-w9-conformance/mutations/low-u-guard-unpriced.patch`, against
+  `low-u/mutation.lock.json`, which records that source path, the Echo commit
+  (`1aac89b8`, the one Jim pins) and the SHA-256
+  `e17380d8aa3b2bb56231dccfc56e7605b626db19dbe4f9d11db0972c8f5cc1b7`, and
+  against Echo's object at that commit (Echo never edits Jim's copy, and Jim
+  never edits Echo: a pin move re-vendors the patch);
+- extracts the pinned commit from Git objects into a scratch directory and
+  applies the patch there. It removes the guard's price from the one bound
+  calculation the lowerer, verifier and installation share
+  (`echo-edict-semantic-bound`), so `U' = M + 7 = 1,048,583`;
+- builds, in its own scratch `CARGO_TARGET_DIR`, Jim's host and
+  `low-u/package` against that scratch Echo (a Cargo `[patch]` in a scratch
+  copy of each crate; neither Jim's manifests nor locks change);
+- compiles the application from Jim's own source through the ordinary chain
+  (the package still equals Echo's retained one), then `low-u/package` asks the
+  mutated calculation for that package's bound, sets both carried bound fields
+  to it and recomputes the Core, target IR and closure identities. With the
+  guard priced, the same program returns the package unchanged, byte for byte,
+  so no byte is edited by hand;
+- requires the calculated bound to be `M + 7` (otherwise it prints a
+  `W9-LOW-U-RED` line and fails), then runs
+  `tests/bounded-read-host-low-u.spec.mjs` through the product host and the
+  adapter the editor uses. The package installs, and the read, whose budget is
+  `M + 7`, settles `violated`: `ChargeExceedsBound { charge: M + 8 = 1,048,584,
+  bound: M + 7 = 1,048,583 }`, the fields of the Ambyte oracle's violation for
+  the same plan (Echo's `w9_typed_read_conformance`, `low_u_violation`), with no
+  observation, so no reads, and no commit, so no proposal. The host publishes
+  it as `code: "charge-exceeds-bound"` with `charge` and `bound`.
+
+`low-u/calibration.sh` runs `mutation.sh` with `low-u/calibration/guard-price-intact.patch`,
+which changes the source of the guard's price and not the price. The run must
+fail at the mutation-effect assertion (`W9-LOW-U-RED ... the guard's price is
+intact (U = M + 8)`); the script fails if it passes.
+
+```bash
+EDICT_REPO=/path/to/compiler ECHO_REPO=/path/to/echo edict/bounded-read/low-u/mutation.sh
+EDICT_REPO=/path/to/compiler ECHO_REPO=/path/to/echo edict/bounded-read/low-u/calibration.sh
+```
 
 This is a product-level witness for Ambyte witness W9 and the Jim part of it.
 It does not replace Echo's conformance test (flyingrobots/echo#1056): it has no

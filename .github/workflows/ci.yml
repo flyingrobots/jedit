@@ -177,7 +177,7 @@ jobs:
   edict-replace-range:
     name: edict / replace-range package and pure runtime chain
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       # Git reads of pinned content and pin resolution ignore refs/replace.
       GIT_NO_REPLACE_OBJECTS: '1'
@@ -265,6 +265,23 @@ jobs:
           ECHO_REPO: ${{ github.workspace }}/echo
           CARGO_TARGET_DIR: ${{ github.workspace }}/runtime-target
         run: node --test edict/bounded-read/tests/package-chain.spec.mjs
+
+      # MUTATION RUN, not conformance. It builds a scratch copy of Echo with
+      # the guard's price removed, in its own target directory; the normal
+      # build and run above never see it.
+      - name: W9 low-U mutation run (echo#1085 option 3)
+        working-directory: jedit
+        env:
+          EDICT_REPO: ${{ github.workspace }}/edict
+          ECHO_REPO: ${{ github.workspace }}/echo
+        run: edict/bounded-read/low-u/mutation.sh
+
+      - name: W9 low-U mutation calibration (must fail without the mutation)
+        working-directory: jedit
+        env:
+          EDICT_REPO: ${{ github.workspace }}/edict
+          ECHO_REPO: ${{ github.workspace }}/echo
+        run: edict/bounded-read/low-u/calibration.sh
 
       - name: Verify authoritative checkouts remain clean
         run: |

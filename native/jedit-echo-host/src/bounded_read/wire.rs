@@ -113,6 +113,9 @@ pub struct Violation {
     pub code: &'static str,
     pub capability: Option<&'static str>,
     pub charge: u64,
+    /// The admitted bound `U`, for `charge-exceeds-bound` only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bound: Option<u64>,
 }
 
 /// How one submission settled.

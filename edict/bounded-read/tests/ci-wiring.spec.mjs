@@ -15,6 +15,9 @@ import { assertAggregatePropagates, assertRequiredStep, jobNeeds } from "./workf
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CHAIN_JOB = "edict-replace-range";
 const CHAIN_COMMAND = "node --test edict/bounded-read/tests/package-chain.spec.mjs";
+const MUTATION_COMMAND = "edict/bounded-read/low-u/mutation.sh";
+const CALIBRATION_COMMAND = "edict/bounded-read/low-u/calibration.sh";
+const MUTATION_STEP = "W9 low-U mutation run (echo#1085 option 3)";
 const WIRING_JOB = "quality";
 const WIRING_COMMAND = "node --test edict/bounded-read/tests/ci-wiring.spec.mjs";
 const AGGREGATE_JOB = "check";
@@ -26,6 +29,8 @@ async function workflowText() {
 
 function assertWired(workflow) {
   assertRequiredStep(workflow, CHAIN_JOB, CHAIN_COMMAND);
+  assertRequiredStep(workflow, CHAIN_JOB, MUTATION_COMMAND);
+  assertRequiredStep(workflow, CHAIN_JOB, CALIBRATION_COMMAND);
   assertRequiredStep(workflow, WIRING_JOB, WIRING_COMMAND);
   const needs = jobNeeds(workflow, AGGREGATE_JOB);
   for (const job of [CHAIN_JOB, WIRING_JOB]) {
@@ -72,4 +77,11 @@ test("the wiring check refuses each way of bypassing the chain step", async () =
     assert.notEqual(mutated, workflow, label);
     assert.throws(() => assertWired(mutated), { message: diagnostic }, label);
   }
+});
+
+test("the low-U mutation run is a labelled step that never builds in the ordinary target directory", async () => {
+  const workflow = await workflowText();
+  assert.ok(workflow.includes(`      - name: ${MUTATION_STEP}\n`), "the step carries its label");
+  const step = workflow.slice(workflow.indexOf(`- name: ${MUTATION_STEP}`)).split("\n      - name:")[0];
+  assert.ok(!step.includes("CARGO_TARGET_DIR"), "the step takes no shared target directory");
 });

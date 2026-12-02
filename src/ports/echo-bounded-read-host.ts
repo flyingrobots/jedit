@@ -135,6 +135,8 @@ export interface EchoBoundedReadViolation {
   readonly code: string;
   readonly capability: string | null;
   readonly charge: number;
+  /** The admitted bound `U`; present only for `charge-exceeds-bound`. */
+  readonly bound?: number;
 }
 
 export interface EchoBoundedReadResult {

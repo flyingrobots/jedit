@@ -48,7 +48,7 @@ const HOST_MARKER = "JEDIT_BOUNDED_READ_HOST_OK";
 const RUNTIME_TIMEOUT_MS = 1_800_000;
 const SEMANTIC_BOUND_MARKER = "JEDIT_BOUNDED_READ_SEMANTIC_BOUND";
 
-function run(command, arguments_, options = {}) {
+export function run(command, arguments_, options = {}) {
   const result = spawnSync(command, arguments_, {
     cwd: options.cwd,
     encoding: "utf8",
@@ -257,6 +257,21 @@ export async function withBoundedReadPackage({ applicationRoot, edictRepository,
   }
 }
 
+/**
+ * Compiles the TypeScript adapter the editor uses into `<root>/dist`, in a tree
+ * that resolves the checkout's packages, and returns that directory.
+ */
+export function buildAdapter(projectRoot, root) {
+  const dist = path.join(root, "dist");
+  symlinkSync(path.join(projectRoot, "node_modules"), path.join(root, "node_modules"), "dir");
+  run(process.execPath, [
+    path.join(projectRoot, "node_modules", "typescript", "bin", "tsc"),
+    "-p", path.join(projectRoot, "tsconfig.json"), "--outDir", dist,
+  ], { cwd: projectRoot });
+  writeFileSync(path.join(dist, "package.json"), '{ "type": "module" }\n');
+  return dist;
+}
+
 /** Every case the host spec reports, by the name in its `JEDIT_BOUNDED_READ_HOST_OK` line. */
 const HOST_CASES = Object.freeze([
   "five_byte_read", "five_byte_read_reopened", "empty_read", "missing_slot", "wrong_type_atom",
@@ -280,14 +295,7 @@ export function runHostSpec({ applicationRoot, buildRoot, packagePath, toolchain
     `+${toolchain}`, "build", "--locked", "--manifest-path",
     path.join(projectRoot, "native", "jedit-echo-host", "Cargo.toml"), "--bin", "jedit-echo-host",
   ], { cwd: projectRoot, timeout: RUNTIME_TIMEOUT_MS, env: { CARGO_TARGET_DIR: targetDirectory } });
-  // The adapter is compiled into the private tree, which resolves the checkout's packages.
-  const dist = path.join(privateRoot, "dist");
-  symlinkSync(path.join(projectRoot, "node_modules"), path.join(privateRoot, "node_modules"), "dir");
-  run(process.execPath, [
-    path.join(projectRoot, "node_modules", "typescript", "bin", "tsc"),
-    "-p", path.join(projectRoot, "tsconfig.json"), "--outDir", dist,
-  ], { cwd: projectRoot });
-  writeFileSync(path.join(dist, "package.json"), '{ "type": "module" }\n');
+  const dist = buildAdapter(projectRoot, privateRoot);
   // The session's pending bookkeeping, which the protocol cannot reach (a
   // read accepted but not ticked): the host crate's tests that need the package.
   run("cargo", [
