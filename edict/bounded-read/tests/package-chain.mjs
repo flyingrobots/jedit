@@ -300,7 +300,7 @@ export function runHostSpec({ applicationRoot, buildRoot, packagePath, toolchain
   // read accepted but not ticked): the host crate's tests that need the package.
   run("cargo", [
     `+${toolchain}`, "test", "--locked", "--manifest-path",
-    path.join(projectRoot, "native", "jedit-echo-host", "Cargo.toml"), "--lib", "--", "--ignored", "bounded_read",
+    path.join(projectRoot, "native", "jedit-echo-host", "Cargo.toml"), "--lib", "--", "--ignored", "bounded_read", "--skip", "w9_low_u",
   ], {
     cwd: projectRoot,
     timeout: RUNTIME_TIMEOUT_MS,

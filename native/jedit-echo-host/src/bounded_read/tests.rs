@@ -107,15 +107,14 @@ fn a_submit_triggered_tick_refreshes_every_pending_read() {
 
 /// The W9 low-`U` mutation run's runtime check (flyingrobots/echo#1085, option
 /// 3): after Echo's `ChargeExceedsBound`, nothing was retained. It runs only
-/// when the mutation run names its package; the ordinary chain does not.
+/// on the package the mutation run names; the ordinary chain skips it.
 #[test]
+#[ignore = "needs the mutation run's package; run by low-u-mutation.mjs"]
 fn w9_low_u_violation_retains_nothing() {
     const PACKAGE_VARIABLE: &str = "JEDIT_W9_LOW_U_PACKAGE";
     const MARKER: &str = "W9_LOW_U_RUNTIME_OK";
     const M: u64 = 1_048_576;
-    let Ok(path) = std::env::var(PACKAGE_VARIABLE) else {
-        return;
-    };
+    let path = std::env::var(PACKAGE_VARIABLE).expect("the mutation run names its package");
     let package = std::fs::read(path).expect("the mutation run's package");
     let wal = tempfile::tempdir().expect("wal");
     let mut sessions = BoundedReadSessions::new(wal.path());

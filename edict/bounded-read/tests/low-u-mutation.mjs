@@ -129,7 +129,7 @@ await withBoundedReadPackage({
   // violation the parent and frontier are unchanged, no observation or commit
   // was retained, and a lookup of the submission returns the violation again.
   const runtime = cargo(
-    ["test", "--manifest-path", path.join(host, "Cargo.toml"), "--lib", "w9_low_u_violation_retains_nothing", "--", "--nocapture"],
+    ["test", "--manifest-path", path.join(host, "Cargo.toml"), "--lib", "--", "--ignored", "--exact", "bounded_read::tests::w9_low_u_violation_retains_nothing", "--nocapture"],
     { cwd: host, env: { JEDIT_W9_LOW_U_PACKAGE: lowPackage } },
   );
   assert.ok(runtime.includes(RUNTIME_MARKER) && /test result: ok\. 1 passed/u.test(runtime), "the runtime check did not run");

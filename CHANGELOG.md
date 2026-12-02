@@ -18,7 +18,9 @@
   or malformed calculation marker is a hard failure. The adapter now rejects a
   `charge-exceeds-bound` without a bound or with `charge <= bound`, and any
   other violation carrying a bound; a session-level check shows the violation
-  retained nothing and a lookup returns it again.
+  retained nothing and a lookup returns it again (an ignored test the ordinary
+  chain skips). The relock now moves the mutation lock's Echo commit, re-vendors
+  the patch from it and checks its SHA-256 against Echo's, and runs both steps.
 
 - Jim's bounded read now runs through Jim's product host and Echo's public
   `tick_once`, as the Jim part of Ambyte witness W9. `native/jedit-echo-host`

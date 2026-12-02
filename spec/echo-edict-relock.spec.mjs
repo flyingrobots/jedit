@@ -243,6 +243,12 @@ test('restoringOnFailure keeps a successful run and refuses dirty managed paths 
   assert.doesNotThrow(() => restoringOnFailure(repo, ['managed'], () => {}));
 });
 
+test('the relock restores the W9 low-U lock and vendored patch on failure', () => {
+  for (const managed of ['mutation.lock.json', 'low-u-guard-unpriced.patch']) {
+    assert.ok(MANAGED_PATHS.includes(`edict/bounded-read/low-u/${managed}`), managed);
+  }
+});
+
 test('the relock moves every tracked Cargo manifest that pins Echo, with its lockfile', () => {
   const projectRoot = path.resolve(import.meta.dirname, '..');
   const pinning = git(projectRoot, 'ls-files', '*Cargo.toml').split('\n').filter(Boolean)

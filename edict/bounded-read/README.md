@@ -197,8 +197,10 @@ normal specs. `low-u/mutation.sh`:
   to it and recomputes the Core, target IR and closure identities. With the
   guard priced, the same program returns the package unchanged, byte for byte,
   so no byte is edited by hand;
-- requires the calculated bound to be `M + 7` (otherwise it prints a
-  `W9-LOW-U-RED` line and fails), then runs
+- requires the calculated bound to be `M + 7` (any other value fails; see the
+  calibration below), runs the host crate's session-level check
+  `w9_low_u_violation_retains_nothing` (ignored in the ordinary suite, which the
+  chain skips) with `--ignored`, then runs
   `tests/bounded-read-host-low-u.spec.mjs` through the product host and the
   adapter the editor uses. The package installs, and the read, whose budget is
   `M + 7`, settles `violated`: `ChargeExceedsBound { charge: M + 8 = 1,048,584,
@@ -209,8 +211,18 @@ normal specs. `low-u/mutation.sh`:
 
 `low-u/calibration.sh` runs `mutation.sh` with `low-u/calibration/guard-price-intact.patch`,
 which changes the source of the guard's price and not the price. The run must
-fail at the mutation-effect assertion (`W9-LOW-U-RED ... the guard's price is
-intact (U = M + 8)`); the script fails if it passes.
+fail with `W9-LOW-U-RED` and nothing else: that line is emitted only when the
+calculated bound is exactly `M + 8 = 1,048,584` and the rewritten package is
+byte-identical to the compiled one. Any other value, a missing or malformed
+calculation marker, or a changed package fails an assertion without the
+marker, and the script fails. The line reads
+`W9-LOW-U-RED calculated=1048584 unchanged=true: mutation mode, but the
+calculated bound is the unmutated U = M + 8, not M + 7 = 1048583: the guard's
+price is intact`; the script fails if the run passes or lacks that prefix.
+
+`scripts/deps/echo-edict-relock.mjs` moves `low-u/mutation.lock.json`'s Echo
+commit, re-vendors the patch from the new commit (checking its SHA-256 against
+Echo's), and runs both steps as part of the relock.
 
 ```bash
 EDICT_REPO=/path/to/compiler ECHO_REPO=/path/to/echo edict/bounded-read/low-u/mutation.sh
