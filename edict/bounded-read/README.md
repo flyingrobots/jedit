@@ -65,7 +65,7 @@ lawpack against `edict.lawpack.json`, builds the application with the pinned
 compiler and Echo's provider, and fails unless the package SHA-256, its
 operation-package digest and its bytes equal Echo's retained package at the
 pinned Echo commit, and asserts that the package's own `semantic_bound` is
-`ambyte-tariff/2` 1,048,584. It then runs the tick test below on that package.
+`ambyte-tariff/2` 1,048,584. It then runs Jim's bounded read through the product host on that package.
 `tests/package-chain.spec.mjs` runs it on disposable copies,
 including a one-byte source change and a one-byte lawpack configuration change,
 both of which must fail. The lawpack check fails on a configuration change
@@ -81,37 +81,55 @@ EDICT_REPO=/path/to/compiler ECHO_REPO=/path/to/echo \
   node --test edict/bounded-read/tests/package-chain.spec.mjs
 ```
 
-## Tick test
+## Through Jim's product host
 
-`tests/runtime/` is a test-only crate with its own Cargo workspace, never a
-product dependency. It pins its own Echo commit;
-`scripts/deps/echo-edict-relock.mjs` moves it with the other Echo pins. After
-the chain has checked the package, it runs `tick.rs` on that package through
-Echo's public entry points only, with no test seam and no hand-written bytes:
+Jim's bounded read is a capability of the product host, `native/jedit-echo-host`,
+reached through the interface the editor uses: the host's JSON-lines protocol
+over stdin and stdout, spoken by the TypeScript adapter
+`src/adapters/echo-text-contract-host-process.ts` (port
+`src/ports/echo-bounded-read-host.ts`). Three requests:
 
-1. `admit_echo_operation_package` and `install_admitted_echo_operation_package`
-   accept the package; `install_bounded_read_admission_v1` installs a
-   read-atoms grant over the worldline.
-2. The test builds W9's invocation of `compiler-produced-bounded-read/v1`
-   with `semantic_budget` `{ambyte-tariff/2, 1,048,584}` and a read aperture of
-   the one node read, wraps it with `echo_operation_action_envelope_v1`,
-   submits it with `submit_intent_with_runtime_wal_ack` and runs `tick_once`.
-3. Five-byte read of the atom `alpha` at the specification's address `a`: the
-   Action outcome is `Committed`; `echo_operation_bounded_read_observation_v1`
-   gives the value `alpha`, one `atom(a)` read, charge 13 and an observation
-   whose SHA-256 is `af572794...bbde`, vector T1 of the Ambyte specification
-   (Appendix A.1, Table 15). A fresh host over the same filesystem WAL finds the
-   same Action outcome, the same commit and the same observation.
-4. Missing slot at `a'`: the outcome is the terminal `Failed` record, charge 5,
-   the failure `missing` and the read `atom_absent(a')`, with SHA-256
-   `6332d463...c71ba`, vector T3.
-5. A budget of `U - 1` is refused at invocation admission with
-   `SemanticBudgetExceeded`, with no outcome, observation or commit; a package
-   with one byte changed is refused at admission.
+- `bounded-read-open` installs a package the client pinned by SHA-256 and a
+  grant over a session's worldline of facts (atoms, a non-atom attachment, or
+  nothing at a coordinate). The grant may omit `ReadAtoms` or authorize only
+  some nodes.
+- `bounded-read-submit` wraps each read in an Action, submits it durably and
+  runs one `tick_once`; every read of the request settles in that tick. It
+  answers each read's posture (`committed`, `failed`, `refused-stale`,
+  `read-outside-aperture`, `violated`, `admission-obstructed`), its commit, and
+  its Ambyte observation (value or failure, reads, charge, canonical bytes and
+  their SHA-256).
+- `bounded-read-outcome` answers a submission's settled outcome. After the
+  host process is restarted over the same WAL directory and the session is
+  opened again, it recovers the same commit and observation.
+
+The host calls only Echo's public entry points: package admission and
+installation, `install_bounded_read_admission_v1`, the Action envelope,
+`submit_intent_with_runtime_wal_ack`, `tick_once`, `echo_operation_action_outcome_v1`
+and `echo_operation_bounded_read_observation_v1`. Each session has its own
+worldline and filesystem WAL under the host's WAL directory.
+
+After the chain has checked the package it builds the host and the adapter and
+runs `tests/bounded-read-host.spec.mjs` through that adapter. Each W9 case below
+is asserted against the Ambyte specification (Appendix A.1, Table 15) and
+`ambyte-tariff/2`, with `U = 1,048,584`:
+
+| Case | Posture | Charge | Observation (specification vector) |
+| ---- | ------- | ------ | ---------------------------------- |
+| five bytes, `alpha` | committed; a restarted host finds the same commit and observation | 13 | T1 |
+| empty | committed | 8 | T2 |
+| missing slot | failed, `missing` | 5 | T3 |
+| atom of another type, and a non-atom | failed, `wrong_type` | 5 | T4 |
+| one byte over `M` | failed, `too_large` | 5 | T5 |
+| `B = U`, `B = U - 1` | committed; `SemanticBudgetExceeded`, no outcome | 13; none | T1; none |
+| no `ReadAtoms` | `CapabilityNotGranted` | 0 | none (a violation has no observation) |
+| old basis beside a fresh peer | `RefusedStale`; the peer commits | none; 13 | none; T1 |
+| outside the authorized aperture | `ReadOutsideAperture` at the address read | none | none |
+
+The low-`U` violation is the labelled mutation run of flyingrobots/echo#1085
+option 3. It patches Echo, which Jim never does, and runs in Echo's CI only.
 
 This is a product-level witness for Ambyte witness W9 and the Jim part of it.
 It does not replace Echo's conformance test (flyingrobots/echo#1056): it has no
-oracle comparison, no mutation run and no Echo-internal evidence. Its output
-names the observation digests and charges (`JEDIT_BOUNDED_READ_TICK_OK`) and
-the pinned compiler and Echo commits are those of
+oracle comparison. The compiler and Echo commits are those of
 `../replace-range/edict.toolchain-lock.json`.

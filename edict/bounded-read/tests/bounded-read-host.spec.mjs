@@ -1,0 +1,307 @@
+// SPDX-License-Identifier: Apache-2.0 OR LicenseRef-MIND-UCAL-1.0
+// © James Ross Ω FLYING•ROBOTS <https://github.com/flyingrobots>
+
+// Jim's bounded read through Jim's own product host: the editor's process
+// boundary (the JSON-lines protocol of `native/jedit-echo-host`, spoken by the
+// TypeScript adapter) installs the package Jim compiled from its own source,
+// submits reads, ticks Echo and returns each outcome and Ambyte observation.
+//
+// This is the Jim part of Ambyte witness W9 (flyingrobots/echo#1056). Every W9
+// case that is not a labelled mutation runs here and is asserted against the
+// specification's vectors (Appendix A.1, Table 15) and the tariff
+// `ambyte-tariff/2`, never against values produced by the code under test.
+// The low-U violation is the mutation run of flyingrobots/echo#1085 option 3:
+// it patches Echo, which Jim never does, and runs in Echo's CI only.
+//
+// Environment, set by package-chain.mjs: JEDIT_BOUNDED_READ_PACKAGE (the
+// package the chain compiled and verified), JEDIT_ECHO_HOST_BIN (the host
+// binary) and JEDIT_BOUNDED_READ_DIST (the compiled TypeScript adapter).
+
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { pathToFileURL } from "node:url";
+
+const { createEchoBoundedReadHostProcess } = await import(
+  pathToFileURL(path.join(process.env.JEDIT_BOUNDED_READ_DIST, "adapters", "echo-text-contract-host-process.js")).href
+);
+
+const ECHO_PACKAGE_SHA256 = "a38f1b6694a577d71ce7ff89903a8a014fd8670ab2367bc1f75b93a4d72c0e84";
+const MARKER = "JEDIT_BOUNDED_READ_HOST_OK";
+
+// Table 15: a = (01^32, 02^32, 03^32), a' = (01^32, 09^32, 03^32).
+const hexOf = (byte) => byte.repeat(32);
+const WARP = hexOf("01");
+const NODE_A = hexOf("02");
+const NODE_ABSENT = hexOf("09");
+const NODE_OUTSIDE = hexOf("0a");
+const DOCUMENT = hexOf("03");
+const OTHER = hexOf("04");
+const ALPHA = Buffer.from("alpha").toString("hex");
+
+// Section 7.3 and Table 6b under ambyte-tariff/2: U = (5 + M) + 2 + 1.
+const M = 1_048_576;
+const U = 5 + M + 2 + 1;
+assert.equal(U, 1_048_584);
+
+const VECTORS = Object.freeze({
+  T1: "af572794ee2d1c1449a4e7f16b250908e31a34ec8e88c6eebbacf80c8220bbde",
+  T2: "75ce83c8d7d8892c0cdbb0062a1a7a99c535ca4960592153d3bf8b1b4fd5c5f6",
+  T3: "6332d4636c7ae7954d0598bbb285f3641cbda33b161432a12df08a05ec2c71ba",
+  T4: "ac77d5da3aab10d74f877d7386342378" + "3283eb2a40be6198a556435329b84519",
+  T5: "0179bf4a86cbf8c15323d641aa07dd43" + "d39a2071f85d0149cff38c78eeb9f5ca",
+});
+
+const atom = (typeId, bytesHex) => ({ kind: "atom", typeId, bytesHex });
+const fact = (nodeId, attachment) => ({ warpId: WARP, nodeId, attachment });
+const node = (nodeId) => ({ warpId: WARP, nodeId });
+const read = (nodeId, expectedHex, extra = {}) => ({
+  address: { warpId: WARP, nodeId, typeId: DOCUMENT },
+  expectedHex,
+  budget: U,
+  aperture: [node(nodeId)],
+  basis: "current",
+  ...extra,
+});
+
+async function packageBytes() {
+  const bytes = await readFile(process.env.JEDIT_BOUNDED_READ_PACKAGE);
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), ECHO_PACKAGE_SHA256);
+  return bytes;
+}
+
+/** The editor's boundary: the host process and its adapter, on a WAL directory. */
+function connect(walDirectory) {
+  return createEchoBoundedReadHostProcess({
+    binaryPath: process.env.JEDIT_ECHO_HOST_BIN,
+    walDirectory,
+  });
+}
+
+async function withHost(body) {
+  const wal = await mkdtemp(path.join(os.tmpdir(), "jedit-bounded-read-wal-"));
+  const hosts = [];
+  const open = () => {
+    const host = connect(wal);
+    hosts.push(host);
+    return host;
+  };
+  try {
+    return await body({ open, wal });
+  } finally {
+    await Promise.all(hosts.map((host) => host.close()));
+    await rm(wal, { recursive: true, force: true });
+  }
+}
+
+async function openSession(host, sessionKey, facts, grant = {}) {
+  const bytes = await packageBytes();
+  const opened = await host.openBoundedRead({
+    sessionKey,
+    packageHex: bytes.toString("hex"),
+    packageSha256: ECHO_PACKAGE_SHA256,
+    facts,
+    readAtoms: true,
+    authorizedNodes: null,
+    ...grant,
+  });
+  assert.equal(opened.kind, "bounded-read-opened", JSON.stringify(opened));
+  return opened;
+}
+
+async function settle(host, sessionKey, reads) {
+  const settled = await host.submitBoundedReads({ sessionKey, reads });
+  assert.equal(settled.kind, "bounded-read-settled", JSON.stringify(settled));
+  assert.equal(settled.results.length, reads.length);
+  return settled.results;
+}
+
+async function single(facts, spec, grant) {
+  return withHost(async ({ open }) => {
+    const host = open();
+    await openSession(host, "case", facts, grant);
+    const [result] = await settle(host, "case", [spec]);
+    return result;
+  });
+}
+
+function assertObservation(result, { digest, charge, outcome, reads }) {
+  const observation = result.observation;
+  assert.ok(observation, "an observation");
+  assert.equal(observation.digest, digest, "the specification's vector");
+  assert.equal(observation.charge, charge);
+  assert.equal(createHash("sha256").update(Buffer.from(observation.canonicalHex, "hex")).digest("hex"), digest);
+  assert.deepEqual(observation.outcome, outcome);
+  assert.deepEqual(
+    observation.reads,
+    reads.map(([kind, nodeId]) => ({ kind, warpId: WARP, nodeId, typeId: DOCUMENT })),
+  );
+  assert.ok(charge <= U, "C <= U <= B");
+}
+
+const emit = (name, result) => {
+  const { digest, charge } = result.observation ?? { digest: "none", charge: result.violation?.charge ?? 0 };
+  process.stdout.write(`${MARKER} ${name} posture=${result.posture} observation=${digest} charge=${charge}\n`);
+};
+
+test("five-byte read commits with charge 13 and vector T1, and a restarted host finds the same commit and observation", async () => {
+  await withHost(async ({ open }) => {
+    const facts = [fact(NODE_A, atom(DOCUMENT, ALPHA))];
+    const first = open();
+    await openSession(first, "five", facts);
+    const [result] = await settle(first, "five", [read(NODE_A, ALPHA)]);
+    assert.equal(result.posture, "committed");
+    assert.match(result.commitId, /^[0-9a-f]{64}$/u);
+    assertObservation(result, {
+      digest: VECTORS.T1,
+      charge: 13,
+      outcome: { kind: "value", bytesHex: ALPHA },
+      reads: [["atom", NODE_A]],
+    });
+    emit("five_byte_read", result);
+    await first.close();
+
+    // A fresh host process over the same filesystem WAL.
+    const second = open();
+    await openSession(second, "five", facts);
+    const recovered = await second.boundedReadOutcome({ sessionKey: "five", submissionId: result.submissionId });
+    assert.equal(recovered.kind, "bounded-read-settled", JSON.stringify(recovered));
+    assert.deepEqual(recovered.results, [result], "the same commit and the same observation");
+    emit("five_byte_read_reopened", recovered.results[0]);
+  });
+});
+
+test("empty read commits with charge 8 and vector T2", async () => {
+  const result = await single([fact(NODE_A, atom(DOCUMENT, ""))], read(NODE_A, ""));
+  assert.equal(result.posture, "committed");
+  assertObservation(result, {
+    digest: VECTORS.T2,
+    charge: 8,
+    outcome: { kind: "value", bytesHex: "" },
+    reads: [["atom", NODE_A]],
+  });
+  emit("empty_read", result);
+});
+
+test("missing slot fails with charge 5 and vector T3", async () => {
+  const result = await single([fact(NODE_ABSENT, { kind: "absent" })], read(NODE_ABSENT, ALPHA));
+  assert.equal(result.posture, "failed");
+  assert.equal(result.commitId, undefined);
+  assertObservation(result, {
+    digest: VECTORS.T3,
+    charge: 5,
+    outcome: { kind: "failure", code: "missing" },
+    reads: [["atom-absent", NODE_ABSENT]],
+  });
+  emit("missing_slot", result);
+});
+
+for (const [name, attachment] of [
+  ["an atom of another type", atom(OTHER, ALPHA)],
+  ["a non-atom attachment", { kind: "descend" }],
+]) {
+  test(`${name} fails wrong_type with charge 5 and vector T4`, async () => {
+    const result = await single([fact(NODE_A, attachment)], read(NODE_A, ALPHA));
+    assert.equal(result.posture, "failed");
+    assertObservation(result, {
+      digest: VECTORS.T4,
+      charge: 5,
+      outcome: { kind: "failure", code: "wrong-type" },
+      reads: [["atom", NODE_A]],
+    });
+    emit(name === "an atom of another type" ? "wrong_type_atom" : "wrong_type_non_atom", result);
+  });
+}
+
+test("an atom one byte longer than M fails too_large with charge 5 and vector T5", async () => {
+  const oversized = "61".repeat(M + 1);
+  const result = await single([fact(NODE_A, atom(DOCUMENT, oversized))], read(NODE_A, ALPHA));
+  assert.equal(result.posture, "failed");
+  assertObservation(result, {
+    digest: VECTORS.T5,
+    charge: 5,
+    outcome: { kind: "failure", code: "too-large" },
+    reads: [["atom", NODE_A]],
+  });
+  emit("too_large", result);
+});
+
+test("B = U commits and B = U - 1 gives SemanticBudgetExceeded with no outcome or commit", async () => {
+  const facts = [fact(NODE_A, atom(DOCUMENT, ALPHA))];
+  const admitted = await single(facts, read(NODE_A, ALPHA, { budget: U }));
+  assert.equal(admitted.posture, "committed");
+  emit("admits_at_b_equal_u", admitted);
+  const refused = await single(facts, read(NODE_A, ALPHA, { budget: U - 1 }));
+  assert.equal(refused.posture, "admission-obstructed");
+  assert.equal(refused.obstruction, "SemanticBudgetExceeded");
+  assert.equal(refused.observation, undefined);
+  assert.equal(refused.commitId, undefined);
+  emit("refuses_at_b_below_u", refused);
+});
+
+test("a read without ReadAtoms is CapabilityNotGranted with charge 0 and no commit", async () => {
+  const result = await single([fact(NODE_A, atom(DOCUMENT, ALPHA))], read(NODE_A, ALPHA), { readAtoms: false });
+  assert.equal(result.posture, "violated");
+  assert.deepEqual(result.violation, { code: "capability-not-granted", capability: "read-atoms", charge: 0 });
+  assert.equal(result.observation, undefined, "a violation has no observation");
+  assert.equal(result.commitId, undefined);
+  emit("capability_violation", result);
+});
+
+test("a read on the old basis is RefusedStale beside a fresh peer that commits", async () => {
+  await withHost(async ({ open }) => {
+    const host = open();
+    await openSession(host, "stale", [fact(NODE_A, atom(DOCUMENT, ALPHA))]);
+    const [first] = await settle(host, "stale", [read(NODE_A, ALPHA)]);
+    assert.equal(first.posture, "committed");
+    const [stale, fresh, staleOutside] = await settle(host, "stale", [
+      read(NODE_A, ALPHA, { basis: "opening", budget: U + 1 }),
+      read(NODE_A, ALPHA, { basis: "current" }),
+      read(NODE_A, ALPHA, { basis: "opening", budget: U + 2, aperture: [node(NODE_OUTSIDE)] }),
+    ]);
+    assert.equal(fresh.posture, "committed", "the fresh peer commits in the same tick");
+    assert.notEqual(fresh.commitId, first.commitId);
+    for (const refused of [stale, staleOutside]) {
+      assert.equal(refused.posture, "refused-stale");
+      assert.equal(refused.observation, undefined, "a stale read has no observation");
+      assert.equal(refused.decidedByCommitId, fresh.commitId, "decided under the fresh peer's commit");
+      assert.match(refused.evaluationBasisId, /^[0-9a-f]{64}$/u);
+    }
+    assert.equal(stale.evaluationBasisId, staleOutside.evaluationBasisId, "both name the submitted old basis");
+    emit("stale_refused", stale);
+    emit("stale_peer_commits", fresh);
+  });
+});
+
+test("a read outside the authorized aperture stops as ReadOutsideAperture with no observation or commit", async () => {
+  const result = await single(
+    [fact(NODE_A, atom(DOCUMENT, ALPHA))],
+    read(NODE_A, ALPHA, { aperture: [node(NODE_OUTSIDE)] }),
+    { authorizedNodes: [node(NODE_OUTSIDE)] },
+  );
+  assert.equal(result.posture, "read-outside-aperture");
+  assert.deepEqual(result.stoppedAt, node(NODE_A), "the address the read was about to take");
+  assert.equal(result.observation, undefined);
+  assert.equal(result.commitId, undefined);
+  emit("read_outside_aperture", result);
+});
+
+test("a package other than the pinned one is refused before installation", async () => {
+  await withHost(async ({ open }) => {
+    const bytes = await packageBytes();
+    bytes[bytes.length - 1] ^= 1;
+    const refused = await open().openBoundedRead({
+      sessionKey: "changed",
+      packageHex: bytes.toString("hex"),
+      packageSha256: ECHO_PACKAGE_SHA256,
+      facts: [fact(NODE_A, atom(DOCUMENT, ALPHA))],
+      readAtoms: true,
+      authorizedNodes: null,
+    });
+    assert.equal(refused.kind, "obstructed");
+    assert.equal(refused.code, "invalid-request");
+  });
+});

@@ -2,20 +2,23 @@
 
 ## Unreleased
 
-- Jim's bounded read now runs through Echo's public `tick_once`
-  (`edict/bounded-read/tests/runtime/tick.rs`, a test-only crate pinned to Echo
-  `1aac89b8`) as the Jim part of Ambyte witness W9. The package Jim compiles from
-  its own source carries the compiler's `semantic_bound` (`ambyte-tariff/2`,
-  `U = 1,048,584`) and equals Echo's retained eleven-field package byte for
-  byte (SHA-256 `a38f1b66...`). The test installs the package and a bounded-read
-  grant, submits the invocation durably and ticks: the five-byte read commits
-  with charge 13 and an observation whose SHA-256 is vector T1 of the Ambyte
-  specification, a fresh host reopened from the filesystem WAL finds the same
-  commit and observation, and the missing slot fails with charge 5 and vector T3.
-  The compiler pin moved to `fe87531d` (flyingrobots/amblicit#401) and the Echo
-  pin to `1aac89b8`; the relock also moved the ReplaceRange and host pins, and
-  the ReplaceRange package identity is `sha256:11355cab...`. This supersedes the
-  frontier test of jedit#416.
+- Jim's bounded read now runs through Jim's product host and Echo's public
+  `tick_once`, as the Jim part of Ambyte witness W9. `native/jedit-echo-host`
+  gains `bounded-read-open`, `bounded-read-submit` and `bounded-read-outcome`
+  on its JSON-lines protocol, with a TypeScript port and adapter. The package
+  Jim compiles from its own source carries the compiler's `semantic_bound`
+  (`ambyte-tariff/2`, `U = 1,048,584`) and equals Echo's retained eleven-field
+  package byte for byte (SHA-256 `a38f1b66...`). Driven through the adapter and
+  asserted against the Ambyte specification's vectors: five bytes (T1, charge 13,
+  and the same commit and observation after a restart over the WAL), empty (T2,
+  8), missing slot (T3, 5), wrong type and non-atom (T4, 5), too large (T5, 5),
+  `B = U` and `B = U - 1` (`SemanticBudgetExceeded`), no `ReadAtoms`
+  (`CapabilityNotGranted`, charge 0), a stale read beside a committing peer
+  (`RefusedStale`) and a read outside the aperture (`ReadOutsideAperture`). The
+  low-`U` mutation run stays in Echo's CI. The compiler pin moved to `fe87531d`
+  (flyingrobots/amblicit#401) and the Echo pin to `1aac89b8`; the relock also
+  moved the ReplaceRange pins (package identity `sha256:11355cab...`). This
+  supersedes the frontier test of jedit#416.
 
 - Restored Jim's authored bounded read (`edict/bounded-read/`, the
   `jedit.text.replace_range@1` atom read) and added it to the required package

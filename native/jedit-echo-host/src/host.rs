@@ -10,6 +10,7 @@ use warp_core::{
     WriterHeadKey,
 };
 
+use crate::bounded_read::{BoundedReadSessions, OpenRequest};
 use crate::contract::{
     generated_checkpoint_reason, generated_import_host_basis, installed_package,
 };
@@ -42,6 +43,7 @@ const EINT_INTENT_KIND: &str = "echo.intent/eint-v1";
 pub struct JeditEchoHost {
     host: TrustedRuntimeHost,
     worldline_id: WorldlineId,
+    bounded_reads: BoundedReadSessions,
 }
 
 impl JeditEchoHost {
@@ -53,7 +55,11 @@ impl JeditEchoHost {
             .map_err(|error| HostError::Echo(error.to_string()))?;
         host.register_contract_package(installed_package())
             .map_err(|error| HostError::Echo(error.to_string()))?;
-        Ok(Self { host, worldline_id })
+        Ok(Self {
+            host,
+            worldline_id,
+            bounded_reads: BoundedReadSessions::new(wal_root),
+        })
     }
 
     pub fn handle(&mut self, request: HostRequest) -> HostResponse {
@@ -100,6 +106,49 @@ impl JeditEchoHost {
                 end_byte,
                 max_bytes,
             ),
+            HostRequest::BoundedReadOpen {
+                session_key,
+                package_hex,
+                package_sha256,
+                facts,
+                read_atoms,
+                authorized_nodes,
+                ..
+            } => self
+                .bounded_reads
+                .open(OpenRequest {
+                    session_key: session_key.clone(),
+                    package_hex,
+                    package_sha256,
+                    facts,
+                    read_atoms,
+                    authorized_nodes,
+                })
+                .map(|package_id| HostResponse::BoundedReadOpened {
+                    request_id,
+                    session_key,
+                    package_id,
+                }),
+            HostRequest::BoundedReadSubmit {
+                session_key, reads, ..
+            } => self
+                .bounded_reads
+                .submit(&session_key, reads)
+                .map(|results| HostResponse::BoundedReadSettled {
+                    request_id,
+                    results,
+                }),
+            HostRequest::BoundedReadOutcome {
+                session_key,
+                submission_id,
+                ..
+            } => self
+                .bounded_reads
+                .outcome(&session_key, &submission_id)
+                .map(|result| HostResponse::BoundedReadSettled {
+                    request_id,
+                    results: vec![result],
+                }),
         };
         response.unwrap_or_else(|error| HostResponse::Obstructed {
             request_id,

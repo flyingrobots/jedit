@@ -31,7 +31,6 @@ const PROVIDER_PACKAGE = path.join('schemas', 'edict-provider', 'package', 'v1')
 export const ECHO_PINNED_MANIFESTS = Object.freeze([
   'native/jedit-echo-host/Cargo.toml',
   'edict/replace-range/tests/runtime/Cargo.toml',
-  'edict/bounded-read/tests/runtime/Cargo.toml',
 ]);
 export const MANAGED_PATHS = Object.freeze([
   'native/jedit-echo-host/Cargo.toml',
@@ -46,8 +45,6 @@ export const MANAGED_PATHS = Object.freeze([
   'edict/replace-range/vendor',
   'edict/replace-range/tests/runtime/Cargo.toml',
   'edict/replace-range/tests/runtime/Cargo.lock',
-  'edict/bounded-read/tests/runtime/Cargo.toml',
-  'edict/bounded-read/tests/runtime/Cargo.lock',
 ]);
 const PROVIDER_COMPONENTS = Object.freeze([
   ['lowerer', 'lowerer.echo-dpo', 'lowerer.echo-dpo.component.wasm'],

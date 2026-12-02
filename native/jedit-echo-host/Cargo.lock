@@ -381,6 +381,7 @@ dependencies = [
  "anyhow",
  "blake3",
  "bytes",
+ "echo-edict-canonical",
  "echo-registry-api",
  "echo-wasm-abi",
  "hex",

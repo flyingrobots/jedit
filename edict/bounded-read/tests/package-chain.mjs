@@ -14,14 +14,15 @@
 // input is derived from it and bound in application-inputs.mjs.
 //
 // The pins are the ReplaceRange toolchain lock's, so one relock moves both
-// applications. Prints `JEDIT_BOUNDED_READ_PACKAGE_OK <sha256>`, then runs the
-// tick test in tests/runtime on that package, which prints
-// `JEDIT_BOUNDED_READ_TICK_OK` once per case.
+// applications. Prints `JEDIT_BOUNDED_READ_PACKAGE_OK <sha256>`, then runs
+// Jim's bounded read through Jim's product host on that package
+// (tests/bounded-read-host.spec.mjs), which prints
+// `JEDIT_BOUNDED_READ_HOST_OK` once per case.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, realpathSync } from "node:fs";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -43,7 +44,7 @@ const PACKAGE_DOMAIN = "echo.operation-package/v1";
 const PROVIDER_PACKAGE = path.join("schemas", "edict-provider", "package", "v1");
 export const PACKAGE_OK_MARKER = "JEDIT_BOUNDED_READ_PACKAGE_OK";
 const PROVIDER_MANIFEST_MARKER = "JEDIT_BOUNDED_READ_PROVIDER_MANIFEST";
-const TICK_MARKER = "JEDIT_BOUNDED_READ_TICK_OK";
+const HOST_MARKER = "JEDIT_BOUNDED_READ_HOST_OK";
 const RUNTIME_TIMEOUT_MS = 1_800_000;
 const SEMANTIC_BOUND_MARKER = "JEDIT_BOUNDED_READ_SEMANTIC_BOUND";
 
@@ -256,27 +257,52 @@ export async function withBoundedReadPackage({ applicationRoot, edictRepository,
   }
 }
 
+/** Every case the host spec reports, by the name in its `JEDIT_BOUNDED_READ_HOST_OK` line. */
+const HOST_CASES = Object.freeze([
+  "five_byte_read", "five_byte_read_reopened", "empty_read", "missing_slot", "wrong_type_atom",
+  "wrong_type_non_atom", "too_large", "admits_at_b_equal_u", "refuses_at_b_below_u",
+  "capability_violation", "stale_refused", "stale_peer_commits", "read_outside_aperture",
+]);
+
 /**
- * Runs the tick test (tests/runtime, its own Echo pin) on the package this
- * build compiled: Jim's bounded read through Echo's public `tick_once`.
- * Returns the test's output once both of its cases reported. Without
- * CARGO_TARGET_DIR it builds inside the private tree.
+ * Runs Jim's bounded read through Jim's product host on the package this
+ * build compiled: it builds the host binary (`native/jedit-echo-host`, with
+ * its own Echo pin) and the TypeScript adapter the editor uses, then runs
+ * `bounded-read-host.spec.mjs`, which speaks the host's JSON-lines protocol
+ * through that adapter. Returns the spec's output once every case reported.
+ * Without CARGO_TARGET_DIR it builds inside the private tree.
  */
-export function runTick({ applicationRoot, buildRoot, packagePath, toolchain }) {
-  const output = run("cargo", [
-    `+${toolchain}`, "test", "--locked", "--manifest-path",
-    path.join(applicationRoot, "tests", "runtime", "Cargo.toml"),
-    "--test", "tick", "--", "--nocapture", "--test-threads=1",
+export function runHostSpec({ applicationRoot, buildRoot, packagePath, toolchain }) {
+  const projectRoot = path.resolve(applicationRoot, "..", "..");
+  const privateRoot = path.resolve(buildRoot, "..", "..");
+  const targetDirectory = process.env.CARGO_TARGET_DIR ?? path.join(buildRoot, "runtime-target");
+  run("cargo", [
+    `+${toolchain}`, "build", "--locked", "--manifest-path",
+    path.join(projectRoot, "native", "jedit-echo-host", "Cargo.toml"), "--bin", "jedit-echo-host",
+  ], { cwd: projectRoot, timeout: RUNTIME_TIMEOUT_MS, env: { CARGO_TARGET_DIR: targetDirectory } });
+  // The adapter is compiled into the private tree, which resolves the checkout's packages.
+  const dist = path.join(privateRoot, "dist");
+  symlinkSync(path.join(projectRoot, "node_modules"), path.join(privateRoot, "node_modules"), "dir");
+  run(process.execPath, [
+    path.join(projectRoot, "node_modules", "typescript", "bin", "tsc"),
+    "-p", path.join(projectRoot, "tsconfig.json"), "--outDir", dist,
+  ], { cwd: projectRoot });
+  writeFileSync(path.join(dist, "package.json"), '{ "type": "module" }\n');
+  const output = run(process.execPath, [
+    "--test", path.join(applicationRoot, "tests", "bounded-read-host.spec.mjs"),
   ], {
-    cwd: applicationRoot,
+    cwd: projectRoot,
     timeout: RUNTIME_TIMEOUT_MS,
     env: {
-      CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR ?? path.join(buildRoot, "runtime-target"),
+      // Under `node --test` this variable would make the nested run a child reporter.
+      NODE_TEST_CONTEXT: undefined,
       JEDIT_BOUNDED_READ_PACKAGE: packagePath,
+      JEDIT_BOUNDED_READ_DIST: dist,
+      JEDIT_ECHO_HOST_BIN: path.join(targetDirectory, "debug", "jedit-echo-host"),
     },
   });
-  for (const name of ["five_byte_read", "missing_slot"]) {
-    assert.ok(output.includes(`${TICK_MARKER} ${name}`), `the tick test case ${name} did not run`);
+  for (const name of HOST_CASES) {
+    assert.ok(output.includes(`${HOST_MARKER} ${name} `), `the host case ${name} did not run`);
   }
   return output;
 }
@@ -289,6 +315,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     echoRepository: process.env.ECHO_REPO,
   }, async (built) => {
     process.stdout.write(`${PACKAGE_OK_MARKER} ${built.sha256}\n`);
-    process.stdout.write(runTick({ applicationRoot, ...built }));
+    process.stdout.write(runHostSpec({ applicationRoot, ...built }));
   });
 }

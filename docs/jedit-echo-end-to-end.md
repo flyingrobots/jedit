@@ -309,3 +309,13 @@ permanent protocol law. The convergence order is:
 
 No migration step may restore local text authority to make the editor appear
 more complete.
+
+## Bounded read
+
+The host also exposes Jim's compiled bounded read (`jedit.text.replace_range@1`
+as a read of a `jedit.text@1.FactBytes` atom) through three JSONL requests:
+`bounded-read-open`, `bounded-read-submit` and `bounded-read-outcome`. They
+install the pinned package and a grant, submit reads through Echo's public
+admission path, run `tick_once` and return each outcome with its Ambyte
+observation. `edict/bounded-read/README.md` states the requests, the cases and
+what each is asserted against.

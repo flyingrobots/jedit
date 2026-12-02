@@ -1,3 +1,4 @@
+pub mod bounded_read;
 pub mod contract;
 pub mod error;
 pub mod generated;

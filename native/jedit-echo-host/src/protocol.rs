@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::bounded_read::{ApertureNode, SettledRead};
 use crate::error::{HostError, HostResult};
 use crate::import_anchor::{ImportAnchorFact, ImportHostBasis};
 use crate::records::CheckpointReason;
@@ -55,6 +56,40 @@ pub enum HostRequest {
         #[serde(rename = "maxBytes")]
         max_bytes: u64,
     },
+    /// Opens a bounded-read session: installs the compiled package and a
+    /// grant over a worldline of facts.
+    BoundedReadOpen {
+        #[serde(rename = "requestId")]
+        request_id: u64,
+        #[serde(rename = "sessionKey")]
+        session_key: String,
+        #[serde(rename = "packageHex")]
+        package_hex: String,
+        #[serde(rename = "packageSha256")]
+        package_sha256: String,
+        facts: Vec<crate::bounded_read::SessionFact>,
+        #[serde(rename = "readAtoms")]
+        read_atoms: bool,
+        #[serde(rename = "authorizedNodes")]
+        authorized_nodes: Option<Vec<ApertureNode>>,
+    },
+    /// Submits reads, runs one tick and reports each outcome.
+    BoundedReadSubmit {
+        #[serde(rename = "requestId")]
+        request_id: u64,
+        #[serde(rename = "sessionKey")]
+        session_key: String,
+        reads: Vec<crate::bounded_read::RequestedRead>,
+    },
+    /// The settled outcome of an earlier submission.
+    BoundedReadOutcome {
+        #[serde(rename = "requestId")]
+        request_id: u64,
+        #[serde(rename = "sessionKey")]
+        session_key: String,
+        #[serde(rename = "submissionId")]
+        submission_id: String,
+    },
 }
 
 impl HostRequest {
@@ -63,7 +98,10 @@ impl HostRequest {
             Self::Open { request_id, .. }
             | Self::Replace { request_id, .. }
             | Self::DeclareCheckpoint { request_id, .. }
-            | Self::Observe { request_id, .. } => *request_id,
+            | Self::Observe { request_id, .. }
+            | Self::BoundedReadOpen { request_id, .. }
+            | Self::BoundedReadSubmit { request_id, .. }
+            | Self::BoundedReadOutcome { request_id, .. } => *request_id,
         }
     }
 }
@@ -127,6 +165,19 @@ pub enum HostResponse {
         resolved_worldline_tick: u64,
         #[serde(rename = "commitHash")]
         commit_hash: String,
+    },
+    BoundedReadOpened {
+        #[serde(rename = "requestId")]
+        request_id: u64,
+        #[serde(rename = "sessionKey")]
+        session_key: String,
+        #[serde(rename = "packageId")]
+        package_id: String,
+    },
+    BoundedReadSettled {
+        #[serde(rename = "requestId")]
+        request_id: u64,
+        results: Vec<SettledRead>,
     },
     Obstructed {
         #[serde(rename = "requestId")]
