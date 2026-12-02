@@ -74,4 +74,5 @@ if cmp -s "$scratch/unmutated.rs" "$scratch/echo/$mutated_file"; then
 fi
 
 cd "$root"
+node --test edict/bounded-read/tests/low-u-marker.spec.mjs
 W9_LOW_U_SCRATCH="$scratch" node edict/bounded-read/tests/low-u-mutation.mjs

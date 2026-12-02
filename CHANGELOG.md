@@ -14,7 +14,11 @@
   with no observation and no commit. The host now publishes that violation as
   `charge-exceeds-bound` with `charge` and `bound` (it was `other-violation`
   without a bound); `bound` is absent for other violations. A patch that leaves
-  the price intact must fail the run.
+  the price intact must fail the run, and only on an explicit `M + 8`: a missing
+  or malformed calculation marker is a hard failure. The adapter now rejects a
+  `charge-exceeds-bound` without a bound or with `charge <= bound`, and any
+  other violation carrying a bound; a session-level check shows the violation
+  retained nothing and a lookup returns it again.
 
 - Jim's bounded read now runs through Jim's product host and Echo's public
   `tick_once`, as the Jim part of Ambyte witness W9. `native/jedit-echo-host`
@@ -29,7 +33,7 @@
   `B = U` and `B = U - 1` (`SemanticBudgetExceeded`), no `ReadAtoms`
   (`CapabilityNotGranted`, charge 0), a stale read beside a committing peer
   (`RefusedStale`) and a read outside the aperture (`ReadOutsideAperture`). The
-  low-`U` mutation run is described in the entry below. A batch is validated whole before any
+  low-`U` mutation run is the first entry of this section. A batch is validated whole before any
   write, bounded to Echo's 64-read admission window, and a request line, a
   session key, package, facts and open sessions have stated host ceilings
   (`limits.rs`); pending work is queryable, recovered after a reopen, and a tick advances it;

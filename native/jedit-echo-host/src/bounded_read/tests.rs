@@ -104,3 +104,80 @@ fn a_submit_triggered_tick_refreshes_every_pending_read() {
     let full = sessions.submit("pending", batch).expect("a 64-read batch");
     assert_eq!(full.results.len(), 64);
 }
+
+/// The W9 low-`U` mutation run's runtime check (flyingrobots/echo#1085, option
+/// 3): after Echo's `ChargeExceedsBound`, nothing was retained. It runs only
+/// when the mutation run names its package; the ordinary chain does not.
+#[test]
+fn w9_low_u_violation_retains_nothing() {
+    const PACKAGE_VARIABLE: &str = "JEDIT_W9_LOW_U_PACKAGE";
+    const MARKER: &str = "W9_LOW_U_RUNTIME_OK";
+    const M: u64 = 1_048_576;
+    let Ok(path) = std::env::var(PACKAGE_VARIABLE) else {
+        return;
+    };
+    let package = std::fs::read(path).expect("the mutation run's package");
+    let wal = tempfile::tempdir().expect("wal");
+    let mut sessions = BoundedReadSessions::new(wal.path());
+    sessions
+        .open(OpenRequest {
+            session_key: "low-u".to_owned(),
+            package_hex: hex::encode(&package),
+            package_sha256: hex::encode(Sha256::digest(&package)),
+            facts: vec![Fact {
+                warp_id: WARP.to_owned(),
+                node_id: NODE.to_owned(),
+                attachment: Attachment::Atom {
+                    type_id: TYPE.to_owned(),
+                    bytes_hex: "61".repeat(usize::try_from(M).expect("M")),
+                },
+            }],
+            read_atoms: true,
+            authorized_nodes: None,
+        })
+        .expect("the low-bound package installs");
+    let node: [u8; 32] = hex::decode(NODE)
+        .expect("node")
+        .try_into()
+        .expect("32 bytes");
+    let basis = |sessions: &mut BoundedReadSessions| {
+        let session = sessions.session("low-u").expect("session");
+        format!("{:?}", session.basis(node).expect("basis"))
+    };
+    let before = basis(&mut sessions);
+
+    let settled = sessions
+        .submit("low-u", vec![read(M + 7)])
+        .expect("the read is admitted at B = U'");
+    let first = &settled.results[0];
+    assert!(matches!(first.posture, Posture::Violated));
+    let submission: [u8; 32] = hex::decode(&first.submission_id)
+        .expect("id")
+        .try_into()
+        .expect("32 bytes");
+
+    // Nothing was committed: the parent and frontier are those of an untouched
+    // session, no observation was retained, and no commit is recorded.
+    assert_eq!(
+        basis(&mut sessions),
+        before,
+        "the parent and frontier are unchanged"
+    );
+    let session = sessions.session("low-u").expect("session");
+    assert!(session
+        .host
+        .echo_operation_bounded_read_observation_v1(&submission)
+        .is_none());
+    assert!(first.commit_id.is_none() && first.observation.is_none());
+
+    // A lookup of the submission returns the violation again.
+    let again = sessions
+        .outcome("low-u", &first.submission_id)
+        .expect("outcome");
+    assert_eq!(
+        serde_json::to_value(&again).expect("json"),
+        serde_json::to_value(first).expect("json"),
+        "the same violation, not a new decision"
+    );
+    println!("{MARKER}");
+}

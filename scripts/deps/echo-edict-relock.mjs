@@ -27,10 +27,12 @@ const ORACLE_PATH = path.join(
   PROJECT_ROOT, 'contracts', 'jedit', 'lawpacks', 'replace-range-v1', 'replace-range-v1.oracle.json',
 );
 const PROVIDER_PACKAGE = path.join('schemas', 'edict-provider', 'package', 'v1');
+const LOW_U_PACKAGE_MANIFEST = 'edict/bounded-read/low-u/package/Cargo.toml';
 /** Every Cargo manifest that pins Echo by revision; the relock moves each one. */
 export const ECHO_PINNED_MANIFESTS = Object.freeze([
   'native/jedit-echo-host/Cargo.toml',
   'edict/replace-range/tests/runtime/Cargo.toml',
+  LOW_U_PACKAGE_MANIFEST,
 ]);
 export const MANAGED_PATHS = Object.freeze([
   'native/jedit-echo-host/Cargo.toml',
@@ -45,6 +47,8 @@ export const MANAGED_PATHS = Object.freeze([
   'edict/replace-range/vendor',
   'edict/replace-range/tests/runtime/Cargo.toml',
   'edict/replace-range/tests/runtime/Cargo.lock',
+  LOW_U_PACKAGE_MANIFEST,
+  'edict/bounded-read/low-u/package/Cargo.lock',
 ]);
 const PROVIDER_COMPONENTS = Object.freeze([
   ['lowerer', 'lowerer.echo-dpo', 'lowerer.echo-dpo.component.wasm'],
@@ -290,6 +294,10 @@ function relock({ echoRepository, edictRepository, echoCommit, edictCommit }) {
   for (const manifest of ECHO_PINNED_MANIFESTS) {
     moveCargoPins(path.join(PROJECT_ROOT, manifest), echoCommit);
   }
+  // The W9 low-U package rewriter is built only by its mutation run; its lock
+  // is moved here, with the two Echo crates it takes.
+  run('cargo', [`+${toolchain}`, 'update', '--manifest-path', path.join(PROJECT_ROOT, LOW_U_PACKAGE_MANIFEST),
+    '-p', 'echo-edict-canonical', '-p', 'echo-edict-semantic-bound'], { cwd: PROJECT_ROOT });
   regenerateHostBindings(echoRepository);
   run('npm', ['run', '-s', 'lawpack:replace-range:update'], { cwd: PROJECT_ROOT });
 

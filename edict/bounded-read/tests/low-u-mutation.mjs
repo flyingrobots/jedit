@@ -17,7 +17,7 @@
 //    produces the consistent low-bound package (low-u/package/src/main.rs).
 //    Requires the calculated bound to be M + 7: otherwise the mutation did not
 //    take effect and the run is RED.
-// 3. Builds Jim's host against the mutated Echo, in the scratch target
+// 3. Builds Jim's host (and runs its session-level check of what the violation retained) against the mutated Echo, in the scratch target
 //    directory, and runs bounded-read-host-low-u.spec.mjs through the adapter
 //    the editor uses.
 //
@@ -29,12 +29,13 @@ import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { parseCalculatedBound, CALCULATED_MARKER } from "./low-u-marker.mjs";
 import { buildAdapter, run, withBoundedReadPackage } from "./package-chain.mjs";
 
 const LOW_U_SCHEMA = "jedit.w9-low-u-mutation-lock/v1";
 const RED_MARKER = "W9-LOW-U-RED";
+const RUNTIME_MARKER = "W9_LOW_U_RUNTIME_OK";
 const OK_MARKER = "JEDIT_W9_LOW_U_MUTATION_OK";
-const CALCULATED_MARKER = "W9_LOW_U_CALCULATED_BOUND";
 const ECHO_GIT = "https://github.com/flyingrobots/echo";
 // Specification: M, and U = (5 + M) + 2 + 1 under ambyte-tariff/2.
 const M = 1_048_576;
@@ -111,13 +112,27 @@ await withBoundedReadPackage({
     ["run", "--quiet", "--manifest-path", path.join(rewriter, "Cargo.toml"), "--", built.packagePath, lowPackage],
     { cwd: rewriter },
   );
-  const calculated = Number(new RegExp(`^${CALCULATED_MARKER} (\\d+)$`, "mu").exec(output)?.[1]);
+  const calculated = parseCalculatedBound(output);
   process.stdout.write(`${CALCULATED_MARKER} ${calculated}\n`);
-  if (calculated !== MUTATED_BOUND) {
-    fail(`mutation mode, but the calculated bound is ${calculated}, not the mutated M + 7 = ${MUTATED_BOUND}: the guard's price is intact${calculated === UNMUTATED_BOUND ? " (U = M + 8)" : ""}`);
+  const unchanged = (await readFile(lowPackage)).equals(await readFile(built.packagePath));
+  if (calculated === UNMUTATED_BOUND) {
+    // The guard's price is intact: the only outcome calibration accepts. The
+    // rewriter must then return the compiled package byte for byte.
+    assert.ok(unchanged, "with the guard priced the rewriter must return the package unchanged");
+    fail(`calculated=${calculated} unchanged=${unchanged}: mutation mode, but the calculated bound is the unmutated U = M + 8, not M + 7 = ${MUTATED_BOUND}: the guard's price is intact`);
     return;
   }
+  assert.equal(calculated, MUTATED_BOUND, `the calculated bound is neither U = ${UNMUTATED_BOUND} nor M + 7`);
+  assert.ok(!unchanged, "the mutated bound must change the package");
   cargo(["build", "--manifest-path", path.join(host, "Cargo.toml"), "--bin", "jedit-echo-host"], { cwd: host });
+  // The runtime effect, through the host crate's own session: after the
+  // violation the parent and frontier are unchanged, no observation or commit
+  // was retained, and a lookup of the submission returns the violation again.
+  const runtime = cargo(
+    ["test", "--manifest-path", path.join(host, "Cargo.toml"), "--lib", "w9_low_u_violation_retains_nothing", "--", "--nocapture"],
+    { cwd: host, env: { JEDIT_W9_LOW_U_PACKAGE: lowPackage } },
+  );
+  assert.ok(runtime.includes(RUNTIME_MARKER) && /test result: ok\. 1 passed/u.test(runtime), "the runtime check did not run");
   const adapterRoot = path.join(scratch, "adapter");
   await mkdir(adapterRoot);
   const dist = buildAdapter(projectRoot, adapterRoot);

@@ -30,6 +30,10 @@ export const EchoBoundedReadBases = Object.freeze({
   Opening: 'opening',
 } as const);
 
+export const EchoBoundedReadViolationCodes = Object.freeze({
+  ChargeExceedsBound: 'charge-exceeds-bound',
+} as const);
+
 export const EchoBoundedReadPostures = Object.freeze({
   Committed: 'committed',
   Failed: 'failed',
@@ -135,7 +139,7 @@ export interface EchoBoundedReadViolation {
   readonly code: string;
   readonly capability: string | null;
   readonly charge: number;
-  /** The admitted bound `U`; present only for `charge-exceeds-bound`. */
+  /** The admitted bound `U`, below `charge`; present exactly for `charge-exceeds-bound`. */
   readonly bound?: number;
 }
 
