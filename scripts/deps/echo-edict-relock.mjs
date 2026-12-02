@@ -1,6 +1,7 @@
 // Moves Jedit to the Echo and Edict commits checked out in two clean
-// checkouts, regenerates everything that derives from them, and proves the
-// result with the ReplaceRange package chain.
+// checkouts (every Cargo manifest in ECHO_PINNED_MANIFESTS included),
+// regenerates everything that derives from them, and proves the result with
+// the ReplaceRange package chain.
 //
 //   node scripts/deps/echo-edict-relock.mjs --echo-repo DIR --edict-repo DIR
 //
@@ -26,7 +27,13 @@ const ORACLE_PATH = path.join(
   PROJECT_ROOT, 'contracts', 'jedit', 'lawpacks', 'replace-range-v1', 'replace-range-v1.oracle.json',
 );
 const PROVIDER_PACKAGE = path.join('schemas', 'edict-provider', 'package', 'v1');
-const MANAGED_PATHS = Object.freeze([
+/** Every Cargo manifest that pins Echo by revision; the relock moves each one. */
+export const ECHO_PINNED_MANIFESTS = Object.freeze([
+  'native/jedit-echo-host/Cargo.toml',
+  'edict/replace-range/tests/runtime/Cargo.toml',
+  'edict/bounded-read/tests/runtime/Cargo.toml',
+]);
+export const MANAGED_PATHS = Object.freeze([
   'native/jedit-echo-host/Cargo.toml',
   'native/jedit-echo-host/Cargo.lock',
   'native/jedit-echo-host/src/generated',
@@ -39,6 +46,8 @@ const MANAGED_PATHS = Object.freeze([
   'edict/replace-range/vendor',
   'edict/replace-range/tests/runtime/Cargo.toml',
   'edict/replace-range/tests/runtime/Cargo.lock',
+  'edict/bounded-read/tests/runtime/Cargo.toml',
+  'edict/bounded-read/tests/runtime/Cargo.lock',
 ]);
 const PROVIDER_COMPONENTS = Object.freeze([
   ['lowerer', 'lowerer.echo-dpo', 'lowerer.echo-dpo.component.wasm'],
@@ -281,8 +290,9 @@ function relock({ echoRepository, edictRepository, echoCommit, edictCommit }) {
   const lockPath = path.join(APPLICATION_ROOT, 'edict.toolchain-lock.json');
   const toolchain = readJson(lockPath).rust.toolchain;
 
-  moveCargoPins(path.join(HOST_ROOT, 'Cargo.toml'), echoCommit);
-  moveCargoPins(path.join(APPLICATION_ROOT, 'tests', 'runtime', 'Cargo.toml'), echoCommit);
+  for (const manifest of ECHO_PINNED_MANIFESTS) {
+    moveCargoPins(path.join(PROJECT_ROOT, manifest), echoCommit);
+  }
   regenerateHostBindings(echoRepository);
   run('npm', ['run', '-s', 'lawpack:replace-range:update'], { cwd: PROJECT_ROOT });
 

@@ -2,16 +2,16 @@
   "schema": "jedit.edict-executable-subject-lock/v1",
   "reference": {
     "coordinate": "echo.executable-subject/v1",
-    "digest": "sha256:f22d88305596d947a0abe3d28ebb7703f3d8bff4e336bdc642ccf3a29d3ff126"
+    "digest": "sha256:3860f41c2119f7eec5f32335e2cf67b1b06de653462915a445bb457afc01930b"
   },
-  "rawSha256": "5dd3eba311e385ab5d384543158b423e869f42dacb7da225ffaa96a812741dda",
+  "rawSha256": "a8813888d7c102dcaaedf1e832a003aa5d78ee9e296e87edd72d900340008a70",
   "package": {
     "coordinate": "executable-operation-package.echo",
-    "digest": "sha256:4baaaf40b2ac67c329c4300562b428eaa08a8f0e7b1ab4034a43a864361ba3fe"
+    "digest": "sha256:11355cab12dd849bb4ec396d9c9fae8d779e00b1a4248a2eda3d81885ee7870f"
   },
   "targetIr": {
     "coordinate": "echo.span-ir/v1",
-    "digest": "sha256:7f17db037faa3c990fca68b3dc75b912e4488d595e7c9456806e61355452f8dd"
+    "digest": "sha256:c4376aa9158d6bdfc1be44cc37bbdbe189c9efff0c54df414fcb8bf187b72663"
   },
   "resultProjection": {
     "coordinate": "jedit.text.replace_range@1.replaceRange",

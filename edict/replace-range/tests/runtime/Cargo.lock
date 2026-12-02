@@ -218,26 +218,34 @@ dependencies = [
 [[package]]
 name = "echo-edict-canonical"
 version = "0.1.0"
-source = "git+https://github.com/flyingrobots/echo?rev=d527f47176d506deae30d3ee4bbf36b924e7bb30#d527f47176d506deae30d3ee4bbf36b924e7bb30"
+source = "git+https://github.com/flyingrobots/echo?rev=1aac89b8f831047137cfc10c0c2dbba7ec8a0b18#1aac89b8f831047137cfc10c0c2dbba7ec8a0b18"
 dependencies = [
  "hex",
  "sha2",
 ]
 
 [[package]]
+name = "echo-edict-semantic-bound"
+version = "0.1.0"
+source = "git+https://github.com/flyingrobots/echo?rev=1aac89b8f831047137cfc10c0c2dbba7ec8a0b18#1aac89b8f831047137cfc10c0c2dbba7ec8a0b18"
+dependencies = [
+ "echo-edict-canonical",
+]
+
+[[package]]
 name = "echo-registry-api"
 version = "0.1.0"
-source = "git+https://github.com/flyingrobots/echo?rev=d527f47176d506deae30d3ee4bbf36b924e7bb30#d527f47176d506deae30d3ee4bbf36b924e7bb30"
+source = "git+https://github.com/flyingrobots/echo?rev=1aac89b8f831047137cfc10c0c2dbba7ec8a0b18#1aac89b8f831047137cfc10c0c2dbba7ec8a0b18"
 
 [[package]]
 name = "echo-runtime-schema"
 version = "0.1.0"
-source = "git+https://github.com/flyingrobots/echo?rev=d527f47176d506deae30d3ee4bbf36b924e7bb30#d527f47176d506deae30d3ee4bbf36b924e7bb30"
+source = "git+https://github.com/flyingrobots/echo?rev=1aac89b8f831047137cfc10c0c2dbba7ec8a0b18#1aac89b8f831047137cfc10c0c2dbba7ec8a0b18"
 
 [[package]]
 name = "echo-wasm-abi"
 version = "0.1.0"
-source = "git+https://github.com/flyingrobots/echo?rev=d527f47176d506deae30d3ee4bbf36b924e7bb30#d527f47176d506deae30d3ee4bbf36b924e7bb30"
+source = "git+https://github.com/flyingrobots/echo?rev=1aac89b8f831047137cfc10c0c2dbba7ec8a0b18#1aac89b8f831047137cfc10c0c2dbba7ec8a0b18"
 dependencies = [
  "blake3",
  "ciborium",
@@ -573,7 +581,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 [[package]]
 name = "warp-core"
 version = "0.1.1"
-source = "git+https://github.com/flyingrobots/echo?rev=d527f47176d506deae30d3ee4bbf36b924e7bb30#d527f47176d506deae30d3ee4bbf36b924e7bb30"
+source = "git+https://github.com/flyingrobots/echo?rev=1aac89b8f831047137cfc10c0c2dbba7ec8a0b18#1aac89b8f831047137cfc10c0c2dbba7ec8a0b18"
 dependencies = [
  "blake3",
  "bytemuck",
@@ -581,6 +589,7 @@ dependencies = [
  "cap-fs-ext",
  "cap-std",
  "echo-edict-canonical",
+ "echo-edict-semantic-bound",
  "echo-registry-api",
  "echo-runtime-schema",
  "echo-wasm-abi",
@@ -594,7 +603,7 @@ dependencies = [
 [[package]]
 name = "warp-math"
 version = "0.1.0"
-source = "git+https://github.com/flyingrobots/echo?rev=d527f47176d506deae30d3ee4bbf36b924e7bb30#d527f47176d506deae30d3ee4bbf36b924e7bb30"
+source = "git+https://github.com/flyingrobots/echo?rev=1aac89b8f831047137cfc10c0c2dbba7ec8a0b18#1aac89b8f831047137cfc10c0c2dbba7ec8a0b18"
 dependencies = [
  "bunny-num",
  "libm",

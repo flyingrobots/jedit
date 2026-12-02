@@ -2,10 +2,25 @@
 
 ## Unreleased
 
+- Jim's bounded read now runs through Echo's public `tick_once`
+  (`edict/bounded-read/tests/runtime/tick.rs`, a test-only crate pinned to Echo
+  `1aac89b8`) as the Jim part of Ambyte witness W9. The package Jim compiles from
+  its own source carries the compiler's `semantic_bound` (`ambyte-tariff/2`,
+  `U = 1,048,584`) and equals Echo's retained eleven-field package byte for
+  byte (SHA-256 `a38f1b66...`). The test installs the package and a bounded-read
+  grant, submits the invocation durably and ticks: the five-byte read commits
+  with charge 13 and an observation whose SHA-256 is vector T1 of the Ambyte
+  specification, a fresh host reopened from the filesystem WAL finds the same
+  commit and observation, and the missing slot fails with charge 5 and vector T3.
+  The compiler pin moved to `fe87531d` (flyingrobots/amblicit#401) and the Echo
+  pin to `1aac89b8`; the relock also moved the ReplaceRange and host pins, and
+  the ReplaceRange package identity is `sha256:11355cab...`. This supersedes the
+  frontier test of jedit#416.
+
 - Restored Jim's authored bounded read (`edict/bounded-read/`, the
   `jedit.text.replace_range@1` atom read) and added it to the required package
   chain. The pinned compiler and Echo provider build it to Echo's retained
-  bounded-read package byte for byte (SHA-256 `afd93170…`). The chain fails
+  bounded-read package byte for byte (SHA-256 `afd93170…`, since superseded by the eleven-field package `a38f1b66…`). The chain fails
   on any change to the source bytes, on a lawpack configuration change that
   alters the published lawpack closure, and on an application manifest that
   differs from Echo's fixture manifest (so the source, lawpack files and

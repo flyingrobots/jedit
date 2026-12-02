@@ -66,8 +66,30 @@ test("restored source builds to Echo's retained bounded-read package", { timeout
     // Echo's MANIFEST.json package.sha256 for its bounded-read fixture.
     assert.match(
       result.stdout,
-      /^JEDIT_BOUNDED_READ_PACKAGE_OK afd931700018312d6c0d1e249871313d2c21c0ece1ae41d1f17f2be7af9e5284$/m,
+      /^JEDIT_BOUNDED_READ_PACKAGE_OK a38f1b6694a577d71ce7ff89903a8a014fd8670ab2367bc1f75b93a4d72c0e84$/m,
     );
+    // Jim's bounded read ran through Echo's public tick_once: the observation
+    // digests are the specification's vectors T1 and T3 (Table 15).
+    assert.match(
+      result.stdout,
+      /JEDIT_BOUNDED_READ_TICK_OK five_byte_read observation=af572794ee2d1c1449a4e7f16b250908e31a34ec8e88c6eebbacf80c8220bbde charge=13$/m,
+    );
+    assert.match(
+      result.stdout,
+      /JEDIT_BOUNDED_READ_TICK_OK missing_slot observation=6332d4636c7ae7954d0598bbb285f3641cbda33b161432a12df08a05ec2c71ba charge=5$/m,
+    );
+  } finally {
+    await subject.dispose();
+  }
+});
+
+test("the compiled package carries the compiler's semantic bound", { timeout: CHAIN_TIMEOUT_MS }, async () => {
+  const subject = await fixture();
+  try {
+    const result = runChain(subject.application);
+    assert.equal(result.status, 0, result.stderr);
+    // U = (5 + 1048576) + 2 + 1 under ambyte-tariff/2 (ruling C008 Table 54).
+    assert.match(result.stdout, /^JEDIT_BOUNDED_READ_SEMANTIC_BOUND ambyte-tariff\/2 1048584$/m);
   } finally {
     await subject.dispose();
   }
@@ -227,7 +249,7 @@ test("a lawpack published to a second directory fails the chain", { timeout: CHA
   }
 });
 
-const PACKAGE_OK = /^JEDIT_BOUNDED_READ_PACKAGE_OK afd931700018312d6c0d1e249871313d2c21c0ece1ae41d1f17f2be7af9e5284$/m;
+const PACKAGE_OK = /^JEDIT_BOUNDED_READ_PACKAGE_OK a38f1b6694a577d71ce7ff89903a8a014fd8670ab2367bc1f75b93a4d72c0e84$/m;
 
 function runChainAsync(application) {
   return new Promise((resolve, reject) => {

@@ -32,7 +32,7 @@ Echo retains the package this source compiles to as its bounded-read fixture.
   and no `graphReads`; `vendor/atom-read/` is its published closure.
 - `edict.build-lock.json` records the expected package identities, copied from
   Echo's `crates/warp-core/tests/fixtures/ambyte-node-atom-read/MANIFEST.json`:
-  SHA-256 `afd931700018312d6c0d1e249871313d2c21c0ece1ae41d1f17f2be7af9e5284`
+  SHA-256 `a38f1b6694a577d71ce7ff89903a8a014fd8670ab2367bc1f75b93a4d72c0e84`
   and `echo.operation-package/v1` digest
   `sha256:a2ae35d39ae74a26da916544464529bc6c7af32a76b6e6f354ef79c5063ab109`.
 
@@ -64,7 +64,9 @@ The chain checks that the source equals Echo's fixture source, checks the vendor
 lawpack against `edict.lawpack.json`, builds the application with the pinned
 compiler and Echo's provider, and fails unless the package SHA-256, its
 operation-package digest and its bytes equal Echo's retained package at the
-pinned Echo commit. `tests/package-chain.spec.mjs` runs it on disposable copies,
+pinned Echo commit, and asserts that the package's own `semantic_bound` is
+`ambyte-tariff/2` 1,048,584. It then runs the tick test below on that package.
+`tests/package-chain.spec.mjs` runs it on disposable copies,
 including a one-byte source change and a one-byte lawpack configuration change,
 both of which must fail. The lawpack check fails on a configuration change
 that alters the published closure; a change the compiler normalises away
@@ -79,4 +81,37 @@ EDICT_REPO=/path/to/compiler ECHO_REPO=/path/to/echo \
   node --test edict/bounded-read/tests/package-chain.spec.mjs
 ```
 
-Nothing here installs or runs the package.
+## Tick test
+
+`tests/runtime/` is a test-only crate with its own Cargo workspace, never a
+product dependency. It pins its own Echo commit;
+`scripts/deps/echo-edict-relock.mjs` moves it with the other Echo pins. After
+the chain has checked the package, it runs `tick.rs` on that package through
+Echo's public entry points only, with no test seam and no hand-written bytes:
+
+1. `admit_echo_operation_package` and `install_admitted_echo_operation_package`
+   accept the package; `install_bounded_read_admission_v1` installs a
+   read-atoms grant over the worldline.
+2. The test builds W9's invocation of `compiler-produced-bounded-read/v1`
+   with `semantic_budget` `{ambyte-tariff/2, 1,048,584}` and a read aperture of
+   the one node read, wraps it with `echo_operation_action_envelope_v1`,
+   submits it with `submit_intent_with_runtime_wal_ack` and runs `tick_once`.
+3. Five-byte read of the atom `alpha` at the specification's address `a`: the
+   Action outcome is `Committed`; `echo_operation_bounded_read_observation_v1`
+   gives the value `alpha`, one `atom(a)` read, charge 13 and an observation
+   whose SHA-256 is `af572794...bbde`, vector T1 of the Ambyte specification
+   (Appendix A.1, Table 15). A fresh host over the same filesystem WAL finds the
+   same Action outcome, the same commit and the same observation.
+4. Missing slot at `a'`: the outcome is the terminal `Failed` record, charge 5,
+   the failure `missing` and the read `atom_absent(a')`, with SHA-256
+   `6332d463...c71ba`, vector T3.
+5. A budget of `U - 1` is refused at invocation admission with
+   `SemanticBudgetExceeded`, with no outcome, observation or commit; a package
+   with one byte changed is refused at admission.
+
+This is a product-level witness for Ambyte witness W9 and the Jim part of it.
+It does not replace Echo's conformance test (flyingrobots/echo#1056): it has no
+oracle comparison, no mutation run and no Echo-internal evidence. Its output
+names the observation digests and charges (`JEDIT_BOUNDED_READ_TICK_OK`) and
+the pinned compiler and Echo commits are those of
+`../replace-range/edict.toolchain-lock.json`.

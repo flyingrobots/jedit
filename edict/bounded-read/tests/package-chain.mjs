@@ -14,7 +14,9 @@
 // input is derived from it and bound in application-inputs.mjs.
 //
 // The pins are the ReplaceRange toolchain lock's, so one relock moves both
-// applications. Prints `JEDIT_BOUNDED_READ_PACKAGE_OK <sha256>` on success.
+// applications. Prints `JEDIT_BOUNDED_READ_PACKAGE_OK <sha256>`, then runs the
+// tick test in tests/runtime on that package, which prints
+// `JEDIT_BOUNDED_READ_TICK_OK` once per case.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -24,6 +26,8 @@ import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/pro
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { decode } from "cbor-x";
 
 import { buildCompiler } from "../../replace-range/tests/compiler.mjs";
 import { canonicalArtifactDigest } from "../../replace-range/tests/verification-evidence.mjs";
@@ -39,13 +43,17 @@ const PACKAGE_DOMAIN = "echo.operation-package/v1";
 const PROVIDER_PACKAGE = path.join("schemas", "edict-provider", "package", "v1");
 export const PACKAGE_OK_MARKER = "JEDIT_BOUNDED_READ_PACKAGE_OK";
 const PROVIDER_MANIFEST_MARKER = "JEDIT_BOUNDED_READ_PROVIDER_MANIFEST";
+const TICK_MARKER = "JEDIT_BOUNDED_READ_TICK_OK";
+const RUNTIME_TIMEOUT_MS = 1_800_000;
+const SEMANTIC_BOUND_MARKER = "JEDIT_BOUNDED_READ_SEMANTIC_BOUND";
 
 function run(command, arguments_, options = {}) {
   const result = spawnSync(command, arguments_, {
     cwd: options.cwd,
     encoding: "utf8",
     input: options.input,
-    env: options.env ?? process.env,
+    env: { ...process.env, ...options.env },
+    timeout: options.timeout,
     maxBuffer: 64 * 1024 * 1024,
   });
   if (result.error) {
@@ -171,6 +179,15 @@ async function verifyPackage(packageBytes, echoRepository, lock) {
     expected.digest.slice("sha256:".length),
     "operation-package digest differs from Echo's fixture",
   );
+  // The package itself carries the compiler's bound: the eleven-field package's
+  // `semantic_bound`, U = (5 + 1048576) + 2 + 1 under `ambyte-tariff/2`.
+  const carried = decode(packageBytes).semantic_bound;
+  assert.deepEqual(
+    { tariff: carried?.tariff, units: carried?.units },
+    expected.semanticBound,
+    "package semantic_bound differs from the build lock",
+  );
+  process.stdout.write(`${SEMANTIC_BOUND_MARKER} ${carried.tariff} ${carried.units}\n`);
   const retainedHex = await readFile(path.join(echoRepository, expected.echoRetainedHex), "utf8");
   assert.ok(
     packageBytes.equals(Buffer.from(retainedHex.trim(), "hex")),
@@ -239,12 +256,39 @@ export async function withBoundedReadPackage({ applicationRoot, edictRepository,
   }
 }
 
+/**
+ * Runs the tick test (tests/runtime, its own Echo pin) on the package this
+ * build compiled: Jim's bounded read through Echo's public `tick_once`.
+ * Returns the test's output once both of its cases reported. Without
+ * CARGO_TARGET_DIR it builds inside the private tree.
+ */
+export function runTick({ applicationRoot, buildRoot, packagePath, toolchain }) {
+  const output = run("cargo", [
+    `+${toolchain}`, "test", "--locked", "--manifest-path",
+    path.join(applicationRoot, "tests", "runtime", "Cargo.toml"),
+    "--test", "tick", "--", "--nocapture", "--test-threads=1",
+  ], {
+    cwd: applicationRoot,
+    timeout: RUNTIME_TIMEOUT_MS,
+    env: {
+      CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR ?? path.join(buildRoot, "runtime-target"),
+      JEDIT_BOUNDED_READ_PACKAGE: packagePath,
+    },
+  });
+  for (const name of ["five_byte_read", "missing_slot"]) {
+    assert.ok(output.includes(`${TICK_MARKER} ${name}`), `the tick test case ${name} did not run`);
+  }
+  return output;
+}
+
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const applicationRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   await withBoundedReadPackage({
-    applicationRoot: path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."),
+    applicationRoot,
     edictRepository: process.env.EDICT_REPO,
     echoRepository: process.env.ECHO_REPO,
   }, async (built) => {
     process.stdout.write(`${PACKAGE_OK_MARKER} ${built.sha256}\n`);
+    process.stdout.write(runTick({ applicationRoot, ...built }));
   });
 }
