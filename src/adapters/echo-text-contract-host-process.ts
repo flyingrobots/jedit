@@ -17,6 +17,26 @@ import {
   type EchoTextHostReplaceOutcome,
   type EchoTextHostReplaceRequest,
 } from '../ports/echo-text-contract-host.js';
+import {
+  EchoBoundedReadOutcomeKinds,
+  EchoBoundedReadInvalidRequestCode,
+  EchoBoundedReadRequestKinds,
+  isEchoBoundedReadBudget,
+  type EchoBoundedReadHostPort,
+  type EchoBoundedReadObstructed,
+  type EchoBoundedReadOpenRequest,
+  type EchoBoundedReadClosed,
+  type EchoBoundedReadOpened,
+  type EchoBoundedReadSessionRequest,
+  type EchoBoundedReadOutcomeRequest,
+  type EchoBoundedReadSettled,
+  type EchoBoundedReadSubmitRequest,
+} from '../ports/echo-bounded-read-host.js';
+import {
+  WireBoundedReadClosedSchema,
+  WireBoundedReadOpenedSchema,
+  WireBoundedReadSettledSchema,
+} from './echo-bounded-read-wire.js';
 
 const HOST_BINARY_ENV = 'JEDIT_ECHO_HOST_BIN';
 const HOST_WAL_DIRECTORY_ENV = 'JEDIT_ECHO_WAL_DIR';
@@ -24,6 +44,8 @@ const DEFAULT_HOST_BINARY = 'native/jedit-echo-host/target/debug/jedit-echo-host
 const HOST_UNAVAILABLE_CODE = 'echo-host-unavailable';
 const HOST_PROTOCOL_CODE = 'echo-host-protocol-obstructed';
 const STDERR_LIMIT = 8192;
+/** The id of an answer the host could not correlate; the adapter's ids start at 1. */
+const UNCORRELATED_REQUEST_ID = 0;
 
 const BufferEvidenceSchema = z.object({
   bufferId: z.string().min(1),
@@ -130,10 +152,15 @@ const WireResponseSchema = z.discriminatedUnion('kind', [
   WireAppliedSchema,
   WireCheckpointDeclaredSchema,
   WireObservedSchema,
+  WireBoundedReadOpenedSchema,
+  WireBoundedReadSettledSchema,
+  WireBoundedReadClosedSchema,
   WireObstructedSchema,
 ]);
 
 type WireResponse = z.infer<typeof WireResponseSchema>;
+
+const CorrelationSchema = z.object({ requestId: z.number().int().nonnegative() });
 
 interface PendingRequest {
   readonly resolve: (response: WireResponse) => void;
@@ -145,7 +172,7 @@ export interface EchoTextContractHostProcessOptions {
   readonly walDirectory?: string;
 }
 
-class EchoTextContractHostProcess implements EchoTextContractHostPort {
+class EchoTextContractHostProcess implements EchoTextContractHostPort, EchoBoundedReadHostPort {
   readonly #child: ChildProcessWithoutNullStreams;
   readonly #pending = new Map<number, PendingRequest>();
   #nextRequestId = 1;
@@ -231,6 +258,79 @@ class EchoTextContractHostProcess implements EchoTextContractHostPort {
       : protocolObstruction('Echo host returned the wrong outcome for observeWindow');
   }
 
+  async openBoundedRead(
+    request: EchoBoundedReadOpenRequest,
+  ): Promise<EchoBoundedReadOpened | EchoBoundedReadObstructed> {
+    const response = await this.#send({ kind: EchoBoundedReadRequestKinds.Open, ...request });
+    if (response.kind === EchoBoundedReadOutcomeKinds.Opened) {
+      const { requestId: _requestId, ...outcome } = response;
+      return outcome;
+    }
+    return response.kind === EchoBoundedReadOutcomeKinds.Obstructed
+      ? withoutRequestId(response)
+      : protocolObstruction('Echo host returned the wrong outcome for openBoundedRead');
+  }
+
+  async submitBoundedReads(
+    request: EchoBoundedReadSubmitRequest,
+  ): Promise<EchoBoundedReadSettled | EchoBoundedReadObstructed> {
+    if (!request.reads.every((read) => isEchoBoundedReadBudget(read.budget))) {
+      return {
+        kind: EchoBoundedReadOutcomeKinds.Obstructed,
+        code: EchoBoundedReadInvalidRequestCode,
+        message: 'a semantic budget must be a non-negative safe integer',
+      };
+    }
+    return this.#settled(
+      await this.#send({ kind: EchoBoundedReadRequestKinds.Submit, ...request }),
+      'submitBoundedReads',
+    );
+  }
+
+  async tickBoundedRead(
+    request: EchoBoundedReadSessionRequest,
+  ): Promise<EchoBoundedReadSettled | EchoBoundedReadObstructed> {
+    return this.#settled(
+      await this.#send({ kind: EchoBoundedReadRequestKinds.Tick, ...request }),
+      'tickBoundedRead',
+    );
+  }
+
+  async closeBoundedRead(
+    request: EchoBoundedReadSessionRequest,
+  ): Promise<EchoBoundedReadClosed | EchoBoundedReadObstructed> {
+    const response = await this.#send({ kind: EchoBoundedReadRequestKinds.Close, ...request });
+    if (response.kind === EchoBoundedReadOutcomeKinds.Closed) {
+      const { requestId: _requestId, ...outcome } = response;
+      return outcome;
+    }
+    return response.kind === EchoBoundedReadOutcomeKinds.Obstructed
+      ? withoutRequestId(response)
+      : protocolObstruction('Echo host returned the wrong outcome for closeBoundedRead');
+  }
+
+  async boundedReadOutcome(
+    request: EchoBoundedReadOutcomeRequest,
+  ): Promise<EchoBoundedReadSettled | EchoBoundedReadObstructed> {
+    return this.#settled(
+      await this.#send({ kind: EchoBoundedReadRequestKinds.Outcome, ...request }),
+      'boundedReadOutcome',
+    );
+  }
+
+  #settled(
+    response: WireResponse,
+    operation: string,
+  ): EchoBoundedReadSettled | EchoBoundedReadObstructed {
+    if (response.kind === EchoBoundedReadOutcomeKinds.Settled) {
+      const { requestId: _requestId, ...outcome } = response;
+      return outcome;
+    }
+    return response.kind === EchoBoundedReadOutcomeKinds.Obstructed
+      ? withoutRequestId(response)
+      : protocolObstruction(`Echo host returned the wrong outcome for ${operation}`);
+  }
+
   async close(): Promise<void> {
     if (this.#child.exitCode != null || this.#child.signalCode != null) {
       return;
@@ -249,7 +349,7 @@ class EchoTextContractHostProcess implements EchoTextContractHostPort {
     }
     return new Promise((resolve) => {
       this.#pending.set(requestId, { resolve });
-      this.#child.stdin.write(`${JSON.stringify({ ...request, requestId })}\n`, (error) => {
+      this.#child.stdin.write(`${JSON.stringify({ requestId, ...request })}\n`, (error) => {
         if (error != null) {
           this.#resolveObstructed(requestId, HOST_UNAVAILABLE_CODE, error.message);
         }
@@ -258,15 +358,30 @@ class EchoTextContractHostProcess implements EchoTextContractHostPort {
   }
 
   #receive(line: string): void {
-    let parsed;
+    let json;
     try {
-      parsed = WireResponseSchema.safeParse(JSON.parse(line));
+      json = JSON.parse(line);
     } catch (cause) {
       this.#fail(`Echo host emitted invalid JSON: ${cause instanceof Error ? cause.message : String(cause)}`);
       return;
     }
+    const parsed = WireResponseSchema.safeParse(json);
     if (!parsed.success) {
+      // A response that names a pending request fails that request only; the
+      // process keeps serving. Anything else cannot be correlated.
+      const named = CorrelationSchema.safeParse(json);
+      if (named.success && this.#pending.has(named.data.requestId)) {
+        this.#resolveObstructed(
+          named.data.requestId,
+          HOST_PROTOCOL_CODE,
+          `Echo host emitted an invalid response: ${parsed.error.message}`,
+        );
+        return;
+      }
       this.#fail(`Echo host emitted an invalid response: ${parsed.error.message}`);
+      return;
+    }
+    if (this.#resolveUncorrelated(parsed.data)) {
       return;
     }
     const pending = this.#pending.get(parsed.data.requestId);
@@ -276,6 +391,22 @@ class EchoTextContractHostProcess implements EchoTextContractHostPort {
     }
     this.#pending.delete(parsed.data.requestId);
     pending.resolve(parsed.data);
+  }
+
+  /**
+   * The host answers lines in order, so an error it could not correlate (a
+   * line that broke the wire contract) belongs to the oldest pending request.
+   */
+  #resolveUncorrelated(response: WireResponse): boolean {
+    if (response.requestId !== UNCORRELATED_REQUEST_ID || response.kind !== EchoTextHostOutcomeKinds.Obstructed) {
+      return false;
+    }
+    const oldest = this.#pending.keys().next();
+    if (oldest.done === true) {
+      return false;
+    }
+    this.#resolveObstructed(oldest.value, response.code, response.message);
+    return true;
   }
 
   #resolveObstructed(requestId: number, code: string, message: string): void {
@@ -300,6 +431,13 @@ class EchoTextContractHostProcess implements EchoTextContractHostPort {
 export function createEchoTextContractHostProcess(
   options: EchoTextContractHostProcessOptions = {},
 ): EchoTextContractHostPort {
+  return new EchoTextContractHostProcess(options);
+}
+
+/** The same host process, through its bounded-read capability. */
+export function createEchoBoundedReadHostProcess(
+  options: EchoTextContractHostProcessOptions = {},
+): EchoBoundedReadHostPort & { close(): Promise<void> } {
   return new EchoTextContractHostProcess(options);
 }
 

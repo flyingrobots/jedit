@@ -32,9 +32,12 @@ Echo retains the package this source compiles to as its bounded-read fixture.
   and no `graphReads`; `vendor/atom-read/` is its published closure.
 - `edict.build-lock.json` records the expected package identities, copied from
   Echo's `crates/warp-core/tests/fixtures/ambyte-node-atom-read/MANIFEST.json`:
-  SHA-256 `afd931700018312d6c0d1e249871313d2c21c0ece1ae41d1f17f2be7af9e5284`
+  SHA-256 `a38f1b6694a577d71ce7ff89903a8a014fd8670ab2367bc1f75b93a4d72c0e84`
   and `echo.operation-package/v1` digest
-  `sha256:a2ae35d39ae74a26da916544464529bc6c7af32a76b6e6f354ef79c5063ab109`.
+  `sha256:8daf204e17c3dfd695043d009f15222aea2b3063164f867b9b5a22003ad7e4ed`.
+  It is Echo's eleven-field package: it carries the compiler's
+  `semantic_bound`, `ambyte-tariff/2` and `U = 1,048,584` (read `5 + 1,048,576`,
+  comparison 2, guard 1), which the chain decodes from the package and asserts.
 
 The compiler and Echo pins are those of
 `../replace-range/edict.toolchain-lock.json`, so a relock moves both
@@ -64,7 +67,9 @@ The chain checks that the source equals Echo's fixture source, checks the vendor
 lawpack against `edict.lawpack.json`, builds the application with the pinned
 compiler and Echo's provider, and fails unless the package SHA-256, its
 operation-package digest and its bytes equal Echo's retained package at the
-pinned Echo commit. `tests/package-chain.spec.mjs` runs it on disposable copies,
+pinned Echo commit, and asserts that the package's own `semantic_bound` is
+`ambyte-tariff/2` 1,048,584. It then runs Jim's bounded read through the product host on that package.
+`tests/package-chain.spec.mjs` runs it on disposable copies,
 including a one-byte source change and a one-byte lawpack configuration change,
 both of which must fail. The lawpack check fails on a configuration change
 that alters the published closure; a change the compiler normalises away
@@ -79,4 +84,93 @@ EDICT_REPO=/path/to/compiler ECHO_REPO=/path/to/echo \
   node --test edict/bounded-read/tests/package-chain.spec.mjs
 ```
 
-Nothing here installs or runs the package.
+## Through Jim's product host
+
+Jim's bounded read is a capability of the product host, `native/jedit-echo-host`,
+reached through the interface the editor uses: the host's JSON-lines protocol
+over stdin and stdout, spoken by the TypeScript adapter
+`src/adapters/echo-text-contract-host-process.ts` (port
+`src/ports/echo-bounded-read-host.ts`). The wire contract: every request is one
+line of JSON that begins exactly `{"requestId":<digits>,` (no whitespace, the
+id first; the adapter always writes it so). The host answers a line that does
+not begin so as `invalid-protocol-request` with request id 0, which the adapter
+hands to its oldest pending request. An oversized line is answered
+`frame-too-large` with its own `requestId` when its retained prefix (the first
+512 bytes) begins as the contract requires, and with id 0 only when it does
+not; a line that begins correctly but does not decode (a negative
+budget, say) is answered with its own id. The adapter refuses a semantic budget
+that is not a non-negative safe integer before sending. Five requests:
+
+- `bounded-read-open` installs a package the client pinned by SHA-256 and a
+  grant over a session's worldline of facts (atoms, a non-atom attachment, or
+  nothing at a coordinate). The grant may omit `ReadAtoms` or authorize only
+  some nodes. The session key is 1 to 64 bytes of `A-Z a-z 0-9 . _ -`; any
+  other key, or a request over a ceiling below, is a correlated
+  `invalid-request` before any WAL is opened.
+- `bounded-read-submit` validates and encodes the whole batch first; only then
+  does it submit each read durably and run one `tick_once`. A batch that fails
+  validation, or that would leave more than Echo's admission window (64 per
+  head) pending, is refused whole and writes nothing. If storage or the tick
+  fails after writing began, the response is not an obstruction: it lists every
+  accepted read, pending, with a `halted` reason, and `bounded-read-tick`
+  advances them. Each result's posture is `committed`, `failed`,
+  `refused-stale`, `read-outside-aperture`, `violated`, `admission-obstructed`
+  or `unsettled`, with its commit and its Ambyte observation (value or failure,
+  reads, charge, canonical bytes and their SHA-256).
+- `bounded-read-tick` runs one tick over the session's pending work and reports
+  it. On open, the pending work is initialized from Echo's recovered witnessed
+  submissions that have no decision, so a reopened session's tick advances them
+  and the 64-read bound counts them. Pending work is the reads that stayed `unsettled` and the reads refused at
+  admission (`admission-obstructed`, for example `SemanticBudgetExceeded`),
+  which Echo evaluates again on each tick. Both count against the 64-read
+  window until they settle or the session's WAL is abandoned, so a session
+  whose window fills with obstructed reads must be opened under a new key.
+- `bounded-read-outcome` answers a submission's outcome. An id Echo never
+  witnessed is `unknown-submission` and is never tracked; a witnessed id that
+  is not terminal is remembered as pending. After the host process is restarted over the
+  same WAL directory and the session is opened again, a committed or failed
+  read returns the same commit and observation. An admission obstruction is
+  transient: Echo restores undecided work as pending on recovery, so the same
+  id is `unsettled` until `bounded-read-tick` publishes the obstruction again.
+- `bounded-read-close` frees a session. Its WAL stays, so opening the key again
+  recovers its settled outcomes.
+
+The host's ceilings are constants in `native/jedit-echo-host/src/bounded_read/limits.rs`:
+a request line of 8 MiB (read in bounded chunks and discarded past the limit,
+answered `frame-too-large` with the request's id), a package of 65,536 bytes
+(Echo's retained host limit), an atom of 1,048,577 bytes (`M + 1`, so that
+`too_large` is testable) and 2,097,154 atom bytes per session, 64 facts, 8
+open sessions, 16 nodes per aperture, 64 reads per request and pending, and
+Echo's retained execution ceilings (1,048,576 steps, 16,777,216 allocated
+bytes, 8,388,608 output bytes, 64 reads, 1,048,576 read bytes).
+
+The host calls only Echo's public entry points: package admission and
+installation, `install_bounded_read_admission_v1`, the Action envelope,
+`submit_intent_with_runtime_wal_ack`, `tick_once`, `echo_operation_action_outcome_v1`
+and `echo_operation_bounded_read_observation_v1`. Each session has its own
+worldline and filesystem WAL under the host's WAL directory.
+
+After the chain has checked the package it builds the host and the adapter and
+runs `tests/bounded-read-host-{cases,bounds,recovery}.spec.mjs` through that adapter. Each W9 case below
+is asserted against the Ambyte specification (Appendix A.1, Table 15) and
+`ambyte-tariff/2`, with `U = 1,048,584`:
+
+| Case | Posture | Charge | Observation (specification vector) |
+| ---- | ------- | ------ | ---------------------------------- |
+| five bytes, `alpha` | committed; a restarted host finds the same commit and observation | 13 | T1 |
+| empty | committed | 8 | T2 |
+| missing slot | failed, `missing` | 5 | T3 |
+| atom of another type, and a non-atom | failed, `wrong_type` | 5 | T4 |
+| one byte over `M` | failed, `too_large` | 5 | T5 |
+| `B = U`, `B = U - 1` | committed; `SemanticBudgetExceeded`, no outcome | 13; none | T1; none |
+| no `ReadAtoms` | `CapabilityNotGranted` | 0 | none (a violation has no observation) |
+| old basis beside a fresh peer | `RefusedStale`; the peer commits | none; 13 | none; T1 |
+| outside the authorized aperture | `ReadOutsideAperture` at the address read | none | none |
+
+The low-`U` violation is the labelled mutation run of flyingrobots/echo#1085
+option 3. It patches Echo, which Jim never does, and runs in Echo's CI only.
+
+This is a product-level witness for Ambyte witness W9 and the Jim part of it.
+It does not replace Echo's conformance test (flyingrobots/echo#1056): it has no
+oracle comparison. The compiler and Echo commits are those of
+`../replace-range/edict.toolchain-lock.json`.

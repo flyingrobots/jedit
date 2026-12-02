@@ -36,7 +36,10 @@ async function fixture() {
     await mkdir(path.dirname(path.join(root, relative)), { recursive: true });
     await cp(path.join(projectRoot, relative), path.join(root, relative));
   }
-  await symlink(path.join(projectRoot, "node_modules"), path.join(root, "node_modules"), "dir");
+  // The host binary, its TypeScript adapter and the packages they resolve.
+  for (const [name, type] of [["node_modules", "dir"], ["native", "dir"], ["src", "dir"], ["tsconfig.json", "file"], ["package.json", "file"]]) {
+    await symlink(path.join(projectRoot, name), path.join(root, name), type);
+  }
   return { root, application, dispose: () => rm(root, { recursive: true, force: true }) };
 }
 
@@ -66,8 +69,36 @@ test("restored source builds to Echo's retained bounded-read package", { timeout
     // Echo's MANIFEST.json package.sha256 for its bounded-read fixture.
     assert.match(
       result.stdout,
-      /^JEDIT_BOUNDED_READ_PACKAGE_OK afd931700018312d6c0d1e249871313d2c21c0ece1ae41d1f17f2be7af9e5284$/m,
+      /^JEDIT_BOUNDED_READ_PACKAGE_OK a38f1b6694a577d71ce7ff89903a8a014fd8670ab2367bc1f75b93a4d72c0e84$/m,
     );
+    // Jim's bounded read ran through Jim's product host and Echo's tick_once:
+    // the observation digests are the specification's vectors (Table 15).
+    for (const line of [
+      "five_byte_read posture=committed observation=af572794ee2d1c1449a4e7f16b250908e31a34ec8e88c6eebbacf80c8220bbde charge=13",
+      "five_byte_read_reopened posture=committed observation=af572794ee2d1c1449a4e7f16b250908e31a34ec8e88c6eebbacf80c8220bbde charge=13",
+      "empty_read posture=committed observation=75ce83c8d7d8892c0cdbb0062a1a7a99c535ca4960592153d3bf8b1b4fd5c5f6 charge=8",
+      "missing_slot posture=failed observation=6332d4636c7ae7954d0598bbb285f3641cbda33b161432a12df08a05ec2c71ba charge=5",
+      "wrong_type_atom posture=failed observation=ac77d5da3aab10d74f877d73863423783283eb2a40be6198a556435329b84519 charge=5",
+      "too_large posture=failed observation=0179bf4a86cbf8c15323d641aa07dd43d39a2071f85d0149cff38c78eeb9f5ca charge=5",
+      "refuses_at_b_below_u posture=admission-obstructed",
+      "capability_violation posture=violated observation=none charge=0",
+      "stale_refused posture=refused-stale",
+      "read_outside_aperture posture=read-outside-aperture",
+    ]) {
+      assert.ok(result.stdout.includes(`JEDIT_BOUNDED_READ_HOST_OK ${line}`), line);
+    }
+  } finally {
+    await subject.dispose();
+  }
+});
+
+test("the compiled package carries the compiler's semantic bound", { timeout: CHAIN_TIMEOUT_MS }, async () => {
+  const subject = await fixture();
+  try {
+    const result = runChain(subject.application);
+    assert.equal(result.status, 0, result.stderr);
+    // U = (5 + 1048576) + 2 + 1 under ambyte-tariff/2 (ruling C008 Table 54).
+    assert.match(result.stdout, /^JEDIT_BOUNDED_READ_SEMANTIC_BOUND ambyte-tariff\/2 1048584$/m);
   } finally {
     await subject.dispose();
   }
@@ -227,7 +258,7 @@ test("a lawpack published to a second directory fails the chain", { timeout: CHA
   }
 });
 
-const PACKAGE_OK = /^JEDIT_BOUNDED_READ_PACKAGE_OK afd931700018312d6c0d1e249871313d2c21c0ece1ae41d1f17f2be7af9e5284$/m;
+const PACKAGE_OK = /^JEDIT_BOUNDED_READ_PACKAGE_OK a38f1b6694a577d71ce7ff89903a8a014fd8670ab2367bc1f75b93a4d72c0e84$/m;
 
 function runChainAsync(application) {
   return new Promise((resolve, reject) => {

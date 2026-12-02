@@ -2,10 +2,32 @@
 
 ## Unreleased
 
+- Jim's bounded read now runs through Jim's product host and Echo's public
+  `tick_once`, as the Jim part of Ambyte witness W9. `native/jedit-echo-host`
+  gains `bounded-read-open`, `bounded-read-submit`, `bounded-read-tick`,
+  `bounded-read-outcome` and `bounded-read-close` on its JSON-lines protocol, with a TypeScript port and adapter. The package
+  Jim compiles from its own source carries the compiler's `semantic_bound`
+  (`ambyte-tariff/2`, `U = 1,048,584`) and equals Echo's retained eleven-field
+  package byte for byte (SHA-256 `a38f1b66...`). Driven through the adapter and
+  asserted against the Ambyte specification's vectors: five bytes (T1, charge 13,
+  and the same commit and observation after a restart over the WAL), empty (T2,
+  8), missing slot (T3, 5), wrong type and non-atom (T4, 5), too large (T5, 5),
+  `B = U` and `B = U - 1` (`SemanticBudgetExceeded`), no `ReadAtoms`
+  (`CapabilityNotGranted`, charge 0), a stale read beside a committing peer
+  (`RefusedStale`) and a read outside the aperture (`ReadOutsideAperture`). The
+  low-`U` mutation run stays in Echo's CI. A batch is validated whole before any
+  write, bounded to Echo's 64-read admission window, and a request line, a
+  session key, package, facts and open sessions have stated host ceilings
+  (`limits.rs`); pending work is queryable, recovered after a reopen, and a tick advances it;
+  `requestId` must be the first field of every request. The compiler pin moved to `fe87531d`
+  (flyingrobots/amblicit#401) and the Echo pin to `1aac89b8`; the relock also
+  moved the ReplaceRange pins (package identity `sha256:fb2aaaf1...`). This
+  supersedes the frontier test of jedit#416.
+
 - Restored Jim's authored bounded read (`edict/bounded-read/`, the
   `jedit.text.replace_range@1` atom read) and added it to the required package
   chain. The pinned compiler and Echo provider build it to Echo's retained
-  bounded-read package byte for byte (SHA-256 `afd93170…`). The chain fails
+  bounded-read package byte for byte (SHA-256 `afd93170…`, since superseded by the eleven-field package `a38f1b66…`). The chain fails
   on any change to the source bytes, on a lawpack configuration change that
   alters the published lawpack closure, and on an application manifest that
   differs from Echo's fixture manifest (so the source, lawpack files and

@@ -34,14 +34,15 @@ and five host-resource refusals. It performs no native replacement and links
 no native rope planner. The package-chain harness runs both the boundary and
 flat-text targets, and the build closure includes both test sources.
 
-The toolchain pins Amblicit main `7dbcbc23d72705c5e224fc994a6c767881958912`
-and Echo main `d527f47176d506deae30d3ee4bbf36b924e7bb30`. The generated
+The toolchain pins the Ambyte compiler commit `fe87531df8dfc21d6301cb364401cc6189ea8c31`
+(flyingrobots/amblicit#401, on `design/ambyte-language`) and Echo main
+`1aac89b8f831047137cfc10c0c2dbba7ec8a0b18`. The generated
 build and executable-subject locks bind the changed source, vendor publication,
 provider and test closure. The relock reproduces the locked package and
 verifier-report bytes on macOS; the required CI job checks the package chain on
 native Linux. Cross-platform reproduction has not been established for these pins. The
 package identity is
-`sha256:4baaaf40b2ac67c329c4300562b428eaa08a8f0e7b1ab4034a43a864361ba3fe`.
+`sha256:fb2aaaf1874c0f428507e1b95c2032bec401ff0d5c17024ce01b702d5e63b141`.
 The package-chain gate checks the exact clean Git toolchains, rebuilds
 through the public CLI, verifies the locks, runs both runtime targets and
 refuses mutation of authoritative inputs.
