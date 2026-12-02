@@ -19,7 +19,7 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -233,6 +233,12 @@ test("B = U commits and B = U - 1 gives SemanticBudgetExceeded with no outcome o
   const facts = [fact(NODE_A, atom(DOCUMENT, ALPHA))];
   const admitted = await single(facts, read(NODE_A, ALPHA, { budget: U }));
   assert.equal(admitted.posture, "committed");
+  assertObservation(admitted, {
+    digest: VECTORS.T1,
+    charge: 13,
+    outcome: { kind: "value", bytesHex: ALPHA },
+    reads: [["atom", NODE_A]],
+  });
   emit("admits_at_b_equal_u", admitted);
   const refused = await single(facts, read(NODE_A, ALPHA, { budget: U - 1 }));
   assert.equal(refused.posture, "admission-obstructed");
@@ -263,6 +269,12 @@ test("a read on the old basis is RefusedStale beside a fresh peer that commits",
       read(NODE_A, ALPHA, { basis: "opening", budget: U + 2, aperture: [node(NODE_OUTSIDE)] }),
     ]);
     assert.equal(fresh.posture, "committed", "the fresh peer commits in the same tick");
+    assertObservation(fresh, {
+      digest: VECTORS.T1,
+      charge: 13,
+      outcome: { kind: "value", bytesHex: ALPHA },
+      reads: [["atom", NODE_A]],
+    });
     assert.notEqual(fresh.commitId, first.commitId);
     for (const refused of [stale, staleOutside]) {
       assert.equal(refused.posture, "refused-stale");
@@ -304,4 +316,143 @@ test("a package other than the pinned one is refused before installation", async
     assert.equal(refused.kind, "obstructed");
     assert.equal(refused.code, "invalid-request");
   });
+});
+
+const FACTS = [fact(NODE_A, atom(DOCUMENT, ALPHA))];
+const openRequest = async (sessionKey, extra = {}) => ({
+  sessionKey,
+  packageHex: (await packageBytes()).toString("hex"),
+  packageSha256: ECHO_PACKAGE_SHA256,
+  facts: FACTS,
+  readAtoms: true,
+  authorizedNodes: null,
+  ...extra,
+});
+
+test("a batch with one malformed read writes nothing: no hidden read can be ticked later", async () => {
+  await withHost(async ({ open }) => {
+    const host = open();
+    await openSession(host, "batch", FACTS);
+    const refused = await host.submitBoundedReads({
+      sessionKey: "batch",
+      reads: [read(NODE_A, ALPHA), read(NODE_A, "zz", { budget: U + 1 })],
+    });
+    assert.equal(refused.kind, "obstructed");
+    assert.equal(refused.code, "invalid-request");
+    // Nothing is pending and a tick commits nothing.
+    const ticked = await host.tickBoundedRead({ sessionKey: "batch" });
+    assert.deepEqual(ticked, { kind: "bounded-read-settled", results: [] });
+    // A read on the opening basis is not stale, so the first read was never written.
+    const [probe] = await settle(host, "batch", [read(NODE_A, ALPHA, { basis: "opening", budget: U + 2 })]);
+    assert.equal(probe.posture, "committed");
+  });
+});
+
+test("a request beyond Echo's 64-read admission window is refused whole; 64 distinct reads settle together in one tick", async () => {
+  await withHost(async ({ open }) => {
+    const host = open();
+    await openSession(host, "window", FACTS);
+    const reads = (count) => Array.from({ length: count }, (_, index) => read(NODE_A, ALPHA, { budget: U + index }));
+    const refused = await host.submitBoundedReads({ sessionKey: "window", reads: reads(65) });
+    assert.equal(refused.kind, "obstructed");
+    assert.equal(refused.code, "invalid-request");
+    const results = await settle(host, "window", reads(64));
+    assert.equal(results.filter((result) => result.posture === "unsettled").length, 0);
+    assert.equal(results.filter((result) => result.posture === "committed").length, 64, "reads commit together in one tick");
+  });
+});
+
+test("pending work is explicit: an obstructed read stays pending, a tick reports it again, and a reopened host reports it unsettled until a tick", async () => {
+  await withHost(async ({ open }) => {
+    const first = open();
+    await openSession(first, "pending", FACTS);
+    const [under] = await settle(first, "pending", [read(NODE_A, ALPHA, { budget: U - 1 })]);
+    assert.equal(under.posture, "admission-obstructed");
+    const again = await first.tickBoundedRead({ sessionKey: "pending" });
+    assert.equal(again.kind, "bounded-read-settled");
+    assert.deepEqual(again.results, [under], "the tick re-evaluates the pending read");
+    await first.close();
+
+    // The obstruction is transient: Echo restores undecided work as pending.
+    const second = open();
+    await openSession(second, "pending", FACTS);
+    const recovered = await second.boundedReadOutcome({ sessionKey: "pending", submissionId: under.submissionId });
+    assert.equal(recovered.results[0].posture, "unsettled");
+    const retried = await second.tickBoundedRead({ sessionKey: "pending" });
+    assert.deepEqual(retried.results, [under], "a tick after reopen publishes the obstruction again");
+  });
+});
+
+test("a bad session key is a correlated invalid-request before any WAL is opened, and the adapter keeps working", async () => {
+  await withHost(async ({ open, wal }) => {
+    const host = open();
+    for (const sessionKey of ["", "has space", "slash/key", "x".repeat(65), "ünï"]) {
+      const refused = await host.openBoundedRead(await openRequest(sessionKey));
+      assert.equal(refused.kind, "obstructed", sessionKey);
+      assert.equal(refused.code, "invalid-request", sessionKey);
+    }
+    const files = await readdir(wal).catch(() => []);
+    assert.ok(!files.includes("bounded-read"), "no session WAL was opened");
+    await openSession(host, "Good_key-1.0", FACTS);
+  });
+});
+
+test("session, fact and package bounds are host ceilings, and close frees a session", async () => {
+  await withHost(async ({ open }) => {
+    const host = open();
+    for (let index = 0; index < 8; index += 1) {
+      await openSession(host, `s${index}`, FACTS);
+    }
+    const ninth = await host.openBoundedRead(await openRequest("s8"));
+    assert.equal(ninth.kind, "obstructed");
+    assert.equal(ninth.code, "invalid-request");
+    const closed = await host.closeBoundedRead({ sessionKey: "s0" });
+    assert.deepEqual(closed, { kind: "bounded-read-closed", sessionKey: "s0" });
+    await openSession(host, "s8", FACTS);
+    const manyFacts = Array.from({ length: 65 }, (_, index) => fact(index.toString(16).padStart(64, "0"), { kind: "absent" }));
+    assert.equal((await host.openBoundedRead(await openRequest("many", { facts: manyFacts }))).code, "invalid-request");
+    const bigPackage = await host.openBoundedRead(await openRequest("big", { packageHex: "00".repeat(65_537) }));
+    assert.equal(bigPackage.code, "invalid-request");
+  });
+});
+
+test("a frame over the host's limit is refused with a correlated answer and the host keeps serving", async () => {
+  await withHost(async ({ open }) => {
+    const host = open();
+    const huge = [fact(NODE_A, atom(DOCUMENT, "61".repeat(5_000_000)))];
+    const refused = await host.openBoundedRead(await openRequest("huge", { facts: huge }));
+    assert.equal(refused.kind, "obstructed");
+    assert.equal(refused.code, "frame-too-large");
+    await openSession(host, "after", FACTS);
+  });
+});
+
+test("the adapter never wedges on a response that breaks its schema", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "jedit-fake-host-"));
+  try {
+    const fake = path.join(directory, "fake-host.mjs");
+    await writeFile(fake, `#!/usr/bin/env node
+import { createInterface } from "node:readline";
+let seen = 0;
+for await (const line of createInterface({ input: process.stdin })) {
+  const { requestId } = JSON.parse(line);
+  seen += 1;
+  const bad = { kind: "bounded-read-opened", requestId, sessionKey: "", packageId: "not-a-hash" };
+  const good = { kind: "obstructed", requestId, code: "invalid-request", message: "fine" };
+  process.stdout.write(JSON.stringify(seen === 1 ? bad : good) + "\\n");
+}
+`, { mode: 0o755 });
+    const host = createEchoBoundedReadHostProcess({ binaryPath: fake, walDirectory: directory });
+    try {
+      const first = await host.openBoundedRead(await openRequest("a"));
+      assert.equal(first.kind, "obstructed");
+      assert.equal(first.code, "echo-host-protocol-obstructed");
+      const second = await host.openBoundedRead(await openRequest("b"));
+      assert.equal(second.code, "invalid-request", "the next request is still served");
+    } finally {
+      await host.close();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

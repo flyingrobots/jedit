@@ -81,6 +81,20 @@ pub enum HostRequest {
         session_key: String,
         reads: Vec<crate::bounded_read::RequestedRead>,
     },
+    /// Runs one tick over the session's pending work and reports it.
+    BoundedReadTick {
+        #[serde(rename = "requestId")]
+        request_id: u64,
+        #[serde(rename = "sessionKey")]
+        session_key: String,
+    },
+    /// Closes a session; its WAL stays.
+    BoundedReadClose {
+        #[serde(rename = "requestId")]
+        request_id: u64,
+        #[serde(rename = "sessionKey")]
+        session_key: String,
+    },
     /// The settled outcome of an earlier submission.
     BoundedReadOutcome {
         #[serde(rename = "requestId")]
@@ -101,6 +115,8 @@ impl HostRequest {
             | Self::Observe { request_id, .. }
             | Self::BoundedReadOpen { request_id, .. }
             | Self::BoundedReadSubmit { request_id, .. }
+            | Self::BoundedReadTick { request_id, .. }
+            | Self::BoundedReadClose { request_id, .. }
             | Self::BoundedReadOutcome { request_id, .. } => *request_id,
         }
     }
@@ -178,6 +194,14 @@ pub enum HostResponse {
         #[serde(rename = "requestId")]
         request_id: u64,
         results: Vec<SettledRead>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        halted: Option<crate::bounded_read::Halted>,
+    },
+    BoundedReadClosed {
+        #[serde(rename = "requestId")]
+        request_id: u64,
+        #[serde(rename = "sessionKey")]
+        session_key: String,
     },
     Obstructed {
         #[serde(rename = "requestId")]

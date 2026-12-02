@@ -23,12 +23,18 @@ import {
   type EchoBoundedReadHostPort,
   type EchoBoundedReadObstructed,
   type EchoBoundedReadOpenRequest,
+  type EchoBoundedReadClosed,
   type EchoBoundedReadOpened,
+  type EchoBoundedReadSessionRequest,
   type EchoBoundedReadOutcomeRequest,
   type EchoBoundedReadSettled,
   type EchoBoundedReadSubmitRequest,
 } from '../ports/echo-bounded-read-host.js';
-import { WireBoundedReadOpenedSchema, WireBoundedReadSettledSchema } from './echo-bounded-read-wire.js';
+import {
+  WireBoundedReadClosedSchema,
+  WireBoundedReadOpenedSchema,
+  WireBoundedReadSettledSchema,
+} from './echo-bounded-read-wire.js';
 
 const HOST_BINARY_ENV = 'JEDIT_ECHO_HOST_BIN';
 const HOST_WAL_DIRECTORY_ENV = 'JEDIT_ECHO_WAL_DIR';
@@ -144,10 +150,13 @@ const WireResponseSchema = z.discriminatedUnion('kind', [
   WireObservedSchema,
   WireBoundedReadOpenedSchema,
   WireBoundedReadSettledSchema,
+  WireBoundedReadClosedSchema,
   WireObstructedSchema,
 ]);
 
 type WireResponse = z.infer<typeof WireResponseSchema>;
+
+const CorrelationSchema = z.object({ requestId: z.number().int().nonnegative() });
 
 interface PendingRequest {
   readonly resolve: (response: WireResponse) => void;
@@ -267,6 +276,28 @@ class EchoTextContractHostProcess implements EchoTextContractHostPort, EchoBound
     );
   }
 
+  async tickBoundedRead(
+    request: EchoBoundedReadSessionRequest,
+  ): Promise<EchoBoundedReadSettled | EchoBoundedReadObstructed> {
+    return this.#settled(
+      await this.#send({ kind: EchoBoundedReadRequestKinds.Tick, ...request }),
+      'tickBoundedRead',
+    );
+  }
+
+  async closeBoundedRead(
+    request: EchoBoundedReadSessionRequest,
+  ): Promise<EchoBoundedReadClosed | EchoBoundedReadObstructed> {
+    const response = await this.#send({ kind: EchoBoundedReadRequestKinds.Close, ...request });
+    if (response.kind === EchoBoundedReadOutcomeKinds.Closed) {
+      const { requestId: _requestId, ...outcome } = response;
+      return outcome;
+    }
+    return response.kind === EchoBoundedReadOutcomeKinds.Obstructed
+      ? withoutRequestId(response)
+      : protocolObstruction('Echo host returned the wrong outcome for closeBoundedRead');
+  }
+
   async boundedReadOutcome(
     request: EchoBoundedReadOutcomeRequest,
   ): Promise<EchoBoundedReadSettled | EchoBoundedReadObstructed> {
@@ -307,7 +338,7 @@ class EchoTextContractHostProcess implements EchoTextContractHostPort, EchoBound
     }
     return new Promise((resolve) => {
       this.#pending.set(requestId, { resolve });
-      this.#child.stdin.write(`${JSON.stringify({ ...request, requestId })}\n`, (error) => {
+      this.#child.stdin.write(`${JSON.stringify({ requestId, ...request })}\n`, (error) => {
         if (error != null) {
           this.#resolveObstructed(requestId, HOST_UNAVAILABLE_CODE, error.message);
         }
@@ -316,14 +347,26 @@ class EchoTextContractHostProcess implements EchoTextContractHostPort, EchoBound
   }
 
   #receive(line: string): void {
-    let parsed;
+    let json;
     try {
-      parsed = WireResponseSchema.safeParse(JSON.parse(line));
+      json = JSON.parse(line);
     } catch (cause) {
       this.#fail(`Echo host emitted invalid JSON: ${cause instanceof Error ? cause.message : String(cause)}`);
       return;
     }
+    const parsed = WireResponseSchema.safeParse(json);
     if (!parsed.success) {
+      // A response that names a pending request fails that request only; the
+      // process keeps serving. Anything else cannot be correlated.
+      const named = CorrelationSchema.safeParse(json);
+      if (named.success && this.#pending.has(named.data.requestId)) {
+        this.#resolveObstructed(
+          named.data.requestId,
+          HOST_PROTOCOL_CODE,
+          `Echo host emitted an invalid response: ${parsed.error.message}`,
+        );
+        return;
+      }
       this.#fail(`Echo host emitted an invalid response: ${parsed.error.message}`);
       return;
     }

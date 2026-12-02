@@ -131,6 +131,14 @@ pub enum Posture {
     Unsettled,
 }
 
+/// Why a batch stopped after some reads were accepted: the accepted reads are
+/// in the response, pending, and a tick can advance them.
+#[derive(Debug, Serialize)]
+pub struct Halt {
+    pub code: &'static str,
+    pub message: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct ReadResult {
     #[serde(rename = "submissionId")]

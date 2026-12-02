@@ -8,11 +8,14 @@ export const EchoBoundedReadRequestKinds = Object.freeze({
   Open: 'bounded-read-open',
   Submit: 'bounded-read-submit',
   Outcome: 'bounded-read-outcome',
+  Tick: 'bounded-read-tick',
+  Close: 'bounded-read-close',
 } as const);
 
 export const EchoBoundedReadOutcomeKinds = Object.freeze({
   Opened: 'bounded-read-opened',
   Settled: 'bounded-read-settled',
+  Closed: 'bounded-read-closed',
   Obstructed: 'obstructed',
 } as const);
 
@@ -67,6 +70,7 @@ export interface EchoBoundedReadAddress extends EchoBoundedReadNode {
 }
 
 export interface EchoBoundedReadOpenRequest {
+  /** 1 to 64 bytes of `A-Z a-z 0-9 . _ -`; the host refuses any other key. */
   readonly sessionKey: string;
   /** The compiled package, lowercase hex. */
   readonly packageHex: string;
@@ -139,9 +143,28 @@ export interface EchoBoundedReadOpened {
   readonly packageId: string;
 }
 
+/**
+ * Why a batch stopped after some reads were accepted. The accepted reads are
+ * in `results`, pending; `tickBoundedRead` advances them.
+ */
+export interface EchoBoundedReadHalt {
+  readonly code: string;
+  readonly message: string;
+}
+
 export interface EchoBoundedReadSettled {
   readonly kind: typeof EchoBoundedReadOutcomeKinds.Settled;
   readonly results: readonly EchoBoundedReadResult[];
+  readonly halted?: EchoBoundedReadHalt;
+}
+
+export interface EchoBoundedReadClosed {
+  readonly kind: typeof EchoBoundedReadOutcomeKinds.Closed;
+  readonly sessionKey: string;
+}
+
+export interface EchoBoundedReadSessionRequest {
+  readonly sessionKey: string;
 }
 
 export interface EchoBoundedReadObstructed {
@@ -157,6 +180,19 @@ export interface EchoBoundedReadHostPort {
   submitBoundedReads(
     request: EchoBoundedReadSubmitRequest,
   ): Promise<EchoBoundedReadSettled | EchoBoundedReadObstructed>;
+  /**
+   * Runs one tick over the session's pending work and reports it: reads that
+   * stayed unsettled, and reads refused at admission, which Echo evaluates
+   * again. A read refused at admission is transient: after a restart it is
+   * `unsettled` until this call.
+   */
+  tickBoundedRead(
+    request: EchoBoundedReadSessionRequest,
+  ): Promise<EchoBoundedReadSettled | EchoBoundedReadObstructed>;
+  /** Frees a session; its WAL stays, so opening the key again recovers its outcomes. */
+  closeBoundedRead(
+    request: EchoBoundedReadSessionRequest,
+  ): Promise<EchoBoundedReadClosed | EchoBoundedReadObstructed>;
   boundedReadOutcome(
     request: EchoBoundedReadOutcomeRequest,
   ): Promise<EchoBoundedReadSettled | EchoBoundedReadObstructed>;

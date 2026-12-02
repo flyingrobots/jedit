@@ -10,7 +10,7 @@ use warp_core::{
     WriterHeadKey,
 };
 
-use crate::bounded_read::{BoundedReadSessions, OpenRequest};
+use crate::bounded_read::{BoundedReadSessions, OpenRequest, Settled};
 use crate::contract::{
     generated_checkpoint_reason, generated_import_host_basis, installed_package,
 };
@@ -134,9 +134,17 @@ impl JeditEchoHost {
             } => self
                 .bounded_reads
                 .submit(&session_key, reads)
-                .map(|results| HostResponse::BoundedReadSettled {
+                .map(|settled| settled_response(request_id, settled)),
+            HostRequest::BoundedReadTick { session_key, .. } => self
+                .bounded_reads
+                .tick(&session_key)
+                .map(|settled| settled_response(request_id, settled)),
+            HostRequest::BoundedReadClose { session_key, .. } => self
+                .bounded_reads
+                .close(&session_key)
+                .map(|()| HostResponse::BoundedReadClosed {
                     request_id,
-                    results,
+                    session_key,
                 }),
             HostRequest::BoundedReadOutcome {
                 session_key,
@@ -148,6 +156,7 @@ impl JeditEchoHost {
                 .map(|result| HostResponse::BoundedReadSettled {
                     request_id,
                     results: vec![result],
+                    halted: None,
                 }),
         };
         response.unwrap_or_else(|error| HostResponse::Obstructed {
@@ -521,6 +530,14 @@ fn bounded_i32(value: u64, field: &str) -> HostResult<i32> {
 
 fn checkpoint_contract_byte_length(value: u64) -> HostResult<i32> {
     bounded_i32(value, "basisByteLength")
+}
+
+fn settled_response(request_id: u64, settled: Settled) -> HostResponse {
+    HostResponse::BoundedReadSettled {
+        request_id,
+        results: settled.results,
+        halted: settled.halted,
+    }
 }
 
 fn obstruction_code(error: &HostError) -> &'static str {

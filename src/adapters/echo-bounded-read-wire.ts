@@ -58,4 +58,11 @@ export const WireBoundedReadSettledSchema = z.object({
   kind: z.literal(EchoBoundedReadOutcomeKinds.Settled),
   requestId: z.number().int().nonnegative(),
   results: z.array(ResultSchema),
+  halted: z.object({ code: z.string().min(1), message: z.string() }).optional(),
+});
+
+export const WireBoundedReadClosedSchema = z.object({
+  kind: z.literal(EchoBoundedReadOutcomeKinds.Closed),
+  requestId: z.number().int().nonnegative(),
+  sessionKey: z.string().min(1),
 });

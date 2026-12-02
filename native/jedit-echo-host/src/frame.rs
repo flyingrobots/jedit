@@ -1,0 +1,125 @@
+//! Reads one request line without ever holding more than a stated limit.
+
+use std::io::{self, BufRead};
+
+/// How much of an oversized line is kept to find its request id.
+const SNIFF_BYTES: usize = 512;
+const REQUEST_ID_KEY: &[u8] = b"\"requestId\":";
+
+#[derive(Debug, Eq, PartialEq)]
+pub enum Frame {
+    /// One complete line, without its newline.
+    Line(Vec<u8>),
+    /// A line longer than the limit, discarded as it was read. The request id
+    /// is 0 when the first bytes of the line do not name one.
+    TooLarge { request_id: u64 },
+    /// The end of the input.
+    End,
+}
+
+pub fn read_frame(reader: &mut impl BufRead, limit: usize) -> io::Result<Frame> {
+    let mut line = Vec::new();
+    let mut overflow = false;
+    let mut seen = false;
+    loop {
+        let (consumed, done) = {
+            let buffer = reader.fill_buf()?;
+            if buffer.is_empty() {
+                break;
+            }
+            seen = true;
+            let newline = buffer.iter().position(|byte| *byte == b'\n');
+            let chunk = &buffer[..newline.unwrap_or(buffer.len())];
+            if overflow {
+                // Discard.
+            } else if line.len() + chunk.len() > limit {
+                overflow = true;
+                let room = SNIFF_BYTES.saturating_sub(line.len());
+                line.extend_from_slice(&chunk[..chunk.len().min(room)]);
+                line.truncate(SNIFF_BYTES);
+            } else {
+                line.extend_from_slice(chunk);
+            }
+            (newline.map_or(buffer.len(), |at| at + 1), newline.is_some())
+        };
+        reader.consume(consumed);
+        if done {
+            break;
+        }
+    }
+    Ok(match (seen, overflow) {
+        (false, _) => Frame::End,
+        (true, true) => Frame::TooLarge {
+            request_id: sniff_request_id(&line),
+        },
+        (true, false) => Frame::Line(line),
+    })
+}
+
+fn sniff_request_id(prefix: &[u8]) -> u64 {
+    prefix
+        .windows(REQUEST_ID_KEY.len())
+        .position(|window| window == REQUEST_ID_KEY)
+        .map(|at| &prefix[at + REQUEST_ID_KEY.len()..])
+        .map(|rest| {
+            rest.iter()
+                .skip_while(|byte| **byte == b' ')
+                .take_while(|byte| byte.is_ascii_digit())
+                .fold(0_u64, |id, digit| {
+                    id.saturating_mul(10)
+                        .saturating_add(u64::from(digit - b'0'))
+                })
+        })
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn frames(input: &[u8], limit: usize) -> Vec<Frame> {
+        let mut reader = Cursor::new(input.to_vec());
+        let mut out = Vec::new();
+        loop {
+            match read_frame(&mut reader, limit).expect("read") {
+                Frame::End => return out,
+                frame => out.push(frame),
+            }
+        }
+    }
+
+    #[test]
+    fn lines_within_the_limit_are_returned_whole() {
+        assert_eq!(
+            frames(b"ab\ncd", 8),
+            vec![Frame::Line(b"ab".to_vec()), Frame::Line(b"cd".to_vec())]
+        );
+    }
+
+    #[test]
+    fn a_line_over_the_limit_is_discarded_and_names_its_request() {
+        let mut input = b"{\"requestId\":42,\"pad\":\"".to_vec();
+        input.extend(std::iter::repeat(b'x').take(100_000));
+        input.extend_from_slice(b"\"}\nok\n");
+        assert_eq!(
+            frames(&input, 1024),
+            vec![
+                Frame::TooLarge { request_id: 42 },
+                Frame::Line(b"ok".to_vec())
+            ]
+        );
+    }
+
+    #[test]
+    fn an_oversized_line_without_a_request_id_is_request_zero() {
+        let mut input = vec![b'x'; 5000];
+        input.push(b'\n');
+        assert_eq!(frames(&input, 16), vec![Frame::TooLarge { request_id: 0 }]);
+    }
+
+    #[test]
+    fn a_line_of_exactly_the_limit_is_accepted() {
+        assert_eq!(frames(b"abcd\n", 4), vec![Frame::Line(b"abcd".to_vec())]);
+    }
+}

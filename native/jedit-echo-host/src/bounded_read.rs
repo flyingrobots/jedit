@@ -9,10 +9,11 @@
 //! over the same WAL directory recovers the settled outcomes of its sessions.
 
 mod fixture;
+pub mod limits;
 mod report;
 mod wire;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use echo_edict_canonical::{
@@ -31,9 +32,17 @@ use warp_core::{
 use crate::error::{HostError, HostResult};
 use crate::identity::hash_bytes;
 use fixture::{node_key, worldline};
-use wire::{parse32, parse_bytes, BasisChoice, Fact, NodeAddress, ReadResult, ReadSpec};
+use limits::{
+    within, ADMISSION_WINDOW, CEILING_ALLOCATED_BYTES, CEILING_OUTPUT_BYTES, CEILING_READS,
+    CEILING_READ_BYTES, CEILING_STEPS, MAX_APERTURE_NODES, MAX_ATOM_BYTES, MAX_FACTS,
+    MAX_PACKAGE_BYTES, MAX_SESSIONS, MAX_SESSION_ATOM_BYTES,
+};
+use wire::{
+    parse32, parse_bytes, Attachment, BasisChoice, Fact, Halt, NodeAddress, Posture, ReadResult,
+    ReadSpec,
+};
 pub use wire::{
-    Fact as SessionFact, NodeAddress as ApertureNode, ReadResult as SettledRead,
+    Fact as SessionFact, Halt as Halted, NodeAddress as ApertureNode, ReadResult as SettledRead,
     ReadSpec as RequestedRead,
 };
 
@@ -47,7 +56,6 @@ const BASIS_PROFILE_LABEL: &str = "echo.operation.basis.compiler-produced-bounde
 const INVOCATION_SCHEMA: &str = "echo.operation-invocation/v1";
 const INVOCATION_KIND: &str = "compiler-produced-bounded-read/v1";
 const TARIFF: &str = "ambyte-tariff/2";
-const UNBOUNDED: u64 = u64::MAX;
 
 /// What a client asks for when it opens a session.
 pub struct OpenRequest {
@@ -66,6 +74,23 @@ struct Session {
     grant_identity: [u8; 32],
     /// The basis each fact node had when the session opened.
     opening: BTreeMap<[u8; 32], EchoOperationEvaluationBasisV1>,
+    /// Submissions this session accepted or was asked about that are not yet
+    /// terminal: unsettled, or refused at admission (which is transient).
+    pending: BTreeSet<[u8; 32]>,
+}
+
+/// What a submit or a tick answers: every accepted read's result, and the
+/// reason the batch stopped early, if it did.
+pub struct Settled {
+    pub results: Vec<ReadResult>,
+    pub halted: Option<Halt>,
+}
+
+fn halt(code: &'static str, error: &HostError) -> Halt {
+    Halt {
+        code,
+        message: error.to_string(),
+    }
 }
 
 /// The sessions of one host process.
@@ -82,14 +107,18 @@ impl BoundedReadSessions {
         }
     }
 
-    /// Opens a session, or reopens one over its filesystem WAL.
+    /// Opens a session, or reopens one over its filesystem WAL. The request
+    /// is validated, and the key checked, before any WAL is opened.
     pub fn open(&mut self, request: OpenRequest) -> HostResult<String> {
+        limits::session_key(&request.session_key)?;
+        validate_open(&request)?;
         if self.sessions.contains_key(&request.session_key) {
             return Err(HostError::InvalidRequest(format!(
                 "bounded-read session {} is already open",
                 request.session_key
             )));
         }
+        within("open sessions", self.sessions.len() + 1, MAX_SESSIONS)?;
         let key = request.session_key.clone();
         let wal = self
             .wal_root
@@ -100,39 +129,97 @@ impl BoundedReadSessions {
         Ok(package_id)
     }
 
-    /// Submits every read durably, runs one tick and reports each outcome.
-    pub fn submit(&mut self, key: &str, reads: Vec<ReadSpec>) -> HostResult<Vec<ReadResult>> {
+    /// Closes a session and frees it. Its WAL stays, so opening the key again
+    /// recovers its settled outcomes.
+    pub fn close(&mut self, key: &str) -> HostResult<()> {
+        self.session(key)?;
+        self.sessions.remove(key);
+        Ok(())
+    }
+
+    /// Accepts the reads, runs one tick and reports each.
+    ///
+    /// The whole batch is validated and encoded before anything is written,
+    /// and a batch that would leave more than the admission window pending is
+    /// refused whole; either refusal is an `invalid-request` and writes
+    /// nothing. Once writing starts, a storage or tick failure is not an
+    /// obstruction: the response lists every accepted read, pending, with a
+    /// `halted` reason, and a tick advances them.
+    pub fn submit(&mut self, key: &str, reads: Vec<ReadSpec>) -> HostResult<Settled> {
         let session = self.session(key)?;
-        let mut submissions = Vec::with_capacity(reads.len());
+        within("reads in one request", reads.len(), ADMISSION_WINDOW)?;
+        within(
+            "reads pending",
+            session.pending.len() + reads.len(),
+            ADMISSION_WINDOW,
+        )?;
+        let mut envelopes = Vec::with_capacity(reads.len());
         for read in &reads {
+            within("aperture nodes", read.aperture.len(), MAX_APERTURE_NODES)?;
+            within("expectedHex", read.expected_hex.len(), 2 * MAX_ATOM_BYTES)?;
             let invocation = session.invocation(read)?;
-            let envelope = echo_operation_action_envelope_v1(
-                IngressTarget::ExactHead { key: session.head },
-                invocation,
-            )
-            .map_err(|error| HostError::Echo(format!("action envelope: {error:?}")))?;
-            let submitted = session
+            envelopes.push(
+                echo_operation_action_envelope_v1(
+                    IngressTarget::ExactHead { key: session.head },
+                    invocation,
+                )
+                .map_err(|error| {
+                    HostError::InvalidRequest(format!("action envelope: {error:?}"))
+                })?,
+            );
+        }
+        let mut accepted = Vec::with_capacity(envelopes.len());
+        let mut halted = None;
+        for envelope in envelopes {
+            match session
                 .host
                 .app()
                 .submit_intent_with_runtime_wal_ack(envelope)
-                .map_err(|error| HostError::Echo(format!("durable submission: {error:?}")))?;
-            submissions.push(submitted.submission_id);
+            {
+                Ok(submitted) => {
+                    session.pending.insert(submitted.submission_id);
+                    accepted.push(submitted.submission_id);
+                }
+                Err(error) => {
+                    let error = HostError::Echo(format!("durable submission: {error:?}"));
+                    halted = Some(halt("submission-failed", &error));
+                    break;
+                }
+            }
         }
-        session
-            .host
-            .tick_once()
-            .map_err(|error| HostError::Echo(format!("tick_once: {error:?}")))?;
-        Ok(submissions
-            .iter()
-            .map(|submission| report::settled(&session.host, submission))
-            .collect())
+        if halted.is_none() {
+            halted = session.tick();
+        }
+        Ok(session.settled(&accepted, halted))
     }
 
-    /// The settled outcome of an earlier submission, recovered from the WAL
-    /// when the host was restarted.
+    /// Runs one tick over the session's pending work and reports it: reads
+    /// that stayed unsettled, and reads refused at admission, which Echo
+    /// evaluates again.
+    pub fn tick(&mut self, key: &str) -> HostResult<Settled> {
+        let session = self.session(key)?;
+        let pending: Vec<[u8; 32]> = session.pending.iter().copied().collect();
+        let halted = if pending.is_empty() {
+            None
+        } else {
+            session.tick()
+        };
+        Ok(session.settled(&pending, halted))
+    }
+
+    /// The outcome of a submission. A submission that is not terminal is
+    /// remembered as pending, so that a tick after a restart advances it.
     pub fn outcome(&mut self, key: &str, submission_id: &str) -> HostResult<ReadResult> {
         let submission = parse32("submissionId", submission_id)?;
-        Ok(report::settled(&self.session(key)?.host, &submission))
+        let session = self.session(key)?;
+        within(
+            "reads pending",
+            session.pending.len() + 1,
+            ADMISSION_WINDOW + 1,
+        )?;
+        let result = report::settled(&session.host, &submission);
+        session.track(&submission, &result);
+        Ok(result)
     }
 
     fn session(&mut self, key: &str) -> HostResult<&mut Session> {
@@ -205,7 +292,67 @@ fn package_facts(package: &[u8]) -> HostResult<PackageFacts> {
     })
 }
 
+/// Checks the request against the host's ceilings before anything is decoded.
+fn validate_open(request: &OpenRequest) -> HostResult<()> {
+    within(
+        "packageHex",
+        request.package_hex.len(),
+        2 * MAX_PACKAGE_BYTES,
+    )?;
+    within("facts", request.facts.len(), MAX_FACTS)?;
+    let mut atom_bytes = 0;
+    for fact in &request.facts {
+        if let Attachment::Atom { bytes_hex, .. } = &fact.attachment {
+            within("atom bytesHex", bytes_hex.len(), 2 * MAX_ATOM_BYTES)?;
+            atom_bytes += bytes_hex.len() / 2;
+        }
+    }
+    within(
+        "atom bytes in a session",
+        atom_bytes,
+        MAX_SESSION_ATOM_BYTES,
+    )?;
+    if let Some(nodes) = &request.authorized_nodes {
+        within("authorized nodes", nodes.len(), MAX_APERTURE_NODES)?;
+    }
+    Ok(())
+}
+
 impl Session {
+    /// One `tick_once`; the failure, if any, as the reason a batch halted.
+    fn tick(&mut self) -> Option<Halt> {
+        self.host.tick_once().err().map(|error| {
+            halt(
+                "tick-failed",
+                &HostError::Echo(format!("tick_once: {error:?}")),
+            )
+        })
+    }
+
+    fn track(&mut self, submission: &[u8; 32], result: &ReadResult) {
+        if matches!(
+            result.posture,
+            Posture::Unsettled | Posture::AdmissionObstructed
+        ) {
+            self.pending.insert(*submission);
+        } else {
+            self.pending.remove(submission);
+        }
+    }
+
+    /// The results of `submissions`, keeping the pending set current.
+    fn settled(&mut self, submissions: &[[u8; 32]], halted: Option<Halt>) -> Settled {
+        let results = submissions
+            .iter()
+            .map(|submission| {
+                let result = report::settled(&self.host, submission);
+                self.track(submission, &result);
+                result
+            })
+            .collect();
+        Settled { results, halted }
+    }
+
     fn open(request: OpenRequest, wal: &Path) -> HostResult<Self> {
         let package = parse_bytes("packageHex", &request.package_hex)?;
         let digest = {
@@ -220,13 +367,21 @@ impl Session {
         let facts = package_facts(&package)?;
         let (mut host, head, nodes) = worldline(&request.facts, wal, &request.session_key)?;
         let open = EchoOperationBoundedReadCeilingsV1::new(
-            UNBOUNDED, UNBOUNDED, UNBOUNDED, UNBOUNDED, UNBOUNDED,
+            CEILING_STEPS,
+            CEILING_ALLOCATED_BYTES,
+            CEILING_OUTPUT_BYTES,
+            CEILING_READS,
+            CEILING_READ_BYTES,
         );
         let policy = EchoOperationAdmissionPolicy::exact(
             echo_operation_package_id_v1(&package).as_hash(),
             &facts.coordinate,
             facts.authority_profile,
-            EchoOperationBudgetV1::new(UNBOUNDED, UNBOUNDED, UNBOUNDED),
+            EchoOperationBudgetV1::new(
+                CEILING_STEPS,
+                CEILING_ALLOCATED_BYTES,
+                CEILING_OUTPUT_BYTES,
+            ),
         )
         .with_bounded_read_host_policy(
             EchoOperationBoundedReadHostPolicyV1::new([facts.target_profile], open)
@@ -259,7 +414,11 @@ impl Session {
             EchoOperationInvocationAdmissionPolicy::new(
                 facts.authority_profile,
                 grant_identity,
-                EchoOperationBudgetV1::new(UNBOUNDED, UNBOUNDED, UNBOUNDED),
+                EchoOperationBudgetV1::new(
+                    CEILING_STEPS,
+                    CEILING_ALLOCATED_BYTES,
+                    CEILING_OUTPUT_BYTES,
+                ),
             ),
             grant,
         )
@@ -270,6 +429,7 @@ impl Session {
             installed,
             grant_identity,
             opening: BTreeMap::new(),
+            pending: BTreeSet::new(),
         };
         for node in nodes {
             let basis = session.basis(node)?;

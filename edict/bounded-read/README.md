@@ -34,7 +34,10 @@ Echo retains the package this source compiles to as its bounded-read fixture.
   Echo's `crates/warp-core/tests/fixtures/ambyte-node-atom-read/MANIFEST.json`:
   SHA-256 `a38f1b6694a577d71ce7ff89903a8a014fd8670ab2367bc1f75b93a4d72c0e84`
   and `echo.operation-package/v1` digest
-  `sha256:a2ae35d39ae74a26da916544464529bc6c7af32a76b6e6f354ef79c5063ab109`.
+  `sha256:8daf204e17c3dfd695043d009f15222aea2b3063164f867b9b5a22003ad7e4ed`.
+  It is Echo's eleven-field package: it carries the compiler's
+  `semantic_bound`, `ambyte-tariff/2` and `U = 1,048,584` (read `5 + 1,048,576`,
+  comparison 2, guard 1), which the chain decodes from the package and asserts.
 
 The compiler and Echo pins are those of
 `../replace-range/edict.toolchain-lock.json`, so a relock moves both
@@ -87,21 +90,47 @@ Jim's bounded read is a capability of the product host, `native/jedit-echo-host`
 reached through the interface the editor uses: the host's JSON-lines protocol
 over stdin and stdout, spoken by the TypeScript adapter
 `src/adapters/echo-text-contract-host-process.ts` (port
-`src/ports/echo-bounded-read-host.ts`). Three requests:
+`src/ports/echo-bounded-read-host.ts`). Five requests:
 
 - `bounded-read-open` installs a package the client pinned by SHA-256 and a
   grant over a session's worldline of facts (atoms, a non-atom attachment, or
   nothing at a coordinate). The grant may omit `ReadAtoms` or authorize only
-  some nodes.
-- `bounded-read-submit` wraps each read in an Action, submits it durably and
-  runs one `tick_once`; every read of the request settles in that tick. It
-  answers each read's posture (`committed`, `failed`, `refused-stale`,
-  `read-outside-aperture`, `violated`, `admission-obstructed`), its commit, and
-  its Ambyte observation (value or failure, reads, charge, canonical bytes and
-  their SHA-256).
-- `bounded-read-outcome` answers a submission's settled outcome. After the
-  host process is restarted over the same WAL directory and the session is
-  opened again, it recovers the same commit and observation.
+  some nodes. The session key is 1 to 64 bytes of `A-Z a-z 0-9 . _ -`; any
+  other key, or a request over a ceiling below, is a correlated
+  `invalid-request` before any WAL is opened.
+- `bounded-read-submit` validates and encodes the whole batch first; only then
+  does it submit each read durably and run one `tick_once`. A batch that fails
+  validation, or that would leave more than Echo's admission window (64 per
+  head) pending, is refused whole and writes nothing. If storage or the tick
+  fails after writing began, the response is not an obstruction: it lists every
+  accepted read, pending, with a `halted` reason, and `bounded-read-tick`
+  advances them. Each result's posture is `committed`, `failed`,
+  `refused-stale`, `read-outside-aperture`, `violated`, `admission-obstructed`
+  or `unsettled`, with its commit and its Ambyte observation (value or failure,
+  reads, charge, canonical bytes and their SHA-256).
+- `bounded-read-tick` runs one tick over the session's pending work and reports
+  it. Pending work is the reads that stayed `unsettled` and the reads refused at
+  admission (`admission-obstructed`, for example `SemanticBudgetExceeded`),
+  which Echo evaluates again on each tick. Both count against the 64-read
+  window until they settle or the session's WAL is abandoned, so a session
+  whose window fills with obstructed reads must be opened under a new key.
+- `bounded-read-outcome` answers a submission's outcome and remembers it as
+  pending if it is not terminal. After the host process is restarted over the
+  same WAL directory and the session is opened again, a committed or failed
+  read returns the same commit and observation. An admission obstruction is
+  transient: Echo restores undecided work as pending on recovery, so the same
+  id is `unsettled` until `bounded-read-tick` publishes the obstruction again.
+- `bounded-read-close` frees a session. Its WAL stays, so opening the key again
+  recovers its settled outcomes.
+
+The host's ceilings are constants in `native/jedit-echo-host/src/bounded_read/limits.rs`:
+a request line of 8 MiB (read in bounded chunks and discarded past the limit,
+answered `frame-too-large` with the request's id), a package of 65,536 bytes
+(Echo's retained host limit), an atom of 1,048,577 bytes (`M + 1`, so that
+`too_large` is testable) and 2,097,154 atom bytes per session, 64 facts, 8
+open sessions, 16 nodes per aperture, 64 reads per request and pending, and
+Echo's retained execution ceilings (1,048,576 steps, 16,777,216 allocated
+bytes, 8,388,608 output bytes, 64 reads, 1,048,576 read bytes).
 
 The host calls only Echo's public entry points: package admission and
 installation, `install_bounded_read_admission_v1`, the Action envelope,
