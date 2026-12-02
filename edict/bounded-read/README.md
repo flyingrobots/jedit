@@ -94,8 +94,10 @@ over stdin and stdout, spoken by the TypeScript adapter
 line of JSON that begins exactly `{"requestId":<digits>,` (no whitespace, the
 id first; the adapter always writes it so). The host answers a line that does
 not begin so as `invalid-protocol-request` with request id 0, which the adapter
-hands to its oldest pending request, and an oversized line the same way, with
-`frame-too-large`; a line that begins correctly but does not decode (a negative
+hands to its oldest pending request. An oversized line is answered
+`frame-too-large` with its own `requestId` when its retained prefix (the first
+512 bytes) begins as the contract requires, and with id 0 only when it does
+not; a line that begins correctly but does not decode (a negative
 budget, say) is answered with its own id. The adapter refuses a semantic budget
 that is not a non-negative safe integer before sending. Five requests:
 
@@ -149,7 +151,7 @@ and `echo_operation_bounded_read_observation_v1`. Each session has its own
 worldline and filesystem WAL under the host's WAL directory.
 
 After the chain has checked the package it builds the host and the adapter and
-runs `tests/bounded-read-host.spec.mjs` through that adapter. Each W9 case below
+runs `tests/bounded-read-host-{cases,bounds,recovery}.spec.mjs` through that adapter. Each W9 case below
 is asserted against the Ambyte specification (Appendix A.1, Table 15) and
 `ambyte-tariff/2`, with `U = 1,048,584`:
 

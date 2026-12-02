@@ -16,7 +16,7 @@
 // The pins are the ReplaceRange toolchain lock's, so one relock moves both
 // applications. Prints `JEDIT_BOUNDED_READ_PACKAGE_OK <sha256>`, then runs
 // Jim's bounded read through Jim's product host on that package
-// (tests/bounded-read-host.spec.mjs), which prints
+// (tests/bounded-read-host-*.spec.mjs), which prints
 // `JEDIT_BOUNDED_READ_HOST_OK` once per case.
 
 import assert from "node:assert/strict";
@@ -268,7 +268,7 @@ const HOST_CASES = Object.freeze([
  * Runs Jim's bounded read through Jim's product host on the package this
  * build compiled: it builds the host binary (`native/jedit-echo-host`, with
  * its own Echo pin) and the TypeScript adapter the editor uses, then runs
- * `bounded-read-host.spec.mjs`, which speaks the host's JSON-lines protocol
+ * the `bounded-read-host-*.spec.mjs` specs, which speak the host's JSON-lines protocol
  * through that adapter. Returns the spec's output once every case reported.
  * Without CARGO_TARGET_DIR it builds inside the private tree.
  */
@@ -288,9 +288,18 @@ export function runHostSpec({ applicationRoot, buildRoot, packagePath, toolchain
     "-p", path.join(projectRoot, "tsconfig.json"), "--outDir", dist,
   ], { cwd: projectRoot });
   writeFileSync(path.join(dist, "package.json"), '{ "type": "module" }\n');
-  const output = run(process.execPath, [
-    "--test", path.join(applicationRoot, "tests", "bounded-read-host.spec.mjs"),
+  // The session's pending bookkeeping, which the protocol cannot reach (a
+  // read accepted but not ticked): the host crate's tests that need the package.
+  run("cargo", [
+    `+${toolchain}`, "test", "--locked", "--manifest-path",
+    path.join(projectRoot, "native", "jedit-echo-host", "Cargo.toml"), "--lib", "--", "--ignored", "bounded_read",
   ], {
+    cwd: projectRoot,
+    timeout: RUNTIME_TIMEOUT_MS,
+    env: { CARGO_TARGET_DIR: targetDirectory, JEDIT_BOUNDED_READ_PACKAGE: packagePath },
+  });
+  const specs = ["cases", "bounds", "recovery"].map((name) => path.join(applicationRoot, "tests", `bounded-read-host-${name}.spec.mjs`));
+  const output = run(process.execPath, ["--test", ...specs], {
     cwd: projectRoot,
     timeout: RUNTIME_TIMEOUT_MS,
     env: {

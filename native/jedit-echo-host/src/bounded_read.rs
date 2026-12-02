@@ -11,6 +11,8 @@
 mod fixture;
 pub mod limits;
 mod report;
+#[cfg(test)]
+mod tests;
 mod wire;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -190,6 +192,10 @@ impl BoundedReadSessions {
         if halted.is_none() {
             halted = session.tick();
         }
+        // The tick decided what it decided for every pending read, not only
+        // the ones just accepted: bring them all up to date.
+        let pending: Vec<[u8; 32]> = session.pending.iter().copied().collect();
+        session.settled(&pending, None);
         Ok(session.settled(&accepted, halted))
     }
 

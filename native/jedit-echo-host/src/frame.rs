@@ -98,7 +98,7 @@ mod tests {
     #[test]
     fn a_line_over_the_limit_is_discarded_and_names_its_request() {
         let mut input = b"{\"requestId\":42,\"pad\":\"".to_vec();
-        input.extend(std::iter::repeat(b'x').take(100_000));
+        input.extend(std::iter::repeat_n(b'x', 100_000));
         input.extend_from_slice(b"\"}\nok\n");
         assert_eq!(
             frames(&input, 1024),
