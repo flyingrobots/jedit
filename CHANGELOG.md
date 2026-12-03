@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Cut the authored ReplaceRange's static bound from 422,569,326 to
+  316,539,102 steps and from 266,680,880 to 190,891,987 allocated bytes
+  (echo#1123, measured with the echo#1124 harness). Emission removes
+  repeated ids with a per-kind, segmented scan instead of the 144-by-144
+  one; a fresh branch's id and write use its own atom bound; the node writes
+  loop over leaves and branches separately; and the fresh-node walk runs
+  257 rounds instead of 512. Two schema-2 additions put equal content inside
+  the envelope, so a proposal that ensured a node twice would fail them.
+
 - Started the authored schema-2 persistent-rope `ReplaceRange` (#296).
   `edict/replace-range/src/rope/` adds generated octet tables and a
   canonical-CBOR atom codec with exact decoding, the schema-2 identity

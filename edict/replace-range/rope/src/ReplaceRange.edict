@@ -2,11 +2,11 @@ package jedit.text.replace_range@2;
 
 use lawpack jedit.text@2 digest "sha256:726c52efd0707571fc8b63719f08ea5ae552215341dff451a28734a2b3e5f3ca" as text;
 use target echo.dpo@2 digest "sha256:7cadb97e7e2d3f586f3e16ebfe5b357346a33a4e27f3beeb63f0b8889835cc50" as echo;
-use module jedit.text.codec@1 digest "sha256:1510fea37ca4cf23cc8a74f17328f04c6461c2173e0b541ba9734148befc2198" as codec;
+use module jedit.text.codec@1 digest "sha256:31bb25521604d0642c6acb8bae97dd9d130f330f9910fad82aeee96c1c65cefd" as codec;
 use module jedit.text.identity@1 digest "sha256:5a9c36eddade979810be7c2806bbf5eae43c69b7a8eda598152309e4c6b54011" as ids;
-use module jedit.text.closure@1 digest "sha256:643c540febac25226594faaaaf5eca5280ff16e72c30e10b3675c25708985a90" as closure;
-use module jedit.text.proposal@1 digest "sha256:2758d99a7b84fc67ef262649a6cfdda9186f3ef72296908a54d81983918ed347" as proposal;
-use module jedit.text.plan@1 digest "sha256:111a12780aaa57d92d0898b87f66d45965e9c5e5f1c0401c495120cd5068397b" as plan;
+use module jedit.text.closure@1 digest "sha256:c6d379e26d3b84b9abd59495e976ff3666a14d357b56417233e18cdbc9a75caa" as closure;
+use module jedit.text.proposal@1 digest "sha256:e33ba4bbd419c240f0ee3b07fb5ed0dce37fbdfb4ad19a7ebea4c2d7c9b1a961" as proposal;
+use module jedit.text.plan@1 digest "sha256:be7b9ad1811eedc9e3778363a631cdd24bf018859cdef144b49f2b50ff34c31d" as plan;
 
 // The authored persistent-rope ReplaceRange (DL-0159, #296).
 //
@@ -93,15 +93,20 @@ intent replaceRange(input: Input) returns Output
   require p.code != plan.noOp() else text.NoOp;
   require p.code == plan.committed() else text.MalformedRope;
 
-  for index in p.proposal.emitted bounded 144 {
-    let node: text.NodeWrite = proposal.nodeWrite(p.proposal.context, index);
+  // Leaves and branches in separate loops, so a branch's write is not charged
+  // a leaf's atom bound. Echo orders the effects canonically before it
+  // derives the patch, so the loop order is not observable.
+  for index in p.proposal.leaves bounded 16 {
+    let node: text.NodeWrite = proposal.leafWrite(p.proposal.context, index);
     let ensured: text.Written = text.ensureNode(node);
-    if proposal.isBranch(p.proposal.context, index) {
-      let leftEdge: text.EdgeWrite = proposal.childWrite(p.proposal.context, index, false);
-      let leftEnsured: text.Written = text.ensureEdge(leftEdge);
-      let rightEdge: text.EdgeWrite = proposal.childWrite(p.proposal.context, index, true);
-      let rightEnsured: text.Written = text.ensureEdge(rightEdge);
-    }
+  }
+  for index in p.proposal.branches bounded 128 {
+    let node: text.NodeWrite = proposal.branchWrite(p.proposal.context, index);
+    let ensured: text.Written = text.ensureNode(node);
+    let leftEdge: text.EdgeWrite = proposal.childWrite(p.proposal.context, index, false);
+    let leftEnsured: text.Written = text.ensureEdge(leftEdge);
+    let rightEdge: text.EdgeWrite = proposal.childWrite(p.proposal.context, index, true);
+    let rightEnsured: text.Written = text.ensureEdge(rightEdge);
   }
   let headAtom = codec.headAtom(p.head);
   let headId = if p.rooted then ids.rootedHeadId(input.warpId, headAtom, p.rootId, anchor)

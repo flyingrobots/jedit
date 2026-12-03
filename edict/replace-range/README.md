@@ -74,7 +74,8 @@ flat-text source above. They are not yet part of the locked package chain.
   by path copy, joining the siblings they pass), fresh leaves, and
   `freshNodes`. `freshNodes` is a breadth-first walk that lists only the
   fresh nodes reachable from the new root, so nodes a rotation discarded are
-  never emitted.
+  never emitted. The walk runs 257 rounds: the root plus two
+  children for each of at most 128 fresh branches, which form a tree.
 - `Flat.edict` is the flat prefix/suffix candidate: the cut and every join
   it needs in one 88-round fold, one transition per round
   (`tests/flat-cut-model.mts` is its executable model, and
@@ -94,10 +95,16 @@ flat-text source above. They are not yet part of the locked package chain.
   extents, line breaks, heights and balance on every expanded branch.
 - `Proposal.edict` computes ContentAddressV1 ids for every arena node in
   arena order, and emits the normalized proposal over the reachable fresh
-  nodes only. A repeated id with the same atom is emitted once; with a
-  different atom it is a conflict. Slicing never narrows a byte bound, so a
-  fresh atom keeps its largest piece's bound (25,344 bytes). The lawpack's
-  node write admits that bound.
+  nodes only, as two lists: fresh leaves and fresh branches. A repeated id
+  is emitted once, because Echo refuses a node ensured twice; an equal id is
+  equal content of the same kind. The repeat check scans only the kept ids
+  of the node's kind, and the walk is split into nine segments of 16
+  positions so that a scan in segment k runs at most 16k steps (11,264 scan
+  steps in all, against 20,736 for the earlier 144-by-144 scan; echo#1123).
+  A fresh branch's atom is hashed and written at its own 57-byte bound, not
+  a leaf's. Slicing never narrows a byte bound, so a fresh leaf's atom keeps
+  its largest piece's bound (12,941 bytes). The lawpack's node write admits
+  that bound.
 - `Plan.edict` is the pure plan over one closure read. It checks the Head,
   loads the validated arena, and constructs the new tree: the leaf rewrite,
   or join(join(prefix, fromBytes), suffix). It then checks character
@@ -110,7 +117,8 @@ flat-text source above. They are not yet part of the locked package chain.
   canonicalHead, checks the basis, the range order and the replacement,
   reads the Head's anchor, and makes one closure read. It then maps the
   plan's outcome code to its typed obstruction. On success it ensures every
-  fresh node and edge in bounded `for` loops, ensures the new Head with its
+  fresh node and edge in bounded `for` loops (leaves, then branches with
+  their edges; Echo orders effects canonically before derivation), ensures the new Head with its
   root and anchor edges, retargets canonicalHead, and bumps `Buffer.version`
   with a `ReplaceAtom` guarded by Echo's attachment-value digest of the atom
   it read (`echo.dpo@2.attachmentValueDigest`, echo#1011).

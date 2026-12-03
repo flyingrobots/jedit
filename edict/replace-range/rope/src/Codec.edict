@@ -51,7 +51,7 @@ fn leafAtom(bytes: Bytes<max=4096>, lineBreaks: U64) -> Atom {
 fn pieceAtom(bytes: Bytes<max=12905>, lineBreaks: U64) -> Bytes<max=12941> {
   return b"\xa2\x65bytes" + header(64u64, len(bytes)) + bytes + b"\x6alineBreaks" + uint(lineBreaks);
 }
-fn branchAtom(fact: BranchFact) -> Atom {
+fn branchAtom(fact: BranchFact) -> Bytes<max=57> {
   return b"\xa3\x66height" + uint(fact.height) + b"\x6abyteLength" + uint(fact.byteLength)
     + b"\x6alineBreaks" + uint(fact.lineBreaks);
 }

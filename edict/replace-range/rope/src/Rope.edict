@@ -380,6 +380,13 @@ fn freshLeaf(arena: Arena, piece: U64, from: U64, to: U64, breaks: U64) -> Built
 // its reverse lists each node after all of its fresh descendants, which is
 // the order ids are computed in. Nodes a rotation built and then replaced
 // are never visited.
+//
+// The walk runs 2 * 128 + 1 = 257 rounds, the most a tree of at most 128
+// fresh branches can need: the queue starts with the root and each visited
+// fresh branch adds its two children, stored or fresh. The builders never
+// share a fresh node between two parents (each consumes the ropes it
+// joins), so the fresh nodes reachable from the root form a tree. A walk
+// that has not finished in 257 rounds is incomplete, a resource refusal.
 
 type Walk = { arena: Arena, queue: List<U64, max=512>, next: U64, order: List<U64, max=256>, fault: U64 };
 
@@ -404,6 +411,6 @@ type Fresh = { order: List<U64, max=256>, fault: U64 };
 
 fn freshNodes(arena: Arena, root: U64) -> Fresh {
   let start: Walk = { arena, queue: [root], next: 0u64, order: [], fault: ok() };
-  let final = fold(start, walkStep, 512u64);
+  let final = fold(start, walkStep, 257u64);
   return { order: final.order, fault: if final.next == listLen(final.queue) then final.fault else incompleteFault() };
 }
