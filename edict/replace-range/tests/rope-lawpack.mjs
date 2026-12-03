@@ -108,7 +108,8 @@ function footprintLaw(profile) {
   return cbor({
     max_reads: envelope.maxClosureNodes * 2, max_writes: EFFECT_WRITE_CEILING, max_range_edges: envelope.maxClosureNodes * 2,
     atom_types: sortedIds(['Buffer', 'Head', 'Branch', 'Leaf'].map((kind) => profile.atomTypes[kind].id)),
-    read_node_types: sortedIds(nodeIds), range_edge_types: sortedIds(edgeIds),
+    // Derivation reads the Buffer's acceptedHostBasis edge; it is a range, never a write.
+    read_node_types: sortedIds(nodeIds), range_edge_types: sortedIds([...edgeIds, profile.edgeTypes.acceptedHostBasis.id]),
     write_node_types: sortedIds(nodeIds.slice(1)), write_edge_types: sortedIds(edgeIds), portal_owner_types: [],
   });
 }
