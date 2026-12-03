@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Fix ReplaceRange refusing an equal-length replacement that differs before
+  the range's last leaf as ClosureInsufficient (#430). The no-op comparison
+  stops at the first difference; it is now a closure fault only when it stayed
+  equal and fell short of the end. New fixture row
+  `equal-length-differs-in-first-leaf`.
+- Build only the alternative an `if` selects in seven rope helpers
+  (Plan.construct, Proposal.leafBytes and atomOf, Flat joinDown/joinUp,
+  Build compareStepLive and fb2). Static bound 250,899,853 -> 249,823,396
+  steps and 174,230,163 -> 173,660,515 bytes; a one-leaf edit's runtime
+  charge 537,218 -> 453,583 steps.
+
 - Cut the authored ReplaceRange's static bound from 318,495,046 to
   250,899,782 steps and from 192,599,123 to 174,230,099 allocated bytes.
   The closure selector decoded both the Branch and the Leaf fact of every
