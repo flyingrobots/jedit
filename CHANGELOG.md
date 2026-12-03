@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- ReplaceRange's edit schedule expands the edited range only for a genuine
+  no-op (#432 item 2, first cut). Both builders find the witness first and,
+  when a byte differs, leave out the range rows, which the comparison never
+  reaches. Outcomes are identical on all harness cases; runtime steps on
+  `equal-length-spans-interior-branches` fall 1,673,217 -> 1,537,309 (total
+  20,906,774 -> 20,770,866). The static bound (62,392,118 steps) and the
+  large-document input sizes are unchanged: those edits have no interior
+  range rows. The measurement script is now
+  `measure/replace-range/large-documents.mts`.
+
 - Jim builds the ReplaceRange edit schedule itself (#432, R5):
   `rope::edit_schedule` in the native host walks the schema-2 rope rows in
   Echo's graph store and writes the canonical invocation input. On all 62
