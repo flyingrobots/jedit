@@ -91,13 +91,30 @@ flat-text source above. They are not yet part of the locked package chain.
   with its path copy, and the equal-length no-op comparison. Leaf bytes stay
   outside the arena: a stored leaf's are its closure row, and a fresh leaf
   names the replacement or the rewritten leaf.
-- `Closure.edict` holds the closure-read selector and the arena it yields.
-  The selector expands the boundary paths, both outer spines of each
-  sibling off those paths (a join's descent depth is unknown at read time),
-  and the no-op range. It never selects leaves, so occurrence k's children
-  are edge rows 2k and 2k + 1. Loading decodes and types every row,
-  identity-checks every node whose outgoing edges are known, and then checks
-  extents, line breaks, heights and balance on every expanded branch.
+- `Closure.edict` holds the checked edit schedule, version 1 (#432,
+  rope-pains §6d Q2). Jim sends the schedule in the invocation input, and
+  the intent reads no tree. The schedule lists unique node rows, the
+  occurrences of those rows in the arena as (parent occurrence, slot, row)
+  edge rows, and the expanded occurrences: occurrence 0 is the Head, and
+  the k-th expanded branch's children are edge rows 2k - 1 and 2k. A
+  `verifyStep` fold checks every branch row by content address over its
+  atom and its stated child ids, every leaf row over its whole atom, and
+  each expanded occurrence's children against the parent's stated ids and
+  slots. It refuses a schedule whose edge rows are not the root plus two
+  per expanded occurrence, or that lists an unused occurrence. `checkStep`
+  then checks extents, line breaks, heights and balance on every expanded
+  branch. Nothing outside the named rows is checked or searched for: a
+  walk that needs a row the schedule did not expand is a closure fault
+  (ClosureInsufficient), and an unknown version refuses the same way. The
+  schedule builder is `tests/support/replace-range-schema-2/edit-schedule.mts`.
+  It expands what the retired closure selector did: the boundary paths, both
+  outer spines of each sibling off them, and the no-op range.
+- The equal-length witness: the schedule may name an offset in
+  [start, end) whose basis byte differs from the replacement's. If that
+  byte, read from a scheduled leaf, does differ, the edit is not a no-op and
+  the comparison is skipped. A missing, out-of-range or equal-byte witness
+  proves nothing, so the bounded comparison decides, and only the
+  comparison reports NoOp.
 - `Proposal.edict` computes ContentAddressV1 ids for every arena node in
   arena order, and emits the normalized proposal over the reachable fresh
   nodes only, as two lists: fresh leaves and fresh branches. A repeated id
@@ -110,17 +127,17 @@ flat-text source above. They are not yet part of the locked package chain.
   a leaf's. Slicing never narrows a byte bound, so a fresh leaf's atom keeps
   its largest piece's bound (12,941 bytes). The lawpack's node write admits
   that bound.
-- `Plan.edict` is the pure plan over one closure read. It checks the Head,
+- `Plan.edict` is the pure plan over one checked edit schedule. It checks the Head,
   loads the validated arena, and constructs the new tree: the leaf rewrite,
   or join(join(prefix, fromBytes), suffix). It then checks character
   boundaries and the no-op, counts the counters, and builds the proposal.
-  Its outcome code follows the documented check precedence. The closure now
-  starts at the basis Head and follows root, left and right edges, so the
-  Head row and an empty Head need no separate read.
+  Its outcome code follows the documented check precedence. The schedule
+  starts at the basis Head, so the Head row and an empty Head need no
+  separate read.
 - `ReplaceRange.edict` is the effect intent, built by
   `rope/edict.application.json`. It reads the Buffer atom and its
   canonicalHead, checks the basis, the range order and the replacement,
-  reads the Head's anchor, and makes one closure read. It then maps the
+  reads the Head's anchor, and refuses an unknown schedule version. It then maps the
   plan's outcome code to its typed obstruction. On success it ensures every
   fresh node and edge in bounded `for` loops (leaves, then branches with
   their edges; Echo orders effects canonically before derivation), ensures the new Head with its
@@ -214,9 +231,9 @@ Against Echo main `93684efd`'s provider, the whole plan compiles to Core and
 Target IR, and the provider lowerer then fails with "provider guest resource
 growth was denied". The modules pin Echo main `1e0228f2`'s `echo.dpo@2` profile (`7cadb97e…`).
 
-The arena is split into a read-only stored list (at most 256 closure nodes)
+The arena is split into a read-only stored list (at most 256 schedule positions)
 and two small fresh lists (16 leaves and 128 branches). Folds append only
-to the fresh lists. Leaf bytes are decoded from closure rows when needed.
+to the fresh lists. Leaf bytes are decoded from schedule rows when needed.
 Fresh ids are computed over the fresh lists only. The proposal lists the
 arena indexes to emit, deduplicated by id, and the intent builds each write
 inside its loop. A ContentAddressV1 id commits to the node type, the atom and
