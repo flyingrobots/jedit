@@ -143,10 +143,55 @@ export function mountJimBrowser(
     runCmds(nextCmds);
   };
 
+  const pulseListeners = new Set<(dt: number) => void>();
+  let rafId = 0;
+  let lastFrameMs = performance.now();
+
+  const stepPulse = (now: number) => {
+    if (stopped) return;
+    const dt = Math.min(0.1, Math.max(0, (now - lastFrameMs) / 1000));
+    lastFrameMs = now;
+    if (pulseListeners.size > 0) {
+      for (const listener of pulseListeners) {
+        listener(dt);
+      }
+      rafId = window.requestAnimationFrame(stepPulse);
+    } else {
+      rafId = 0;
+    }
+  };
+
+  const capabilities = {
+    onPulse: (cb: (dt: number) => void) => {
+      pulseListeners.add(cb);
+      if (!rafId && !stopped) {
+        lastFrameMs = performance.now();
+        rafId = window.requestAnimationFrame(stepPulse);
+      }
+      return {
+        dispose: () => {
+          pulseListeners.delete(cb);
+        },
+      };
+    },
+    sleep: (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms)),
+    now: () => performance.now(),
+  };
+
   const runCmds = (cmdList: readonly unknown[]) => {
     for (const cmd of cmdList) {
       if (typeof cmd === 'function') {
-        void Promise.resolve((cmd as () => unknown)()).then((out) => {
+        const emit = (msg: unknown) => {
+          if (msg && typeof msg === 'object' && 'type' in msg) {
+            dispatch(msg as Parameters<typeof runtime.update>[0]);
+          }
+        };
+        void Promise.resolve(
+          (cmd as (emitFn: (msg: unknown) => void, caps: typeof capabilities) => unknown)(
+            emit,
+            capabilities,
+          ),
+        ).then((out) => {
           if (out && typeof out === 'object' && 'type' in out) {
             dispatch(out as Parameters<typeof runtime.update>[0]);
           }
@@ -177,6 +222,11 @@ export function mountJimBrowser(
     paint,
     stop(): void {
       stopped = true;
+      pulseListeners.clear();
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       canvas.removeEventListener('keydown', onKeyDown);
     },
   };
