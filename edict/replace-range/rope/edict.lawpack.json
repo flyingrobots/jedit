@@ -505,6 +505,26 @@
                   "input": [
                     "nodeId"
                   ]
+                },
+                "sub": {
+                  "const": "888e7a21b61991786e03ce126175ab097a9146183afbb454e2de12c6c63ab775"
+                }
+              },
+              {
+                "mode": "read",
+                "warp": {
+                  "input": [
+                    "warpId"
+                  ]
+                },
+                "class": "outgoingRange",
+                "local": {
+                  "input": [
+                    "nodeId"
+                  ]
+                },
+                "sub": {
+                  "const": "02443815798ab1c21df3b8970d6c0fd13f5fd8b49cffc7accb7674db4644686e"
                 }
               }
             ]
