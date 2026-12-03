@@ -192,10 +192,9 @@ function isOutsideSurface(position: number, limit: number): boolean {
 
 function readFlyingRobotsLogoSource(): string {
   try {
-    const getBuiltin = (process as unknown as { getBuiltinModule?: (id: string) => unknown })?.getBuiltinModule;
-    const fs = getBuiltin?.('node:fs') as { existsSync: (p: URL) => boolean; readFileSync: (p: URL | string, enc: string) => string } | undefined;
-    const path = getBuiltin?.('node:path') as { join: (...parts: string[]) => string } | undefined;
-    if (fs && path) {
+    if (typeof process !== 'undefined' && typeof process.getBuiltinModule === 'function') {
+      const fs = process.getBuiltinModule('node:fs');
+      const path = process.getBuiltinModule('node:path');
       const distUrl = new URL(FLYINGROBOTS_LOGO_FILE_NAME, import.meta.url);
       if (fs.existsSync(distUrl)) {
         return fs.readFileSync(distUrl, UTF8_ENCODING);

@@ -22,21 +22,24 @@ export function posixJoin(...parts: readonly string[]): string {
   return normalizePosix(joined || '.');
 }
 
-export function normalizePosix(filePath: string): string {
-  const absolute = filePath.startsWith('/');
-  const segments = filePath.split('/');
-  const stack: string[] = [];
-  for (const seg of segments) {
-    if (!seg || seg === '.') continue;
-    if (seg === '..') {
-      if (stack.length > 0 && stack[stack.length - 1] !== '..') stack.pop();
-      else if (!absolute) stack.push('..');
-    } else {
-      stack.push(seg);
-    }
+function applySegment(stack: string[], seg: string, mode: 'absolute' | 'relative'): void {
+  if (!seg || seg === '.') return;
+  if (seg !== '..') {
+    stack.push(seg);
+    return;
   }
-  const res = (absolute ? '/' : '') + stack.join('/');
-  return res || (absolute ? '/' : '.');
+  if (stack.length > 0 && stack[stack.length - 1] !== '..') stack.pop();
+  else if (mode === 'relative') stack.push('..');
+}
+
+export function normalizePosix(filePath: string): string {
+  const mode = filePath.startsWith('/') ? 'absolute' : 'relative';
+  const stack: string[] = [];
+  for (const seg of filePath.split('/')) {
+    applySegment(stack, seg, mode);
+  }
+  const res = (mode === 'absolute' ? '/' : '') + stack.join('/');
+  return res || (mode === 'absolute' ? '/' : '.');
 }
 
 export function posixIsAbsolute(filePath: string): boolean {

@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWebFileSystem } from '../src/adapters/web/web-filesystem.js';
-import { createWebEchoHost } from '../src/adapters/web/web-echo-host.js';
+import { createWebFileSystem } from '../dist/adapters/web/web-filesystem.js';
+import { createWebEchoHost } from '../dist/adapters/web/web-echo-host.js';
 
 describe('web adapters', () => {
   it('persists writable files to storage and protects read-only files', () => {

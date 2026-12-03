@@ -8,7 +8,6 @@ import {
   GraftProjectionSources,
   type GraftSessionPort,
 } from '../../ports/graft-session.js';
-import type { JimSettingsPort } from '../../ports/jim-settings.js';
 import type { PreviewHighlighter, SourceHighlighter } from '../../ports/source-highlighter.js';
 import { createWorkspaceProductionTextSession } from '../workspace-production-text-session.js';
 import {
@@ -25,19 +24,18 @@ import type { WebFileSystemBundle } from './web-filesystem.js';
 
 export type WebWorkspaceRuntimeDependencies = Parameters<typeof createWorkspaceRuntime>[0];
 
-export function createWebWorkspaceDependencies(options: {
+export interface WebWorkspaceDependenciesOptions {
   readonly fsBundle: WebFileSystemBundle;
   readonly initialColumns: number;
   readonly initialRows: number;
   readonly initialWorkingDirectory: string;
   readonly onBufferChanged?: (projectionPath: string | null, text: string) => void;
-}): WebWorkspaceRuntimeDependencies {
-  const nowMs = () => Date.now();
+}
+
+function createWebFooterPreferences(): FooterPreferencesPort {
   let layout: FooterLayout = FOOTER_LAYOUT.Focused;
   let filepathStyle: FilepathStyle = FILEPATH_STYLE.GitRoot;
-  let leaderKey = LeaderKey.Default;
-
-  const footerPreferences: FooterPreferencesPort = {
+  return {
     loadLayout: () => layout,
     saveLayout: (next) => {
       layout = next;
@@ -49,64 +47,109 @@ export function createWebWorkspaceDependencies(options: {
       return { ok: true };
     },
   };
+}
 
-  const jimSettings: JimSettingsPort = {
+function createWebGraftAdapters(): {
+  readonly graftDiagnostics: GraftDiagnosticsPort;
+  readonly graftSession: GraftSessionPort;
+} {
+  return {
+    graftDiagnostics: {
+      loadDiagnostics: async () => ({
+        title: 'Web Runtime',
+        summary: 'Running in browser via @flyingrobots/bijou-web',
+        rows: [{ label: 'Echo Host', value: 'in-memory TS', status: GRAFT_DIAGNOSTIC_STATUS.Ok }],
+      }),
+      failedDiagnostics: (req) => ({ title: 'Web Runtime', summary: req.message, rows: [] }),
+    },
+    graftSession: {
+      loadGraftInfo: async (req) => ({
+        path: req.filePath,
+        relativePath: req.filePath,
+        dirty: req.dirty,
+        projectionSource: GraftProjectionSources.LiveBuffer,
+        projectionPosture: GraftProjectionPostures.Current,
+        outlineItems: [],
+        changeLines: [],
+        edictCoreProjection: { state: GraftProjectionSlotStates.NotRequested, summaryLines: [] },
+        echoTargetIrProjection: { state: GraftProjectionSlotStates.NotRequested, summaryLines: [] },
+      }),
+      failedGraftInfo: (req) => ({
+        path: req.filePath,
+        relativePath: req.filePath,
+        dirty: req.dirty,
+        projectionSource: GraftProjectionSources.Unavailable,
+        projectionPosture: GraftProjectionPostures.Unavailable,
+        outlineItems: [],
+        changeLines: [],
+        error: req.message,
+      }),
+      closeConnection: async () => {},
+    },
+  };
+}
+
+function createWebProfiler(nowMs: () => number): WebWorkspaceRuntimeDependencies['profiler'] {
+  return {
+    nowMs,
+    memoryUsage: () => ({
+      rssBytes: 0,
+      heapUsedBytes: 0,
+      heapTotalBytes: 0,
+      externalBytes: 0,
+      arrayBuffersBytes: 0,
+    }),
+    beginTrace: async () => ({
+      filePath: 'web-memory',
+      append: async () => {},
+      close: async () => {},
+    }),
+    appendTraceFrame: async () => {},
+    endTrace: async () => {},
+  };
+}
+
+function buildInitialWebModel(
+  options: WebWorkspaceDependenciesOptions,
+  footerPreferences: FooterPreferencesPort,
+  nowMs: () => number,
+): WebWorkspaceRuntimeDependencies['initialModel'] {
+  return {
+    gitRoot: options.initialWorkingDirectory,
+    entries: options.fsBundle.fileSystem.loadEntries(options.initialWorkingDirectory),
+    searchRoot: options.initialWorkingDirectory,
+    jeditTheme: resolveInitialJeditTheme(undefined),
+    i18n: new BijouI18nAdapter(),
+    nowMs: nowMs(),
+    footerLayout: footerPreferences.loadLayout(),
+    filepathStyle: footerPreferences.loadFilepaths(),
+  };
+}
+
+function createWebJimSettings() {
+  let leaderKey = LeaderKey.Default;
+  return {
     load: () => ({ leaderKey }),
-    saveLeader: (next) => {
+    saveLeader: (next: typeof leaderKey) => {
       leaderKey = next;
       return undefined;
     },
   };
+}
 
-  const graftDiagnostics: GraftDiagnosticsPort = {
-    loadDiagnostics: async () => ({
-      title: 'Web Runtime',
-      summary: 'Running in browser via @flyingrobots/bijou-web',
-      rows: [{ label: 'Echo Host', value: 'in-memory TS', status: GRAFT_DIAGNOSTIC_STATUS.Ok }],
-    }),
-    failedDiagnostics: (req) => ({
-      title: 'Web Runtime',
-      summary: req.message,
-      rows: [],
-    }),
-  };
-
-  const graftSession: GraftSessionPort = {
-    loadGraftInfo: async (req) => ({
-      path: req.filePath,
-      relativePath: req.filePath,
-      dirty: req.dirty,
-      projectionSource: GraftProjectionSources.LiveBuffer,
-      projectionPosture: GraftProjectionPostures.Current,
-      outlineItems: [],
-      changeLines: [],
-      edictCoreProjection: { state: GraftProjectionSlotStates.NotRequested, summaryLines: [] },
-      echoTargetIrProjection: { state: GraftProjectionSlotStates.NotRequested, summaryLines: [] },
-    }),
-    failedGraftInfo: (req) => ({
-      path: req.filePath,
-      relativePath: req.filePath,
-      dirty: req.dirty,
-      projectionSource: GraftProjectionSources.Unavailable,
-      projectionPosture: GraftProjectionPostures.Unavailable,
-      outlineItems: [],
-      changeLines: [],
-      error: req.message,
-    }),
-    closeConnection: async () => {},
-  };
-
+export function createWebWorkspaceDependencies(
+  options: WebWorkspaceDependenciesOptions,
+): WebWorkspaceRuntimeDependencies {
+  const nowMs = () => Date.now();
+  const footerPreferences = createWebFooterPreferences();
+  const { graftDiagnostics, graftSession } = createWebGraftAdapters();
   const highlighter: SourceHighlighter & PreviewHighlighter = {
     highlight: async (input) => ({ path: input.path, partial: false, spans: [] }),
     highlightPreview: async (input) => ({ path: input.path, partial: false, spans: [] }),
   };
-
-  const echoHost = createWebEchoHost(options.onBufferChanged);
-  const productionTextSession = createWorkspaceProductionTextSession(echoHost);
-
   return {
     footerPreferences,
-    jimSettings,
+    jimSettings: createWebJimSettings(),
     filePreviewSource: options.fsBundle.filePreviewSource,
     initialColumns: options.initialColumns,
     initialRows: options.initialRows,
@@ -114,38 +157,13 @@ export function createWebWorkspaceDependencies(options: {
     fileSystem: options.fsBundle.fileSystem,
     editorFile: options.fsBundle.editorFile,
     graftDiagnostics,
-    productionTextSession,
+    productionTextSession: createWorkspaceProductionTextSession(createWebEchoHost(options.onBufferChanged)),
     graftSession,
     sourceHighlighter: highlighter,
     previewHighlighter: highlighter,
-    profiler: {
-      nowMs,
-      memoryUsage: () => ({
-        rssBytes: 0,
-        heapUsedBytes: 0,
-        heapTotalBytes: 0,
-        externalBytes: 0,
-        arrayBuffersBytes: 0,
-      }),
-      beginTrace: async () => ({
-        filePath: 'web-memory',
-        append: async () => {},
-        close: async () => {},
-      }),
-      appendTraceFrame: async () => {},
-      endTrace: async () => {},
-    },
+    profiler: createWebProfiler(nowMs),
     profileOnStartup: false,
-    initialModel: {
-      gitRoot: options.initialWorkingDirectory,
-      entries: options.fsBundle.fileSystem.loadEntries(options.initialWorkingDirectory),
-      searchRoot: options.initialWorkingDirectory,
-      jeditTheme: resolveInitialJeditTheme(undefined),
-      i18n: new BijouI18nAdapter(),
-      nowMs: nowMs(),
-      footerLayout: footerPreferences.loadLayout(),
-      filepathStyle: footerPreferences.loadFilepaths(),
-    },
+    initialModel: buildInitialWebModel(options, footerPreferences, nowMs),
     nowMs,
     createTimeTickCmd: createWorkspaceTimeTickCmd,
     createNotificationTickCmd: createWorkspaceNotificationTickCmd,

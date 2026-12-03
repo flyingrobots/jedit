@@ -1,5 +1,10 @@
-import { type Surface } from '@flyingrobots/bijou';
+import { type Cell, type Surface } from '@flyingrobots/bijou';
+import { type Cmd, type KeyMsg } from '@flyingrobots/bijou-tui';
 import { createWorkspaceRuntime } from '../app/workspace/runtime.js';
+
+type WorkspaceRuntimeMsg = Parameters<ReturnType<typeof createWorkspaceRuntime>['update']>[0];
+
+type WebCmdCapabilities = Parameters<Cmd<WorkspaceRuntimeMsg>>[1];
 import { createWebFileSystem, type WebStorageLike } from '../adapters/web/web-filesystem.js';
 import { createWebWorkspaceDependencies } from '../adapters/web/web-workspace-deps.js';
 
@@ -12,221 +17,208 @@ export interface MountJimBrowserOptions {
   readonly onSave?: (filePath: string, content: string) => void;
 }
 
+export interface JimBrowserFileOptions {
+  readonly readOnly?: boolean;
+}
+
 export interface JimBrowserHandle {
-  setFile(filePath: string, content: string, options?: { readonly readOnly?: boolean }): void;
+  setFile(filePath: string, content: string, options?: JimBrowserFileOptions): void;
   getFile(filePath: string): string | undefined;
   paint(): void;
   stop(): void;
 }
 
-function toCssColor(color: unknown, fallback?: string): string | undefined {
+const CELL_W = 8.4;
+const CELL_H = 17;
+
+const KEY_MAP: Readonly<Record<string, string>> = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  Enter: 'enter',
+  Escape: 'escape',
+  Backspace: 'backspace',
+  Delete: 'delete',
+  Tab: 'tab',
+  Home: 'home',
+  End: 'end',
+  PageUp: 'pageup',
+  PageDown: 'pagedown',
+};
+
+function toCssColor(color: Cell['fg'], fallback?: string): string | undefined {
   if (typeof color === 'string') return color;
   if (color && typeof color === 'object' && 'hex' in color) {
-    return String((color as { hex: unknown }).hex);
+    return String(color.hex);
   }
   return fallback;
 }
 
-function renderSurfaceToCanvas(
-  surface: Surface,
-  canvas: HTMLCanvasElement,
-  cellW: number,
-  cellH: number,
-): void {
+function drawSurfaceCell(ctx: CanvasRenderingContext2D, cell: Cell, col: number, row: number): void {
+  const x = col * CELL_W;
+  const y = row * CELL_H;
+  const bg = toCssColor(cell.bg);
+  if (bg) {
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, CELL_W + 0.5, CELL_H + 0.5);
+  }
+  if (!cell.empty && cell.char && cell.char !== ' ') {
+    ctx.fillStyle = toCssColor(cell.fg, '#e2e8f0') ?? '#e2e8f0';
+    ctx.fillText(cell.char, x, y + 2);
+  }
+}
+
+function sizeCanvasToSurface(canvas: HTMLCanvasElement, surface: Surface, dpr: number): void {
+  const targetW = Math.max(1, Math.floor(surface.width * CELL_W * dpr));
+  const targetH = Math.max(1, Math.floor(surface.height * CELL_H * dpr));
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+}
+
+function renderSurfaceToCanvas(surface: Surface, canvas: HTMLCanvasElement): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const cssW = surface.width * cellW;
-  const cssH = surface.height * cellH;
-  if (canvas.width !== Math.floor(cssW * dpr) || canvas.height !== Math.floor(cssH * dpr)) {
-    canvas.width = Math.max(1, Math.floor(cssW * dpr));
-    canvas.height = Math.max(1, Math.floor(cssH * dpr));
-  }
+  sizeCanvasToSurface(canvas, surface, dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = '#070a12';
-  ctx.fillRect(0, 0, cssW, cssH);
+  ctx.fillRect(0, 0, surface.width * CELL_W, surface.height * CELL_H);
   ctx.textBaseline = 'top';
   ctx.font = '13px "JetBrains Mono", "SF Mono", ui-monospace, monospace';
-
   for (let row = 0; row < surface.height; row += 1) {
     for (let col = 0; col < surface.width; col += 1) {
-      const cell = surface.get(col, row);
-      const x = col * cellW;
-      const y = row * cellH;
-      const bg = toCssColor(cell.bg);
-      if (bg) {
-        ctx.fillStyle = bg;
-        ctx.fillRect(x, y, cellW + 0.5, cellH + 0.5);
-      }
-      if (!cell.empty && cell.char && cell.char !== ' ') {
-        ctx.fillStyle = toCssColor(cell.fg, '#e2e8f0') ?? '#e2e8f0';
-        ctx.fillText(cell.char, x, y + 2);
-      }
+      drawSurfaceCell(ctx, surface.get(col, row), col, row);
     }
   }
 }
 
-function mapDomKey(event: KeyboardEvent): { key: string; ctrl: boolean; alt: boolean; shift: boolean } {
-  const map: Record<string, string> = {
-    ArrowUp: 'up',
-    ArrowDown: 'down',
-    ArrowLeft: 'left',
-    ArrowRight: 'right',
-    Enter: 'enter',
-    Escape: 'escape',
-    Backspace: 'backspace',
-    Delete: 'delete',
-    Tab: 'tab',
-    Home: 'home',
-    End: 'end',
-    PageUp: 'pageup',
-    PageDown: 'pagedown',
+function mapDomKey(event: KeyboardEvent): KeyMsg {
+  const mapped = KEY_MAP[event.key];
+  const key = mapped ?? (event.key.length === 1 ? event.key : event.key.toLowerCase());
+  return { type: 'key', key, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey };
+}
+
+function createPulseController(isStopped: () => boolean) {
+  const listeners = new Set<(dt: number) => void>();
+  let rafId = 0;
+  let lastFrameMs = performance.now();
+
+  const step = (now: number) => {
+    if (isStopped()) return;
+    const dt = Math.min(0.1, Math.max(0, (now - lastFrameMs) / 1000));
+    lastFrameMs = now;
+    for (const listener of listeners) listener(dt);
+    rafId = listeners.size > 0 ? window.requestAnimationFrame(step) : 0;
   };
+
+  const capabilities: WebCmdCapabilities = {
+    onPulse(cb) {
+      listeners.add(cb);
+      if (!rafId && !isStopped()) {
+        lastFrameMs = performance.now();
+        rafId = window.requestAnimationFrame(step);
+      }
+      return { dispose: () => listeners.delete(cb) };
+    },
+    sleep: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
+  };
+
   return {
-    key: map[event.key] ?? (event.key.length === 1 ? event.key : event.key.toLowerCase()),
-    ctrl: event.ctrlKey,
-    alt: event.altKey,
-    shift: event.shiftKey,
+    capabilities,
+    dispose() {
+      listeners.clear();
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    },
   };
 }
 
-export function mountJimBrowser(
-  container: HTMLElement,
-  options: MountJimBrowserOptions,
-): JimBrowserHandle {
-  const cwd = options.workingDirectory ?? '/workspace';
-  const fsBundle = createWebFileSystem(options.files, {
-    storage: options.storage,
-    onSave: options.onSave,
-  });
-
-  const cellW = 8.4;
-  const cellH = 17;
-  const rect = container.getBoundingClientRect();
-  const cols = Math.max(40, Math.floor((rect.width || 640) / cellW));
-  const rows = Math.max(16, Math.floor((rect.height || 440) / cellH));
-
+function createCanvasElement(container: HTMLElement): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.style.width = '100%';
   canvas.style.height = '100%';
   canvas.style.display = 'block';
   canvas.tabIndex = 0;
   container.replaceChildren(canvas);
+  return canvas;
+}
 
-  const deps = createWebWorkspaceDependencies({
-    fsBundle,
-    initialColumns: cols,
-    initialRows: rows,
-    initialWorkingDirectory: cwd,
-    onBufferChanged: (path, text) => {
-      if (path) options.onChange?.(path, text);
-    },
-  });
+function isSurfaceView(view: ReturnType<ReturnType<typeof createWorkspaceRuntime>['view']>): view is Surface {
+  return typeof view === 'object' && view !== null && 'width' in view && 'height' in view && 'get' in view;
+}
 
-  const runtime = createWorkspaceRuntime(deps);
+function createRuntimeDriver(
+  runtime: ReturnType<typeof createWorkspaceRuntime>,
+  canvas: HTMLCanvasElement,
+) {
   let [model, cmds] = runtime.init();
   let stopped = false;
-
+  const pulse = createPulseController(() => stopped);
   const paint = () => {
     if (stopped) return;
     const view = runtime.view(model);
-    if (view && typeof view === 'object' && 'width' in view && 'height' in view && 'get' in view) {
-      renderSurfaceToCanvas(view as Surface, canvas, cellW, cellH);
-    }
+    if (isSurfaceView(view)) renderSurfaceToCanvas(view, canvas);
   };
-
-  const dispatch = (msg: Parameters<typeof runtime.update>[0]) => {
+  const dispatch = (msg: WorkspaceRuntimeMsg) => {
     if (stopped) return;
     const [nextModel, nextCmds] = runtime.update(msg, model);
     model = nextModel;
     paint();
     runCmds(nextCmds);
   };
-
-  const pulseListeners = new Set<(dt: number) => void>();
-  let rafId = 0;
-  let lastFrameMs = performance.now();
-
-  const stepPulse = (now: number) => {
-    if (stopped) return;
-    const dt = Math.min(0.1, Math.max(0, (now - lastFrameMs) / 1000));
-    lastFrameMs = now;
-    if (pulseListeners.size > 0) {
-      for (const listener of pulseListeners) {
-        listener(dt);
-      }
-      rafId = window.requestAnimationFrame(stepPulse);
-    } else {
-      rafId = 0;
-    }
-  };
-
-  const capabilities = {
-    onPulse: (cb: (dt: number) => void) => {
-      pulseListeners.add(cb);
-      if (!rafId && !stopped) {
-        lastFrameMs = performance.now();
-        rafId = window.requestAnimationFrame(stepPulse);
-      }
-      return {
-        dispose: () => {
-          pulseListeners.delete(cb);
-        },
-      };
-    },
-    sleep: (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms)),
-    now: () => performance.now(),
-  };
-
-  const runCmds = (cmdList: readonly unknown[]) => {
+  const runCmds = (cmdList: readonly Cmd<WorkspaceRuntimeMsg>[]) => {
     for (const cmd of cmdList) {
-      if (typeof cmd === 'function') {
-        const emit = (msg: unknown) => {
-          if (msg && typeof msg === 'object' && 'type' in msg) {
-            dispatch(msg as Parameters<typeof runtime.update>[0]);
-          }
-        };
-        void Promise.resolve(
-          (cmd as (emitFn: (msg: unknown) => void, caps: typeof capabilities) => unknown)(
-            emit,
-            capabilities,
-          ),
-        ).then((out) => {
-          if (out && typeof out === 'object' && 'type' in out) {
-            dispatch(out as Parameters<typeof runtime.update>[0]);
-          }
-        });
-      }
+      void Promise.resolve(cmd(dispatch, pulse.capabilities)).then((out) => {
+        if (typeof out === 'object' && out !== null && 'type' in out) dispatch(out);
+      });
     }
   };
+  paint();
+  runCmds(cmds);
+  return {
+    paint,
+    dispatch,
+    stop() {
+      stopped = true;
+      pulse.dispose();
+    },
+  };
+}
 
+export function mountJimBrowser(container: HTMLElement, options: MountJimBrowserOptions): JimBrowserHandle {
+  const fsBundle = createWebFileSystem(options.files, { storage: options.storage, onSave: options.onSave });
+  const rect = container.getBoundingClientRect();
+  const canvas = createCanvasElement(container);
+  const deps = createWebWorkspaceDependencies({
+    fsBundle,
+    initialColumns: Math.max(40, Math.floor((rect.width || 640) / CELL_W)),
+    initialRows: Math.max(16, Math.floor((rect.height || 440) / CELL_H)),
+    initialWorkingDirectory: options.workingDirectory ?? '/workspace',
+    onBufferChanged: (path, text) => {
+      if (path) options.onChange?.(path, text);
+    },
+  });
+  const driver = createRuntimeDriver(createWorkspaceRuntime(deps), canvas);
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey) return;
     event.preventDefault();
-    const mapped = mapDomKey(event);
-    dispatch({ type: 'key', ...mapped } as unknown as Parameters<typeof runtime.update>[0]);
+    driver.dispatch(mapDomKey(event));
   };
-
   canvas.addEventListener('keydown', onKeyDown);
-  paint();
-  runCmds(cmds);
-
   return {
-    setFile(filePath: string, content: string, fileOpts?: { readonly readOnly?: boolean }): void {
+    setFile(filePath, content, fileOpts) {
       fsBundle.setFile(filePath, content, fileOpts);
-      paint();
+      driver.paint();
     },
-    getFile(filePath: string): string | undefined {
-      return fsBundle.getFile(filePath)?.content;
-    },
-    paint,
-    stop(): void {
-      stopped = true;
-      pulseListeners.clear();
-      if (rafId) {
-        window.cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
+    getFile: (filePath) => fsBundle.getFile(filePath)?.content,
+    paint: driver.paint,
+    stop() {
+      driver.stop();
       canvas.removeEventListener('keydown', onKeyDown);
     },
   };
