@@ -3,8 +3,8 @@ package jedit.text.proposal@1;
 use target echo.dpo@2 digest "sha256:7cadb97e7e2d3f586f3e16ebfe5b357346a33a4e27f3beeb63f0b8889835cc50" as echo;
 use module jedit.text.codec@1 digest "sha256:31bb25521604d0642c6acb8bae97dd9d130f330f9910fad82aeee96c1c65cefd" as codec;
 use module jedit.text.identity@1 digest "sha256:5a9c36eddade979810be7c2806bbf5eae43c69b7a8eda598152309e4c6b54011" as ids;
-use module jedit.text.rope@1 digest "sha256:34cda4d9a571eee82570e9f5496b3e5ba10954d6aa07869c2935e8ebd27a1841" as rope;
-use module jedit.text.closure@1 digest "sha256:c6d379e26d3b84b9abd59495e976ff3666a14d357b56417233e18cdbc9a75caa" as closure;
+use module jedit.text.rope@1 digest "sha256:f7fcda669b53e2d3461c8b0bb3086ab34570b1f1d7b6e3252af5ede1b990010e" as rope;
+use module jedit.text.closure@1 digest "sha256:864ba24f13ae552fbddbc1b90507a4eedaca4dead819b69db66712ebc068ec21" as closure;
 
 // ContentAddressV1 ids for the fresh nodes, and the normalized proposal of
 // the reachable fresh nodes and their edges.
@@ -52,7 +52,10 @@ fn idOf(c: closure.Closure, arena: rope.Arena, known: Ids, i: U64) -> Id {
     else ids.leafType();
 }
 
-fn leafIdStep(s: Hashing) -> Hashing {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn leafIdStep(s: Hashing) -> Hashing { return if !(listLen(s.ids.leaves) < 16u64 && listLen(s.ids.leaves) < listLen(s.arena.leaves)) then s else leafIdStepLive(s); }
+fn leafIdStepLive(s: Hashing) -> Hashing {
   let used = listLen(s.ids.leaves);
   let n = rope.node(s.arena, if used < 16u64 then 256u64 + used else rope.absent());
   let id = echo.contentAddress(s.warp, ids.leafType(), ids.leafAtomType(), atomOf(s.closure, s.pieces, n), []);
@@ -67,7 +70,10 @@ fn branchAtomOf(n: rope.View) -> Bytes<max=57> {
   return codec.branchAtom({ byteLength: n.byteLength, lineBreaks: n.lineBreaks, height: n.height });
 }
 
-fn branchIdStep(s: Hashing) -> Hashing {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn branchIdStep(s: Hashing) -> Hashing { return if !(listLen(s.ids.branches) < 128u64 && listLen(s.ids.branches) < listLen(s.arena.branches)) then s else branchIdStepLive(s); }
+fn branchIdStepLive(s: Hashing) -> Hashing {
   let used = listLen(s.ids.branches);
   let n = rope.view(s.arena, if used < 128u64 then 272u64 + used else rope.absent());
   let edges: List<Outgoing, max=2> = [{ edgeType: ids.leftEdge(), to: idOf(s.closure, s.arena, s.ids, n.left) },
@@ -125,12 +131,18 @@ fn childWrite(x: Context, i: U64, right: Bool) -> EdgeWrite {
 // fresh leaves or the 128 fresh branches the arena holds. The checks total
 // 11,264 scan steps instead of 144 * 144 = 20,736.
 type Seen = { ids: List<Id, max=128>, id: Id, next: U64, found: Bool };
-fn seenStep(s: Seen) -> Seen {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn seenStep(s: Seen) -> Seen { return if s.found || !(s.next < listLen(s.ids)) then s else seenStepLive(s); }
+fn seenStepLive(s: Seen) -> Seen {
   let repeats = s.next < listLen(s.ids) && listAt(s.ids, s.next) == s.id;
   return if s.next < 128u64 then { ids: s.ids, id: s.id, next: s.next + 1u64, found: s.found || repeats } else s;
 }
 type LeafSeen = { ids: List<Id, max=16>, id: Id, next: U64, found: Bool };
-fn leafSeenStep(s: LeafSeen) -> LeafSeen {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn leafSeenStep(s: LeafSeen) -> LeafSeen { return if s.found || !(s.next < listLen(s.ids)) then s else leafSeenStepLive(s); }
+fn leafSeenStepLive(s: LeafSeen) -> LeafSeen {
   let repeats = s.next < listLen(s.ids) && listAt(s.ids, s.next) == s.id;
   return if s.next < 16u64 then { ids: s.ids, id: s.id, next: s.next + 1u64, found: s.found || repeats } else s;
 }
@@ -165,35 +177,59 @@ fn emitWith(s: Emit, id: Id, leaf: Bool, found: Bool) -> Emit {
     else s;
 }
 
-fn emit16(s: Emit) -> Emit {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn emit16(s: Emit) -> Emit { return if s.fault != rope.ok() || !(s.next < listLen(s.order)) then s else emit16Live(s); }
+fn emit16Live(s: Emit) -> Emit {
   let id = currentId(s); let leaf = currentLeaf(s);
   return emitWith(s, id, leaf, if leaf then leafSeen(s, id) else fold(branchStart(s, id), seenStep, 16u64).found);
 }
-fn emit32(s: Emit) -> Emit {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn emit32(s: Emit) -> Emit { return if s.fault != rope.ok() || !(s.next < listLen(s.order)) then s else emit32Live(s); }
+fn emit32Live(s: Emit) -> Emit {
   let id = currentId(s); let leaf = currentLeaf(s);
   return emitWith(s, id, leaf, if leaf then leafSeen(s, id) else fold(branchStart(s, id), seenStep, 32u64).found);
 }
-fn emit48(s: Emit) -> Emit {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn emit48(s: Emit) -> Emit { return if s.fault != rope.ok() || !(s.next < listLen(s.order)) then s else emit48Live(s); }
+fn emit48Live(s: Emit) -> Emit {
   let id = currentId(s); let leaf = currentLeaf(s);
   return emitWith(s, id, leaf, if leaf then leafSeen(s, id) else fold(branchStart(s, id), seenStep, 48u64).found);
 }
-fn emit64(s: Emit) -> Emit {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn emit64(s: Emit) -> Emit { return if s.fault != rope.ok() || !(s.next < listLen(s.order)) then s else emit64Live(s); }
+fn emit64Live(s: Emit) -> Emit {
   let id = currentId(s); let leaf = currentLeaf(s);
   return emitWith(s, id, leaf, if leaf then leafSeen(s, id) else fold(branchStart(s, id), seenStep, 64u64).found);
 }
-fn emit80(s: Emit) -> Emit {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn emit80(s: Emit) -> Emit { return if s.fault != rope.ok() || !(s.next < listLen(s.order)) then s else emit80Live(s); }
+fn emit80Live(s: Emit) -> Emit {
   let id = currentId(s); let leaf = currentLeaf(s);
   return emitWith(s, id, leaf, if leaf then leafSeen(s, id) else fold(branchStart(s, id), seenStep, 80u64).found);
 }
-fn emit96(s: Emit) -> Emit {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn emit96(s: Emit) -> Emit { return if s.fault != rope.ok() || !(s.next < listLen(s.order)) then s else emit96Live(s); }
+fn emit96Live(s: Emit) -> Emit {
   let id = currentId(s); let leaf = currentLeaf(s);
   return emitWith(s, id, leaf, if leaf then leafSeen(s, id) else fold(branchStart(s, id), seenStep, 96u64).found);
 }
-fn emit112(s: Emit) -> Emit {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn emit112(s: Emit) -> Emit { return if s.fault != rope.ok() || !(s.next < listLen(s.order)) then s else emit112Live(s); }
+fn emit112Live(s: Emit) -> Emit {
   let id = currentId(s); let leaf = currentLeaf(s);
   return emitWith(s, id, leaf, if leaf then leafSeen(s, id) else fold(branchStart(s, id), seenStep, 112u64).found);
 }
-fn emit128(s: Emit) -> Emit {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn emit128(s: Emit) -> Emit { return if s.fault != rope.ok() || !(s.next < listLen(s.order)) then s else emit128Live(s); }
+fn emit128Live(s: Emit) -> Emit {
   let id = currentId(s); let leaf = currentLeaf(s);
   return emitWith(s, id, leaf, if leaf then leafSeen(s, id) else fold(branchStart(s, id), seenStep, 128u64).found);
 }

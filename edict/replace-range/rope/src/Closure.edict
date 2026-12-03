@@ -3,7 +3,7 @@ package jedit.text.closure@1;
 use target echo.dpo@2 digest "sha256:7cadb97e7e2d3f586f3e16ebfe5b357346a33a4e27f3beeb63f0b8889835cc50" as echo;
 use module jedit.text.codec@1 digest "sha256:31bb25521604d0642c6acb8bae97dd9d130f330f9910fad82aeee96c1c65cefd" as codec;
 use module jedit.text.identity@1 digest "sha256:5a9c36eddade979810be7c2806bbf5eae43c69b7a8eda598152309e4c6b54011" as ids;
-use module jedit.text.rope@1 digest "sha256:34cda4d9a571eee82570e9f5496b3e5ba10954d6aa07869c2935e8ebd27a1841" as rope;
+use module jedit.text.rope@1 digest "sha256:f7fcda669b53e2d3461c8b0bb3086ab34570b1f1d7b6e3252af5ede1b990010e" as rope;
 
 // The bounded closure read's selector and the arena it yields.
 //
@@ -153,7 +153,10 @@ fn append(s: Load, n: rope.Stored, advance: Bool, fault: U64) -> Load {
     else { closure: s.closure, warp: s.warp, stored: s.stored, k: s.k, fault: rope.capacityFault() };
 }
 
-fn loadStep(s: Load) -> Load {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn loadStep(s: Load) -> Load { return if s.fault != rope.ok() || !(listLen(s.stored) < listLen(s.closure.edges)) then s else loadStepLive(s); }
+fn loadStepLive(s: Load) -> Load {
   let p = listLen(s.stored);
   let source = rowAt(s.closure, p);
   let r = rowOf(s.closure, source);
@@ -186,7 +189,10 @@ fn overflows(arena: rope.Arena, n: rope.Node) -> Bool {
   return !isSome(checkedAdd(l.byteLength, r.byteLength)) || !isSome(checkedAdd(l.lineBreaks, r.lineBreaks));
 }
 
-fn checkStep(s: Check) -> Check {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn checkStep(s: Check) -> Check { return if !(s.fault == rope.ok() && s.next < listLen(s.arena.stored) && s.next < 256u64) then s else checkStepLive(s); }
+fn checkStepLive(s: Check) -> Check {
   let n = rope.node(s.arena, s.next);
   let fault = if !(n.stored && n.expanded) || consistent(s.arena, n) then rope.ok()
     else if overflows(s.arena, n) then rope.overflowFault() else rope.malformedFault();

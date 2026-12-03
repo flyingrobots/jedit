@@ -1,8 +1,8 @@
 package jedit.text.build@1;
 
 use module jedit.text.codec@1 digest "sha256:31bb25521604d0642c6acb8bae97dd9d130f330f9910fad82aeee96c1c65cefd" as codec;
-use module jedit.text.rope@1 digest "sha256:34cda4d9a571eee82570e9f5496b3e5ba10954d6aa07869c2935e8ebd27a1841" as rope;
-use module jedit.text.closure@1 digest "sha256:c6d379e26d3b84b9abd59495e976ff3666a14d357b56417233e18cdbc9a75caa" as closure;
+use module jedit.text.rope@1 digest "sha256:f7fcda669b53e2d3461c8b0bb3086ab34570b1f1d7b6e3252af5ede1b990010e" as rope;
+use module jedit.text.closure@1 digest "sha256:864ba24f13ae552fbddbc1b90507a4eedaca4dead819b69db66712ebc068ec21" as closure;
 
 // Byte-level construction for the persistent ReplaceRange, following
 // tests/support/replace-range-schema-2/rope-build.mts and
@@ -88,7 +88,10 @@ fn locateStop(s: Locate, spanning: Bool, fault: U64) -> Locate {
   return { arena: s.arena, path: s.path, cur: s.cur, start: s.start, end: s.end, spanning, done: true, fault };
 }
 
-fn locateStep(s: Locate) -> Locate {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn locateStep(s: Locate) -> Locate { return if s.done then s else locateStepLive(s); }
+fn locateStepLive(s: Locate) -> Locate {
   let n = rope.node(s.arena, s.cur);
   let leftLength = rope.byteLength(s.arena, n.left);
   return if s.done then s
@@ -165,7 +168,10 @@ fn compareChunk(s: Compare, leaf: LeafBytes, local: U64) -> Compare {
       equal: false, fault: rope.closureFault() };
 }
 
-fn compareStep(s: Compare) -> Compare {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn compareStep(s: Compare) -> Compare { return if s.fault != rope.ok() || !(s.pos < s.end) || !s.equal then s else compareStepLive(s); }
+fn compareStepLive(s: Compare) -> Compare {
   let found = rope.find(s.arena, s.root, s.pos, true);
   let n = rope.node(s.arena, found.leaf);
   let leaf = rowBytes(s.closure, n.source);

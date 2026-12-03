@@ -261,7 +261,10 @@ fn join(arena: Arena, l: U64, r: U64) -> Built {
 type Find = { arena: Arena, cur: U64, offset: U64, after: Bool, done: Bool, fault: U64 };
 type Found = { leaf: U64, local: U64, fault: U64 };
 
-fn findStep(s: Find) -> Find {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn findStep(s: Find) -> Find { return if s.done then s else findStepLive(s); }
+fn findStepLive(s: Find) -> Find {
   let n = view(s.arena, s.cur);
   let leftLength = byteLength(s.arena, n.left);
   let goLeft = if s.after then s.offset < leftLength else s.offset <= leftLength;
@@ -394,7 +397,10 @@ fn enqueue(queue: List<U64, max=512>, item: U64) -> List<U64, max=512> {
   return if listLen(queue) < 512u64 then listAppend(queue, item) else queue;
 }
 
-fn walkStep(s: Walk) -> Walk {
+// An idle round (the loop is finished) returns its state before any other work,
+// so the evaluator charges only the rounds that do work (a fold has no early exit).
+fn walkStep(s: Walk) -> Walk { return if s.fault != ok() || !(s.next < listLen(s.queue)) then s else walkStepLive(s); }
+fn walkStepLive(s: Walk) -> Walk {
   let visit = if s.next < listLen(s.queue) then listAt(s.queue, s.next) else absent();
   let n = view(s.arena, visit);
   let next = if s.next < 512u64 then s.next + 1u64 else s.next;

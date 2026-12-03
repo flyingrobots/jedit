@@ -1,6 +1,6 @@
 package jedit.text.flat@1;
 
-use module jedit.text.rope@1 digest "sha256:34cda4d9a571eee82570e9f5496b3e5ba10954d6aa07869c2935e8ebd27a1841" as rope;
+use module jedit.text.rope@1 digest "sha256:f7fcda669b53e2d3461c8b0bb3086ab34570b1f1d7b6e3252af5ede1b990010e" as rope;
 
 // The flat prefix/suffix candidate: the cut and every join it needs run in one
 // fold, one transition per round, instead of a join fold nested in each cut
