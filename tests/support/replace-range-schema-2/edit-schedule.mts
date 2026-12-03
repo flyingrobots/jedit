@@ -125,12 +125,18 @@ function select(g: Guide, slot: bigint, child: Claim): { expand: boolean; guide:
 }
 
 /** The version-1 schedule for one invocation over one basis graph. */
-export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation): Schedule {
+//
+// `expandRange: false` leaves out the no-op range expansion. Jim never sends
+// such a schedule; a negative case uses it to drop the leaves inside the
+// edited range while keeping the witness (#432 follow-up F-2).
+export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
+  options: { expandRange?: boolean } = {}): Schedule {
   const view = new View(graph, ids);
   const start = BigInt(invocation.startByte);
   const end = BigInt(invocation.endByte);
   const replacement = unhex(invocation.replacementHex);
-  const range = start <= end && end - start === BigInt(replacement.length);
+  const equalLength = start <= end && end - start === BigInt(replacement.length);
+  const range = equalLength && options.expandRange !== false;
   const nodes: ScheduleRow[] = [];
   const index = new Map<string, number>();
   const rowOf = (id: string): number => {
@@ -174,7 +180,7 @@ export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation)
   if (nodes.length > MAX_NODES) throw new Error(`schedule names ${nodes.length} rows, more than ${MAX_NODES}`);
 
   let witness = { given: false, offset: 0n };
-  if (range && start < end) {
+  if (equalLength && start < end) {
     const text = view.text(root);
     if (text !== undefined && end <= BigInt(text.length)) {
       for (let offset = start; offset < end; offset += 1n) {
