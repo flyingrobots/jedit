@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Jim changes one atom through Echo's \`tick_once\`. \`native/jedit-echo-host\`
+  gains \`atom_write\` and the \`jim-atom-write\` binary: Echo's fixed
+  compare-and-set operation is submitted as a WAL-acknowledged Action,
+  committed by one tick, read back, and its receipt's commit, state roots and
+  tick are checked against Echo's history. \`tests/atom_write_recovery.rs\`
+  kills the writer after the acceptance record and after the tick record; a
+  fresh process recovers each, commits exactly once, and reproduces the
+  uninterrupted receipt bytes. \`npm run echo:atom-write:prove\` runs it. This is
+  not an authored effect (flyingrobots/echo#1226, flyingrobots/echo#1227).
+
 - Added the W9 low-`U` mutation run (flyingrobots/echo#1085 option 3) to Jim's
   CI as its own labelled step, and its calibration. It applies a vendored copy
   of Echo's `low-u-guard-unpriced.patch` (source path, Echo commit and SHA-256 in

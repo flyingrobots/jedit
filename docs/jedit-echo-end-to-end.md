@@ -320,3 +320,36 @@ install the pinned package and a grant, submit reads through Echo's public
 admission path, run `tick_once` and return each outcome with its Ambyte
 observation. `edict/bounded-read/README.md` states the requests, the cases and
 what each is asserted against.
+
+## Atom write
+
+`native/jedit-echo-host/src/atom_write.rs` changes one atom through Echo's
+scheduler. The write is Echo's fixed `AnchoredNodeAttachmentCompareAndSet`
+operation: the host admits and installs its package, submits "replace
+`before` with `after`" as an executable-operation Action with
+`submit_intent_with_runtime_wal_ack`, and `tick_once` commits it. The
+report reads the atom back and binds the receipt to the commit: its
+`commit_id` is the tip of Echo's history for the worldline, its
+`state_root_after` is the worldline's state root, its `state_root_before` is
+the root before the write, and its `worldline_tick_after` is the worldline's
+tick.
+
+The `jim-atom-write` binary runs one process step over a filesystem WAL
+directory. `tests/atom_write_recovery.rs` kills the writer with `abort()`
+right after Echo acknowledged a durable WAL record, at two boundaries:
+
+- after the Action's acceptance and before any tick: a fresh process recovers
+  it as pending, one tick commits it, and the result, receipt bytes included,
+  equals an uninterrupted write; a further process applies nothing more;
+- after the tick: a fresh process recovers the commit and its receipt
+  unchanged, and another tick applies nothing.
+
+Repeating the write after its commit is obstructed (`PreconditionMismatch`)
+and leaves the atom and state root unchanged.
+
+This is Echo's fixed operation, not an Ambyte-compiled authored effect. Its
+package's semantic closure names the write's labels, not compiled Jim source.
+Authored-effect Actions cannot commit yet: flyingrobots/echo#1226 (commit and
+receipt) and flyingrobots/echo#1227 (WAL and recovery).
+
+Reproduce: `npm run echo:atom-write:prove` (Echo `1aac89b8f831047137cfc10c0c2dbba7ec8a0b18`).
