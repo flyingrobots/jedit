@@ -35,3 +35,15 @@ test('a node that normal admission would refuse is installed only as a declared 
     }
   }
 });
+
+test('every negative edit schedule builds, differs from its row\'s schedule and names an outcome (#432)', async () => {
+  const { scheduleNegativeCases } = await import('./schedule-negative-cases.mjs');
+  const { runtimeCases } = await import('./runtime-cases.mjs');
+  const correct = new Map(runtimeCases().map((c) => [c.row.id, c.input.inputHex]));
+  const negatives = scheduleNegativeCases();
+  assert.equal(negatives.length, 13);
+  for (const c of negatives) {
+    assert.notEqual(c.input.inputHex, correct.get(c.row.id), `${c.id} changes the schedule`);
+    assert.match(c.expect, /^(Committed|NoOp|ClosureInsufficient|ContentIdentityMismatch)$/);
+  }
+});
