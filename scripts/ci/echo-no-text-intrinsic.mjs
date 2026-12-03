@@ -72,7 +72,8 @@ export function productionText(source, javascript = false) {
       let depth = 1;
       let cursor = index + 2;
       while (cursor < source.length && depth > 0) {
-        if (source.startsWith('/*', cursor)) { depth += 1; cursor += 2; } else if (source.startsWith('*/', cursor)) { depth -= 1; cursor += 2; } else cursor += 1;
+        // Rust block comments nest; JavaScript ones do not.
+        if (!javascript && source.startsWith('/*', cursor)) { depth += 1; cursor += 2; } else if (source.startsWith('*/', cursor)) { depth -= 1; cursor += 2; } else cursor += 1;
       }
       blank(index, cursor);
       index = cursor;

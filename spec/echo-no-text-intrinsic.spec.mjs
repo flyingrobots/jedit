@@ -124,3 +124,7 @@ test('a comment opener inside a single-quoted JavaScript string does not hide co
 test('a cfg(test) item ends at its own semicolon, not one inside brackets', () => {
   assert.deepEqual(forbiddenNames('#[cfg(test)]\nconst NAMES: [&str; 1] = ["rope"];\npub fn ok() {}\n'), []);
 });
+
+test('JavaScript block comments do not nest', () => {
+  assert.deepEqual(forbiddenNames('/* a /* b */\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+});
