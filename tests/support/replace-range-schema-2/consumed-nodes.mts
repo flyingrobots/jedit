@@ -13,50 +13,91 @@
 //   - build.sameBytes: rope.find(pos, after) for each compared chunk, until
 //     the first difference or the end of the range.
 // A branch is opened when any of these descends through it. Every stored node
-// reached is decoded and every opened branch checked by rope-reader.mts, so a
-// malformed node on the consumed paths throws and the caller falls back to
-// the retired selector, keeping today's malformed-input outcomes.
+// reached is decoded and every opened branch's claims are checked (Claims), so
+// a malformed node on the consumed paths makes the caller fall back to the
+// retired selector, keeping today's malformed-input outcomes there.
 import { hex, unhex } from './content-address-v1.mts';
-import { EdgeRecord, GraphState, NodeRecord, RecordingView } from './graph.mts';
-import { RopeReader } from './rope-reader.mts';
-import type { StoredNode } from './rope-reader.mts';
+import { StoredNode } from './rope-reader.mts';
+import type { RopeReader } from './rope-reader.mts';
 import { fromBytes, RopeBuilder } from './rope-build.mts';
-import { MAX_LEAF_BYTES } from './schema-2-facts.mts';
-import type { CaseGraph, Ids, Invocation } from './edit-schedule.mts';
+import { bytesField, decodeFact, MAX_LEAF_BYTES, uintField } from './schema-2-facts.mts';
+import type { CaseEdge, CaseGraph, CaseNode, Ids, Invocation } from './edit-schedule.mts';
 
-// An outgoing index, so a walk over a 16 MiB rope does not scan every edge per read.
-class IndexedGraph extends GraphState {
-  readonly index = new Map<string, EdgeRecord[]>();
-  override putEdge(record: EdgeRecord): void {
-    super.putEdge(record);
-    const key = `${hex(record.from)}/${hex(record.edgeType)}`;
-    this.index.set(key, [...(this.index.get(key) ?? []), record]);
-  }
-  override outgoing(from: Uint8Array, edgeType: Uint8Array): EdgeRecord[] {
-    return [...(this.index.get(`${hex(from)}/${hex(edgeType)}`) ?? [])].sort((l, r) => (hex(l.id) < hex(r.id) ? -1 : 1));
-  }
-}
+class Malformed extends Error {}
 
-export function caseState(graph: CaseGraph): GraphState {
-  const state = new IndexedGraph();
-  for (const n of graph.nodes) state.putNode(new NodeRecord(unhex(n.id), unhex(n.nodeType), unhex(n.atomType), unhex(n.atomHex)));
-  for (const e of graph.edges) state.putEdge(new EdgeRecord(unhex(e.id), unhex(e.from), unhex(e.edgeType), unhex(e.to)));
-  return state;
+// Reads the claims the walk needs, and nothing more: a node's decoded atom,
+// and a branch's single left and right child. A branch is opened only if its
+// claims agree with its children's (byte length and line-break sums, height
+// and balance) and its height is at most 64; a leaf holds 1-4,096 bytes.
+// Anything else is malformed and the caller keeps the retired selector. It
+// hashes nothing: the intent authenticates every scheduled row itself.
+class Claims {
+  readonly nodes: Map<string, CaseNode>;
+  readonly out = new Map<string, CaseEdge[]>();
+  readonly ids: Ids;
+  readonly cache = new Map<string, readonly [StoredNode, StoredNode]>();
+  constructor(graph: CaseGraph, ids: Ids) {
+    this.ids = ids;
+    this.nodes = new Map(graph.nodes.map((node) => [node.id, node]));
+    for (const edge of graph.edges) this.out.set(edge.from, [...(this.out.get(edge.from) ?? []), edge]);
+  }
+
+  child(from: string, edgeType: string): string {
+    const found = (this.out.get(from) ?? []).filter((edge) => edge.edgeType === edgeType);
+    if (found.length !== 1) throw new Malformed(`${from} has ${found.length} ${edgeType} edges`);
+    return found[0]!.to;
+  }
+
+  describe(id: string): StoredNode {
+    const node = this.nodes.get(id);
+    try {
+      if (node?.nodeType === this.ids.branch) {
+        const fields = decodeFact('Branch', unhex(node.atomHex));
+        const metrics = [uintField(fields, 'byteLength'), uintField(fields, 'lineBreaks'), uintField(fields, 'height')] as const;
+        if (metrics[2] < 2n || metrics[2] > 64n) throw new Malformed(`${id} height`);
+        return new StoredNode(unhex(id), false, metrics, new Uint8Array());
+      }
+      if (node?.nodeType === this.ids.leaf) {
+        const fields = decodeFact('Leaf', unhex(node.atomHex));
+        const bytes = bytesField(fields, 'bytes');
+        if (bytes.length === 0 || bytes.length > MAX_LEAF_BYTES) throw new Malformed(`${id} holds ${bytes.length} bytes`);
+        return new StoredNode(unhex(id), true, [BigInt(bytes.length), uintField(fields, 'lineBreaks'), 1n], bytes);
+      }
+    } catch (error) {
+      if (error instanceof Malformed) throw error;
+      throw new Malformed(`${id} does not decode`);
+    }
+    throw new Malformed(`${id} is not a rope node`);
+  }
+
+  expand(branch: StoredNode): readonly [StoredNode, StoredNode] {
+    const id = hex(branch.id);
+    const known = this.cache.get(id);
+    if (known !== undefined) return known;
+    if (branch.isLeaf) throw new Malformed(`${id} is a leaf`);
+    const children = [this.describe(this.child(id, this.ids.left)), this.describe(this.child(id, this.ids.right))] as const;
+    const [left, right] = children;
+    const tallest = left.height > right.height ? left.height : right.height;
+    const skew = left.height - right.height;
+    if (left.byteLength + right.byteLength !== branch.byteLength || left.lineBreaks + right.lineBreaks !== branch.lineBreaks
+      || branch.height !== tallest + 1n || skew > 1n || skew < -1n) throw new Malformed(`${id} disagrees with its children`);
+    this.cache.set(id, children);
+    return children;
+  }
 }
 
 /** The ids of the stored branches the plan opens, or undefined when the consumed paths are malformed. */
-export function consumedBranches(graph: CaseGraph | GraphState, ids: Ids, invocation: Invocation): Set<string> | undefined {
-  const state = graph instanceof GraphState ? graph : caseState(graph);
-  const reader = new RopeReader(new RecordingView(state));
+export function consumedBranches(graph: CaseGraph, ids: Ids, invocation: Invocation): Set<string> | undefined {
+  const reader = new Claims(graph, ids);
   const opened = new Set<string>();
   const open = (node: StoredNode): readonly [StoredNode, StoredNode] => {
     opened.add(hex(node.id));
     return reader.expand(node);
   };
   try {
-    const heads = state.outgoing(unhex(invocation.basisHeadId), unhex(ids.root));
-    if (heads.length !== 1) return heads.length === 0 ? opened : undefined;
-    const root = reader.describe(heads[0]!.to);
+    const roots = (reader.out.get(invocation.basisHeadId) ?? []).filter((edge) => edge.edgeType === ids.root);
+    if (roots.length !== 1) return roots.length === 0 ? opened : undefined;
+    const root = reader.describe(roots[0]!.to);
     const total = root.byteLength;
     const start = BigInt(invocation.startByte);
     const end = BigInt(invocation.endByte);
@@ -66,7 +107,7 @@ export function consumedBranches(graph: CaseGraph | GraphState, ids: Ids, invoca
     const seek = (offset: bigint, after: boolean, quiet: boolean): readonly [StoredNode, bigint] => {
       let [node, local] = [root, offset];
       for (let depth = 0; !node.isLeaf; depth += 1) {
-        if (depth > 16) throw new RangeError('find exceeds the height bound');
+        if (depth > 16) throw new Malformed('find exceeds the height bound');
         const [left, right] = quiet ? reader.expand(node) : open(node);
         const goLeft = after ? local < left.byteLength : local <= left.byteLength;
         [node, local] = goLeft ? [left, local] : [right, local - left.byteLength];
@@ -119,8 +160,9 @@ export function consumedBranches(graph: CaseGraph | GraphState, ids: Ids, invoca
       }
     }
     return opened;
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof Malformed) return undefined;
+    throw error;
   }
 }
 
