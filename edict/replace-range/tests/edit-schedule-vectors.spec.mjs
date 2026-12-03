@@ -77,3 +77,8 @@ test('witness discovery counts each occurrence of a repeated subtree (#434 exter
   assert.deepEqual(witness, { given: true, offset: BigInt(rope.size / 2 + 7) });
   assert.equal(visits, 9);
 });
+
+test('the committed deep-rope vectors match the reference builder (#440)', async () => {
+  const { DEEP_VECTORS, deepVectors, renderDeep } = await import('./edit-schedule-deep-vectors.mjs');
+  assert.equal(readFileSync(DEEP_VECTORS, 'utf8'), renderDeep(await deepVectors()));
+});

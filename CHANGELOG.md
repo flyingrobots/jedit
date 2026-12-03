@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- ReplaceRange fits real-size documents in the 65,536-byte invocation input
+  (#440, comparison (a)). Both schedule builders now expand only the branch
+  occurrences the authored plan opens, instead of both outer spines of every
+  sibling. The schema, content addresses, intent and static bound
+  (62,392,118 steps) are unchanged. The largest complete invocation observed
+  across the envelope script `measure/replace-range/envelope.mts` is 57,496
+  bytes, down from over 200,000, with at most 176 nodes, 187 edges and 94
+  occurrences. New deep-rope vectors hold the Rust builder to the TS one, and
+  three fixture rows (`deep-avl-spanning-rebalance`,
+  `deep-avl-interior-witness`, `repeated-subtrees-spanning-delete`) commit
+  through the real intent.
+
 - ReplaceRange's edit schedule leaves out the edited range when the witness
   lies in a boundary leaf (#432 item 2, first cut). Both builders now find
   the witness locally, seeking to start and stopping at the first

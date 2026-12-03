@@ -16,6 +16,7 @@
 // It decides nothing. A malformed graph gives the schedule the graph has,
 // and the intent's checks decide the outcome.
 import { bytesField, decodeFact, uintField, U64_MAX } from './schema-2-facts.mts';
+import { consumedBranches } from './consumed-nodes.mts';
 
 export const SCHEDULE_VERSION = 1n;
 const MAX_NODES = 256;
@@ -166,7 +167,7 @@ function select(g: Guide, slot: bigint, child: Claim): { expand: boolean; guide:
 // build the retired expanded schedule and to drop the range without a witness
 // (#432 follow-up F-2).
 export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
-  options: { expandRange?: boolean; stats?: { witnessNodes: number } } = {}): Schedule {
+  options: { expandRange?: boolean; stats?: { witnessNodes: number }; consumed?: boolean } = {}): Schedule {
   const view = new View(graph, ids);
   const start = BigInt(invocation.startByte);
   const end = BigInt(invocation.endByte);
@@ -192,7 +193,7 @@ export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
   const occurrences: ScheduleOccurrence[] = [{ edge: 0, node: rowOf(head) }];
   const edges: ScheduleEdge[] = [];
   // Positions waiting to be decided, each with the guide the selector gave it.
-  const queue: { id: string; guide: Guide; expand: boolean }[] = [];
+  const queue: { id: string; guide: Guide; expand: boolean; path: string }[] = [];
   const root = view.child(head, ids.root);
   let witness = { given: false, offset: 0n };
   let boundary = false;
@@ -210,14 +211,22 @@ export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
   // boundary path and never reaches the range rows (#432 item 2, first cut).
   // A witness in an interior leaf still needs the range (#437 review).
   const range = equalLength && (options.expandRange ?? !boundary);
+  // The tightened selection (jedit#440): expand exactly the branches the
+  // plan opens; a malformed consumed path keeps the retired selector.
+  const consumed = (options.consumed ?? true) && options.expandRange === undefined
+    ? consumedBranches(graph, ids, invocation) : undefined;
+  // Decided per occurrence (its path of slots from the root), so a repeated
+  // subtree is expanded only where the plan reaches it.
+  const decide = (path: string, picked: { expand: boolean; guide: Guide }) =>
+    ({ ...(consumed === undefined ? picked : { ...picked, expand: consumed.has(path) }), path });
   if (root !== undefined) {
     const headGuide: Guide = { lo: 0n, hi: U64_MAX, mode: BOUNDARY, start, end, range };
     const decided = select(headGuide, 0n, view.claim(root));
     edges.push({ from: 0, node: rowOf(root), slot: 0 });
-    queue.push({ id: root, ...decided });
+    queue.push({ id: root, ...decide('', decided) });
   }
   for (let p = 0; p < queue.length && edges.length < MAX_EDGES; p += 1) {
-    const { id, guide, expand } = queue[p]!;
+    const { id, guide, expand, path } = queue[p]!;
     if (!expand || occurrences.length >= MAX_OCCURRENCES) continue;
     const k = occurrences.length;
     occurrences.push({ edge: p, node: rowOf(id) });
@@ -225,7 +234,7 @@ export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
       const child = view.child(id, edgeType);
       if (child === undefined) continue;
       edges.push({ from: k, node: rowOf(child), slot: Number(slot) });
-      queue.push({ id: child, ...select(guide, slot, view.claim(child)) });
+      queue.push({ id: child, ...decide(path + (slot === LEFT_SLOT ? 'L' : 'R'), select(guide, slot, view.claim(child))) });
     }
   }
   if (nodes.length > MAX_NODES) throw new Error(`schedule names ${nodes.length} rows, more than ${MAX_NODES}`);
