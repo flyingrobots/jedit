@@ -193,7 +193,7 @@ export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
   const occurrences: ScheduleOccurrence[] = [{ edge: 0, node: rowOf(head) }];
   const edges: ScheduleEdge[] = [];
   // Positions waiting to be decided, each with the guide the selector gave it.
-  const queue: { id: string; guide: Guide; expand: boolean }[] = [];
+  const queue: { id: string; guide: Guide; expand: boolean; path: string }[] = [];
   const root = view.child(head, ids.root);
   let witness = { given: false, offset: 0n };
   let boundary = false;
@@ -215,16 +215,18 @@ export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
   // plan opens; a malformed consumed path keeps the retired selector.
   const consumed = (options.consumed ?? true) && options.expandRange === undefined
     ? consumedBranches(graph, ids, invocation) : undefined;
-  const decide = (id: string, picked: { expand: boolean; guide: Guide }) =>
-    (consumed === undefined ? picked : { ...picked, expand: consumed.has(id) });
+  // Decided per occurrence (its path of slots from the root), so a repeated
+  // subtree is expanded only where the plan reaches it.
+  const decide = (path: string, picked: { expand: boolean; guide: Guide }) =>
+    ({ ...(consumed === undefined ? picked : { ...picked, expand: consumed.has(path) }), path });
   if (root !== undefined) {
     const headGuide: Guide = { lo: 0n, hi: U64_MAX, mode: BOUNDARY, start, end, range };
     const decided = select(headGuide, 0n, view.claim(root));
     edges.push({ from: 0, node: rowOf(root), slot: 0 });
-    queue.push({ id: root, ...decide(root, decided) });
+    queue.push({ id: root, ...decide('', decided) });
   }
   for (let p = 0; p < queue.length && edges.length < MAX_EDGES; p += 1) {
-    const { id, guide, expand } = queue[p]!;
+    const { id, guide, expand, path } = queue[p]!;
     if (!expand || occurrences.length >= MAX_OCCURRENCES) continue;
     const k = occurrences.length;
     occurrences.push({ edge: p, node: rowOf(id) });
@@ -232,7 +234,7 @@ export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
       const child = view.child(id, edgeType);
       if (child === undefined) continue;
       edges.push({ from: k, node: rowOf(child), slot: Number(slot) });
-      queue.push({ id: child, ...decide(child, select(guide, slot, view.claim(child))) });
+      queue.push({ id: child, ...decide(path + (slot === LEFT_SLOT ? 'L' : 'R'), select(guide, slot, view.claim(child))) });
     }
   }
   if (nodes.length > MAX_NODES) throw new Error(`schedule names ${nodes.length} rows, more than ${MAX_NODES}`);

@@ -27,6 +27,11 @@ const VECTORS: &str = include_str!(concat!(
     "/../../contracts/jedit/acceptance/replace-range-schema-2/edit-schedule-v1.vectors.json"
 ));
 
+const DEEP_VECTORS: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../contracts/jedit/acceptance/replace-range-schema-2/edit-schedule-v1.deep-vectors.json"
+));
+
 fn id(value: &Value) -> [u8; 32] {
     hex::decode(value.as_str().expect("hex id"))
         .expect("hex")
@@ -109,6 +114,53 @@ fn jims_builder_writes_the_reference_schedule_for_every_fixture_case() {
             case["id"]
         );
     }
+}
+
+/// Deep ropes (jedit#440): the tightened selection's joins, rotations,
+/// spanning cuts, witnesses and no-op comparisons must match the reference
+/// builder byte for byte (by SHA-256 and length of the whole input).
+#[test]
+fn jims_builder_matches_the_reference_on_deep_ropes() {
+    use sha2::{Digest, Sha256};
+    let fixtures: Value = serde_json::from_str(FIXTURES).expect("fixtures");
+    let deep: Value = serde_json::from_str(DEEP_VECTORS).expect("deep vectors");
+    let profile = &fixtures["profile"];
+    let ty = |group: &str, kind: &str| TypeId(id(&profile[group][kind]["id"]));
+    let types = ScheduleTypes {
+        leaf: ty("nodeTypes", "Leaf"),
+        branch: ty("nodeTypes", "Branch"),
+        root: ty("edgeTypes", "root"),
+        left: ty("edgeTypes", "left"),
+        right: ty("edgeTypes", "right"),
+    };
+    let mut count = 0;
+    for shape in deep["shapes"].as_array().expect("shapes") {
+        let graph = store(profile, &shape["basis"]);
+        for case in shape["cases"].as_array().expect("cases") {
+            let invocation = &case["invocation"];
+            let replacement = hex::decode(invocation["replacementHex"].as_str().unwrap()).unwrap();
+            let edit = ScheduleEdit {
+                buffer_id: NodeId(id(&invocation["bufferId"])),
+                basis_head_id: NodeId(id(&invocation["basisHeadId"])),
+                start_byte: invocation["startByte"].as_str().unwrap().parse().unwrap(),
+                end_byte: invocation["endByte"].as_str().unwrap().parse().unwrap(),
+                replacement: &replacement,
+            };
+            let schedule = edit_schedule(&graph, types, &edit).expect("schedule");
+            let input = encode_input(graph.warp_id(), &edit, &schedule);
+            assert_eq!(
+                (input.len() as u64, hex::encode(Sha256::digest(&input))),
+                (
+                    case["inputBytes"].as_u64().unwrap(),
+                    case["inputSha256"].as_str().unwrap().to_owned()
+                ),
+                "case {}",
+                case["id"]
+            );
+            count += 1;
+        }
+    }
+    assert_eq!(count, 72);
 }
 
 /// A Branch whose children are itself: the witness text walk must stay

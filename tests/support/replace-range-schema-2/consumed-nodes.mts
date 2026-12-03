@@ -25,6 +25,18 @@ import type { CaseEdge, CaseGraph, CaseNode, Ids, Invocation } from './edit-sche
 
 class Malformed extends Error {}
 
+/** A stored node at one occurrence: `path` is its slots from the root, 'L' or 'R' each. */
+class Placed extends StoredNode {
+  readonly path: string;
+  constructor(node: StoredNode, path: string) {
+    super(node.id, node.isLeaf, [node.byteLength, node.lineBreaks, node.height], node.bytes);
+    this.path = path;
+  }
+}
+
+/** The intent's sameBytes fold compares at most this many leaf chunks (Build.edict). */
+const COMPARE_CHUNKS = 64;
+
 // Reads the claims the walk needs, and nothing more: a node's decoded atom,
 // and a branch's single left and right child. A branch is opened only if its
 // claims agree with its children's (byte length and line-break sums, height
@@ -35,7 +47,7 @@ class Claims {
   readonly nodes: Map<string, CaseNode>;
   readonly out = new Map<string, CaseEdge[]>();
   readonly ids: Ids;
-  readonly cache = new Map<string, readonly [StoredNode, StoredNode]>();
+  readonly cache = new Map<string, readonly [Placed, Placed]>();
   constructor(graph: CaseGraph, ids: Ids) {
     this.ids = ids;
     this.nodes = new Map(graph.nodes.map((node) => [node.id, node]));
@@ -70,34 +82,38 @@ class Claims {
     throw new Malformed(`${id} is not a rope node`);
   }
 
-  expand(branch: StoredNode): readonly [StoredNode, StoredNode] {
+  expand(branch: Placed): readonly [Placed, Placed] {
     const id = hex(branch.id);
-    const known = this.cache.get(id);
+    const known = this.cache.get(branch.path);
     if (known !== undefined) return known;
     if (branch.isLeaf) throw new Malformed(`${id} is a leaf`);
-    const children = [this.describe(this.child(id, this.ids.left)), this.describe(this.child(id, this.ids.right))] as const;
+    const children = [new Placed(this.describe(this.child(id, this.ids.left)), `${branch.path}L`),
+      new Placed(this.describe(this.child(id, this.ids.right)), `${branch.path}R`)] as const;
     const [left, right] = children;
     const tallest = left.height > right.height ? left.height : right.height;
     const skew = left.height - right.height;
     if (left.byteLength + right.byteLength !== branch.byteLength || left.lineBreaks + right.lineBreaks !== branch.lineBreaks
       || branch.height !== tallest + 1n || skew > 1n || skew < -1n) throw new Malformed(`${id} disagrees with its children`);
-    this.cache.set(id, children);
+    this.cache.set(branch.path, children);
     return children;
   }
 }
 
-/** The ids of the stored branches the plan opens, or undefined when the consumed paths are malformed. */
+/**
+ * The occurrences (paths from the root) of the stored branches the plan opens, or undefined when the
+ * consumed paths are malformed. A repeated subtree is opened only where the plan reaches it.
+ */
 export function consumedBranches(graph: CaseGraph, ids: Ids, invocation: Invocation): Set<string> | undefined {
   const reader = new Claims(graph, ids);
   const opened = new Set<string>();
-  const open = (node: StoredNode): readonly [StoredNode, StoredNode] => {
-    opened.add(hex(node.id));
+  const open = (node: Placed): readonly [Placed, Placed] => {
+    opened.add(node.path);
     return reader.expand(node);
   };
   try {
     const roots = (reader.out.get(invocation.basisHeadId) ?? []).filter((edge) => edge.edgeType === ids.root);
     if (roots.length !== 1) return roots.length === 0 ? opened : undefined;
-    const root = reader.describe(roots[0]!.to);
+    const root = new Placed(reader.describe(roots[0]!.to), '');
     const total = root.byteLength;
     const start = BigInt(invocation.startByte);
     const end = BigInt(invocation.endByte);
@@ -149,7 +165,7 @@ export function consumedBranches(graph: CaseGraph, ids: Ids, invocation: Invocat
       // sameBytes runs its first chunk for any non-empty range, and on until
       // a difference for an equal-length edit.
       let pos = start;
-      while (pos < end) {
+      for (let chunks = 0; pos < end && chunks < COMPARE_CHUNKS; chunks += 1) {
         const [leaf, local] = find(pos, true);
         const chunk = BigInt(Math.min(leaf.bytes.length - Number(local), Number(end - pos)));
         if (chunk <= 0n) break;

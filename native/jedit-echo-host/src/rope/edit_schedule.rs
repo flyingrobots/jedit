@@ -24,6 +24,8 @@
 
 use std::collections::BTreeMap;
 
+mod consumed;
+
 use warp_core::{AttachmentValue, GraphStore, GraphView, NodeId, TypeId, WarpId};
 
 /// The schedule version this builder writes.
@@ -480,7 +482,7 @@ pub fn edit_schedule<G: RopeRows>(
         node: table.row_of(head),
     }];
     let mut edges: Vec<ScheduleEdge> = Vec::new();
-    let mut queue: Vec<(NodeId, bool, Guide)> = Vec::new();
+    let mut queue: Vec<(NodeId, bool, Guide, String)> = Vec::new();
     let root = view.child(&head, &types.root);
     let mut witness = None;
     let mut boundary = false;
@@ -498,6 +500,15 @@ pub fn edit_schedule<G: RopeRows>(
     // boundary path and never reaches the range rows (#432 item 2, first cut).
     // A witness in an interior leaf still needs the range (#437 review).
     let range = equal_length && !boundary;
+    // The tightened selection (jedit#440): expand exactly the branches the
+    // plan opens; a malformed consumed path keeps the retired selector.
+    let consumed = consumed::consumed_branches(rows, types, head, start, end, edit.replacement);
+    // Decided per occurrence (its slot path from the root), so a repeated
+    // subtree is expanded only where the plan reaches it.
+    let decide = |path: &str, picked: (bool, Guide)| match &consumed {
+        Some(set) => (set.contains(path), picked.1),
+        None => picked,
+    };
     if let Some(root) = root {
         let head_guide = Guide {
             lo: 0,
@@ -507,17 +518,17 @@ pub fn edit_schedule<G: RopeRows>(
             end,
             range,
         };
-        let (expand, guide) = select(&head_guide, 0, view.claim(&root));
+        let (expand, guide) = decide("", select(&head_guide, 0, view.claim(&root)));
         edges.push(ScheduleEdge {
             from: 0,
             node: table.row_of(root),
             slot: 0,
         });
-        queue.push((root, expand, guide));
+        queue.push((root, expand, guide, String::new()));
     }
     let mut p = 0;
     while p < queue.len() && edges.len() < MAX_EDGES {
-        let Some(&(id, expand, guide)) = queue.get(p) else {
+        let Some((id, expand, guide, path)) = queue.get(p).cloned() else {
             break;
         };
         let position = as_u64(p);
@@ -539,8 +550,9 @@ pub fn edit_schedule<G: RopeRows>(
                 node: table.row_of(child),
                 slot: u64::from(slot),
             });
-            let (expand, next) = select(&guide, slot, view.claim(&child));
-            queue.push((child, expand, next));
+            let at = format!("{path}{}", if slot == LEFT_SLOT { 'L' } else { 'R' });
+            let (expand, next) = decide(&at, select(&guide, slot, view.claim(&child)));
+            queue.push((child, expand, next, at));
         }
     }
     if table.nodes.len() > MAX_NODES {
@@ -838,6 +850,26 @@ mod fact {
         match record(atom, &["byteLength", "lineBreaks", "height"])?.as_slice() {
             [Item::Uint(height), Item::Uint(length), Item::Uint(_)] if *height <= 0xff => {
                 Some(*length)
+            }
+            _ => None,
+        }
+    }
+
+    /// A Branch fact's `byteLength`, `lineBreaks` and `height`.
+    pub(super) fn branch_metrics(atom: &[u8]) -> Option<(u64, u64, u64)> {
+        match record(atom, &["byteLength", "lineBreaks", "height"])?.as_slice() {
+            [Item::Uint(height), Item::Uint(length), Item::Uint(breaks)] if *height <= 0xff => {
+                Some((*length, *breaks, *height))
+            }
+            _ => None,
+        }
+    }
+
+    /// A Leaf fact's `bytes` and `lineBreaks`.
+    pub(super) fn leaf_fact(atom: &[u8]) -> Option<(&[u8], u64)> {
+        match record(atom, &["bytes", "lineBreaks"])?.as_slice() {
+            [Item::Bytes(bytes), Item::Uint(breaks)] if bytes.len() <= MAX_LEAF_BYTES => {
+                Some((bytes, *breaks))
             }
             _ => None,
         }
