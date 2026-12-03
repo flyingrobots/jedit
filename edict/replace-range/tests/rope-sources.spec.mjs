@@ -201,3 +201,28 @@ test('the graph schema declares every node and edge type of every fixture basis'
     }
   }
 });
+
+// Echo's derivation also checks every edge it reads at a touched node against
+// the footprint law: acceptedHostBasis must be a readable range, never a write.
+test('the footprint law reads every fixture basis edge type and writes no host basis', async () => {
+  const { Decoder } = await import('cbor-x');
+  const decoder = new Decoder({ mapsAsObjects: false });
+  const artifact = JSON.parse(readFileSync(FIXTURES, 'utf8'));
+  const { profile } = artifact;
+  const hexSet = (list) => new Set(list.map((id) => Buffer.from(id).toString('hex')));
+  for (const file of ['edict.lawpack.json', 'basis-read.lawpack.json']) {
+    const { lawpack } = JSON.parse(readFileSync(path.join(ropeSourceRoot, '..', file), 'utf8'));
+    const config = lawpack.localResources.find((item) => item.name === 'echo-config').value;
+    const law = decoder.decode(Buffer.from(config.footprintLaw.$edictBytes, 'hex'));
+    const ranges = hexSet(law.get('range_edge_types'));
+    const writes = hexSet(law.get('write_edge_types'));
+    for (const row of [...artifact.rows, ...artifact.additions]) {
+      for (const edge of row.basis.edges) {
+        const id = profile.edgeTypes[edge.type].id;
+        assert.ok(ranges.has(id) || writes.has(id), `${file}: ${row.id} edge type ${edge.type} is outside the law`);
+      }
+    }
+    assert.ok(!writes.has(profile.edgeTypes.acceptedHostBasis.id), `${file} may write acceptedHostBasis`);
+    assert.ok(!hexSet(law.get('write_node_types')).has(profile.nodeTypes.HostBasis.id), `${file} may write HostBasis`);
+  }
+});
