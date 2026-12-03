@@ -6,7 +6,8 @@
 //! This builder walks Jim's own schema-2 rope rows in the graph store, from
 //! the basis Head, with the expansion rule of the retired closure selector:
 //! boundary paths, both outer spines of each sibling hanging off a boundary
-//! path, and every branch inside [start, end] of an equal-length edit. The
+//! path, and every branch inside [start, end] of an equal-length edit with no
+//! differing byte (a no-op; #432 item 2). The
 //! walk is breadth-first: arena position `p` is edge row `p`, occurrence 0 is
 //! the Head, and the k-th expanded branch's children are edge rows `2k - 1`
 //! and `2k`. Rows are unique values; a row that occurs twice is one row with
@@ -390,7 +391,8 @@ pub fn edit_schedule<G: RopeRows>(
 ) -> Result<EditSchedule, ScheduleError> {
     let view = View { rows, types };
     let (start, end) = (edit.start_byte, edit.end_byte);
-    let range = start <= end && end.checked_sub(start) == Some(as_u64(edit.replacement.len()));
+    let equal_length =
+        start <= end && end.checked_sub(start) == Some(as_u64(edit.replacement.len()));
     let mut table = Rows {
         view: &view,
         nodes: Vec::new(),
@@ -405,6 +407,24 @@ pub fn edit_schedule<G: RopeRows>(
     let mut edges: Vec<ScheduleEdge> = Vec::new();
     let mut queue: Vec<(NodeId, bool, Guide)> = Vec::new();
     let root = view.child(&head, &types.root);
+    let mut witness = None;
+    if equal_length && start < end {
+        let mut text = Vec::new();
+        if view.text(root, 0, &mut text).is_some() && end <= as_u64(text.len()) {
+            witness = (start..end).find(|&offset| {
+                let old = usize::try_from(offset).ok().and_then(|at| text.get(at));
+                let new = offset
+                    .checked_sub(start)
+                    .and_then(|at| usize::try_from(at).ok())
+                    .and_then(|at| edit.replacement.get(at));
+                old != new
+            });
+        }
+    }
+    // Expand the edited range only for a genuine no-op: once a differing byte
+    // is known, the comparison stops in the first boundary leaf and the range
+    // rows are never read (#432 item 2, first cut).
+    let range = equal_length && witness.is_none();
     if let Some(root) = root {
         let head_guide = Guide {
             lo: 0,
@@ -454,20 +474,6 @@ pub fn edit_schedule<G: RopeRows>(
         return Err(ScheduleError::TooManyRows(table.nodes.len()));
     }
 
-    let mut witness = None;
-    if range && start < end {
-        let mut text = Vec::new();
-        if view.text(root, 0, &mut text).is_some() && end <= as_u64(text.len()) {
-            witness = (start..end).find(|&offset| {
-                let old = usize::try_from(offset).ok().and_then(|at| text.get(at));
-                let new = offset
-                    .checked_sub(start)
-                    .and_then(|at| usize::try_from(at).ok())
-                    .and_then(|at| edit.replacement.get(at));
-                old != new
-            });
-        }
-    }
     Ok(EditSchedule {
         version: SCHEDULE_VERSION,
         nodes: table.nodes,

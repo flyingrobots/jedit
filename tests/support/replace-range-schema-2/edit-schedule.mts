@@ -5,7 +5,8 @@
 // intent reads no tree. This builder walks the basis graph from the basis
 // Head with the same expansion rule the retired closure selector used
 // (boundary paths, both outer spines of each sibling hanging off a boundary
-// path, and every branch inside [start, end] of an equal-length edit), in
+// path, and every branch inside [start, end] of an equal-length edit with no
+// differing byte, that is, a no-op), in
 // breadth-first order: arena position p is edge row p, occurrence 0 is the
 // Head, and the k-th expanded branch's children are edge rows 2k - 1 and 2k.
 // Rows are unique values; a row that occurs twice is one row with two
@@ -126,9 +127,11 @@ function select(g: Guide, slot: bigint, child: Claim): { expand: boolean; guide:
 
 /** The version-1 schedule for one invocation over one basis graph. */
 //
-// `expandRange: false` leaves out the no-op range expansion. Jim never sends
-// such a schedule; a negative case uses it to drop the leaves inside the
-// edited range while keeping the witness (#432 follow-up F-2).
+// The range expansion runs only for a genuine no-op, that is, an
+// equal-length edit with no witness (#432 item 2). `expandRange: true` forces
+// it and `false` forbids it. Jim sends neither; negative cases use them to
+// build the retired expanded schedule and to drop the range without a witness
+// (#432 follow-up F-2).
 export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
   options: { expandRange?: boolean } = {}): Schedule {
   const view = new View(graph, ids);
@@ -136,7 +139,6 @@ export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
   const end = BigInt(invocation.endByte);
   const replacement = unhex(invocation.replacementHex);
   const equalLength = start <= end && end - start === BigInt(replacement.length);
-  const range = equalLength && options.expandRange !== false;
   const nodes: ScheduleRow[] = [];
   const index = new Map<string, number>();
   const rowOf = (id: string): number => {
@@ -159,6 +161,22 @@ export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
   // Positions waiting to be decided, each with the guide the selector gave it.
   const queue: { id: string; guide: Guide; expand: boolean }[] = [];
   const root = view.child(head, ids.root);
+  let witness = { given: false, offset: 0n };
+  if (equalLength && start < end) {
+    const text = view.text(root);
+    if (text !== undefined && end <= BigInt(text.length)) {
+      for (let offset = start; offset < end; offset += 1n) {
+        if (text[Number(offset)] !== replacement[Number(offset - start)]) {
+          witness = { given: true, offset };
+          break;
+        }
+      }
+    }
+  }
+  // Expand the edited range only for a genuine no-op: once a differing byte
+  // is known, the comparison stops in the first boundary leaf and the range
+  // rows are never read (#432 item 2, first cut).
+  const range = equalLength && (options.expandRange ?? !witness.given);
   if (root !== undefined) {
     const headGuide: Guide = { lo: 0n, hi: U64_MAX, mode: BOUNDARY, start, end, range };
     const decided = select(headGuide, 0n, view.claim(root));
@@ -179,18 +197,6 @@ export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
   }
   if (nodes.length > MAX_NODES) throw new Error(`schedule names ${nodes.length} rows, more than ${MAX_NODES}`);
 
-  let witness = { given: false, offset: 0n };
-  if (equalLength && start < end) {
-    const text = view.text(root);
-    if (text !== undefined && end <= BigInt(text.length)) {
-      for (let offset = start; offset < end; offset += 1n) {
-        if (text[Number(offset)] !== replacement[Number(offset - start)]) {
-          witness = { given: true, offset };
-          break;
-        }
-      }
-    }
-  }
   return { version: SCHEDULE_VERSION, nodes, edges, occurrences, witness };
 }
 
@@ -214,7 +220,7 @@ function head(major: number, argument: bigint): number[] {
   throw new Error('argument exceeds u64');
 }
 
-function compare(left: number[], right: number[]): number {
+function compare(left: readonly number[], right: readonly number[]): number {
   for (let i = 0; i < Math.min(left.length, right.length); i += 1) if (left[i] !== right[i]) return left[i]! - right[i]!;
   return left.length - right.length;
 }
