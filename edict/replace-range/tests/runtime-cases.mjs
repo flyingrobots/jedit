@@ -43,9 +43,9 @@ function scheduleIds(profile) {
 // The input carries Jim's checked edit schedule (#432); `inputHex` is its
 // exact canonical encoding, which the runners send unchanged.
 // `mutate` rewrites the schedule for a negative case; it never touches the graph.
-export function runtimeCase(profile, row, retained, mutate = (schedule) => schedule) {
+export function runtimeCase(profile, row, retained, mutate = (schedule) => schedule, options = {}) {
   const basis = graph(profile, row.basis);
-  const schedule = mutate(editSchedule(basis, scheduleIds(profile), row.invocation));
+  const schedule = mutate(editSchedule(basis, scheduleIds(profile), row.invocation, options));
   return {
     id: row.id, retained, graph: basis,
     input: { warpId: basis.warpId, ...row.invocation, inputHex: encodeInput(basis.warpId, row.invocation, schedule) },
