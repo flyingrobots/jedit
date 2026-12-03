@@ -34,7 +34,7 @@ and five host-resource refusals. It performs no native replacement and links
 no native rope planner. The package-chain harness runs both the boundary and
 flat-text targets, and the build closure includes both test sources.
 
-The toolchain pins the Ambyte compiler commit `fe87531df8dfc21d6301cb364401cc6189ea8c31`
+The toolchain pins the Ambyte compiler commit `bdf320bb5fa1aea75157877a31c0a5c43fcf3735`
 (flyingrobots/amblicit#401, on `design/ambyte-language`) and Echo main
 `1aac89b8f831047137cfc10c0c2dbba7ec8a0b18`. The generated
 build and executable-subject locks bind the changed source, vendor publication,
@@ -228,7 +228,7 @@ retained public link package end to end.
 `tests/rope-sources.spec.mjs` checks that the generated tables and every pin
 are current.
 
-What the public compiler does with these modules at Amblicit `7dbcbc23`:
+What the public compiler does with these modules at Ambyte `bdf320bb`:
 
 - The modules compile to Core and Target IR.
 - Echo `d527f47`'s provider refuses the package, because it does not support

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Relocked the compiler from Ambyte `fe87531d` to `bdf320bb` (design/ambyte-language with amblicit#440, #441 and the 4 MiB application-artifact limit); the Echo pin is unchanged. The `jedit.text@1` lawpack, the build and subject locks and the oracle source-set digest move with it.
+
 - ReplaceRange's lawpack now carries its C019 key templates (amblicit#439),
   and its `outgoing` read names the edge types it reads, canonicalHead and
   anchor (#443). Without them Echo refused both #438 edits in the Tick with
@@ -108,8 +110,7 @@
   a generated `jedit.text@2` lawpack whose envelope constants a spec ties to
   every fold and list bound. A spec
   checks the generated source and the module pins. The modules compile to
-  Core and Target IR at Amblicit `7dbcbc23`. Execution waits on Echo's
-  checked-integer provider and on Amblicit's 64 KiB provider-response cap.
+  Core and Target IR at Ambyte `bdf320bb`.
 
 - Jim changes one atom through Echo's `tick_once`. `native/jedit-echo-host`
   gains `atom_write` and the `jim-atom-write` binary: Echo's fixed

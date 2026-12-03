@@ -5,7 +5,7 @@
   "retainedOracle": {
     "path": "contracts/jedit/lawpacks/replace-range-v1/replace-range-v1.oracle.json",
     "coordinate": "jedit.text.ReplaceRange.oracle@1",
-    "sha256": "be7d874c92defac12ac707f352a8b61b3104dc90a450b67491f2a62bfd665d38",
+    "sha256": "03ecb7517fbabccb665b979b51e9594dbde2b02dac48ba6823cd99f95735824a",
     "caseCount": 40
   },
   "register": {
