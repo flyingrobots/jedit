@@ -86,32 +86,50 @@ class View {
     return { length: 0n, branch: false, ok: false };
   }
 
-  // The basis text of the subtree at id, or undefined when it is malformed or
-  // over budget: at most MAX_TEXT_NODES visits and MAX_TEXT_BYTES gathered, so
-  // a shared or self-referencing child cannot blow the walk up.
-  text(id: string | undefined, depth = 0, budget: { nodes: number; leaves: number[] } = { nodes: MAX_TEXT_NODES, leaves: [] }): Uint8Array | undefined {
-    if (id === undefined || depth > 64) return undefined;
-    if (budget.nodes === 0) return undefined;
-    budget.nodes -= 1;
-    const node = this.nodes.get(id);
-    try {
+  // The first offset in [start, end) whose basis byte differs from the
+  // replacement, found locally: it seeks to start by the stated child
+  // extents, visits only the subtrees that meet [start, end) and stops at the
+  // first difference (#434 external review). Every occurrence is visited on
+  // its own; nothing is deduplicated. Any malformed or over-budget node on
+  // that path gives no witness, and the intent's comparison decides.
+  // `boundary` says the witness leaf holds start or end - 1.
+  seek(root: string | undefined, start: bigint, end: bigint, replacement: Uint8Array,
+    walk: { nodes: number }): { offset: bigint; boundary: boolean } | undefined {
+    if (root === undefined) return undefined;
+    const top = this.claim(root);
+    if (!top.ok || end > top.length || end - start > BigInt(MAX_TEXT_BYTES)) return undefined;
+    let found: { offset: bigint; boundary: boolean } | undefined;
+    const go = (id: string | undefined, lo: bigint, depth: number): boolean => {
+      if (id === undefined || depth > 64 || walk.nodes === 0) return false;
+      walk.nodes -= 1;
+      const node = this.nodes.get(id);
       if (node?.nodeType === this.ids.leaf) {
-        const bytes = bytesField(decodeFact('Leaf', unhex(node.atomHex)), 'bytes');
-        if (bytes.length > MAX_TEXT_BYTES) return undefined;
-        budget.leaves.push(bytes.length);
-        return bytes;
+        let bytes: Uint8Array;
+        try {
+          bytes = bytesField(decodeFact('Leaf', unhex(node.atomHex)), 'bytes');
+        } catch {
+          return false;
+        }
+        const hi = lo + BigInt(bytes.length);
+        for (let offset = lo > start ? lo : start; offset < hi && offset < end; offset += 1n) {
+          if (bytes[Number(offset - lo)] !== replacement[Number(offset - start)]) {
+            found = { offset, boundary: (lo <= start && start < hi) || (lo <= end - 1n && end - 1n < hi) };
+            return false;
+          }
+        }
+        return true;
       }
-    } catch {
-      return undefined;
-    }
-    if (node?.nodeType !== this.ids.branch) return undefined;
-    const left = this.text(this.child(id, this.ids.left), depth + 1, budget);
-    const right = this.text(this.child(id, this.ids.right), depth + 1, budget);
-    if (!left || !right || left.length + right.length > MAX_TEXT_BYTES) return undefined;
-    const out = new Uint8Array(left.length + right.length);
-    out.set(left);
-    out.set(right, left.length);
-    return out;
+      if (node?.nodeType !== this.ids.branch) return false;
+      const left = this.child(id, this.ids.left);
+      const claim = left === undefined ? undefined : this.claim(left);
+      if (!claim?.ok) return false;
+      const mid = lo + claim.length;
+      if (start < mid && !go(left, lo, depth + 1)) return false;
+      if (end > mid && !go(this.child(id, this.ids.right), mid, depth + 1)) return false;
+      return true;
+    };
+    go(root, 0n, 0);
+    return found;
   }
 }
 
@@ -140,18 +158,6 @@ function select(g: Guide, slot: bigint, child: Claim): { expand: boolean; guide:
   return { expand: fits && child.branch && wanted(parentMode, slot), guide: { ...g, lo, hi, mode } };
 }
 
-// Whether the witness lies in the leaf holding start or the one holding
-// end - 1, given the leaf lengths in text order.
-function inBoundaryLeaf(leaves: readonly number[], start: bigint, end: bigint, witness: bigint): boolean {
-  let lo = 0n;
-  for (const length of leaves) {
-    const hi = lo + BigInt(length);
-    if (lo <= witness && witness < hi) return (lo <= start && start < hi) || (lo <= end - 1n && end - 1n < hi);
-    lo = hi;
-  }
-  return false;
-}
-
 /** The version-1 schedule for one invocation over one basis graph. */
 //
 // The range expansion is skipped when the witness lies in a boundary leaf
@@ -160,7 +166,7 @@ function inBoundaryLeaf(leaves: readonly number[], start: bigint, end: bigint, w
 // build the retired expanded schedule and to drop the range without a witness
 // (#432 follow-up F-2).
 export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
-  options: { expandRange?: boolean } = {}): Schedule {
+  options: { expandRange?: boolean; stats?: { witnessNodes: number } } = {}): Schedule {
   const view = new View(graph, ids);
   const start = BigInt(invocation.startByte);
   const end = BigInt(invocation.endByte);
@@ -191,16 +197,12 @@ export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
   let witness = { given: false, offset: 0n };
   let boundary = false;
   if (equalLength && start < end) {
-    const walk = { nodes: MAX_TEXT_NODES, leaves: [] as number[] };
-    const text = view.text(root, 0, walk);
-    if (text !== undefined && end <= BigInt(text.length)) {
-      for (let offset = start; offset < end; offset += 1n) {
-        if (text[Number(offset)] !== replacement[Number(offset - start)]) {
-          witness = { given: true, offset };
-          boundary = inBoundaryLeaf(walk.leaves, start, end, offset);
-          break;
-        }
-      }
+    const walk = { nodes: MAX_TEXT_NODES };
+    const found = view.seek(root, start, end, replacement, walk);
+    if (options.stats) options.stats.witnessNodes = MAX_TEXT_NODES - walk.nodes;
+    if (found) {
+      witness = { given: true, offset: found.offset };
+      boundary = found.boundary;
     }
   }
   // Expand the edited range unless the witness lies in a boundary leaf (the

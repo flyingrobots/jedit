@@ -33,10 +33,9 @@ const MAX_EDGES: usize = 256;
 const MAX_OCCURRENCES: usize = 128;
 const MAX_LEAF_BYTES: usize = 4096;
 const MAX_TEXT_DEPTH: usize = 64;
-/// The witness text walk visits at most this many nodes and gathers at most
+/// The witness seek visits at most this many nodes and compares at most
 /// [`MAX_TEXT_BYTES`]; past either it finds no witness and the intent's own
-/// comparison decides. A well-formed rope of 4 KiB leaves within both budgets
-/// is up to 64 MiB; a shared or self-referencing child cannot blow it up.
+/// comparison decides. A shared or self-referencing child cannot blow it up.
 const MAX_TEXT_NODES: usize = 1 << 16;
 const MAX_TEXT_BYTES: usize = 1 << 26;
 const ABSENT: [u8; 32] = [0; 32];
@@ -255,77 +254,105 @@ impl<G: RopeRows> View<'_, G> {
         NO_CLAIM
     }
 
-    /// The basis text of the subtree at `id`, or `None` when it is malformed.
-    /// `walk` holds the nodes left to visit (`None` once spent) and gathers
-    /// the leaf lengths in text order.
-    fn text(
+    /// The first offset in `[start, end)` whose basis byte differs from
+    /// `replacement`, found locally: it seeks to `start` by the stated child
+    /// extents, visits only the subtrees that meet `[start, end)` and stops
+    /// at the first difference. Every occurrence is visited on its own. Any
+    /// malformed or over-budget node on that path gives no witness. The flag
+    /// says the witness leaf holds `start` or `end - 1`.
+    fn seek(
         &self,
-        id: Option<NodeId>,
-        depth: usize,
-        walk: &mut TextWalk,
-        out: &mut Vec<u8>,
-    ) -> Option<()> {
-        let id = id?;
+        root: Option<NodeId>,
+        start: u64,
+        end: u64,
+        replacement: &[u8],
+        nodes: &mut usize,
+    ) -> Option<(u64, bool)> {
+        let root = root?;
+        let top = self.claim(&root);
+        if !top.ok || end > top.length || end.saturating_sub(start) > as_u64(MAX_TEXT_BYTES) {
+            return None;
+        }
+        let mut seek = Seek {
+            view: self,
+            start,
+            end,
+            replacement,
+            nodes,
+            found: None,
+        };
+        seek.go(Some(root), 0, 0);
+        seek.found
+    }
+}
+
+struct Seek<'v, 'r, 'g, G: RopeRows> {
+    view: &'v View<'g, G>,
+    start: u64,
+    end: u64,
+    replacement: &'r [u8],
+    nodes: &'v mut usize,
+    found: Option<(u64, bool)>,
+}
+
+impl<G: RopeRows> Seek<'_, '_, '_, G> {
+    /// `true` to keep scanning, `false` once a difference is found or the
+    /// path is malformed or over budget.
+    fn go(&mut self, id: Option<NodeId>, lo: u64, depth: usize) -> bool {
+        let Some(id) = id else { return false };
         if depth > MAX_TEXT_DEPTH {
-            return None;
+            return false;
         }
-        walk.nodes = walk.nodes.checked_sub(1)?;
-        let ty = self.rows.node_type(&id);
-        if ty == Some(self.types.leaf) {
-            if let Some(bytes) = self.leaf_bytes(&id) {
-                if out.len().saturating_add(bytes.len()) > MAX_TEXT_BYTES {
-                    return None;
+        let Some(left_nodes) = self.nodes.checked_sub(1) else {
+            return false;
+        };
+        *self.nodes = left_nodes;
+        let view = self.view;
+        let ty = view.rows.node_type(&id);
+        if ty == Some(view.types.leaf) {
+            let Some(bytes) = view.leaf_bytes(&id) else {
+                return false;
+            };
+            let hi = lo.saturating_add(as_u64(bytes.len()));
+            let last = self.end.saturating_sub(1);
+            let mut offset = lo.max(self.start);
+            while offset < hi && offset < self.end {
+                let old = usize::try_from(offset.saturating_sub(lo))
+                    .ok()
+                    .and_then(|at| bytes.get(at));
+                let new = usize::try_from(offset.saturating_sub(self.start))
+                    .ok()
+                    .and_then(|at| self.replacement.get(at));
+                if old != new {
+                    let boundary =
+                        (lo <= self.start && self.start < hi) || (lo <= last && last < hi);
+                    self.found = Some((offset, boundary));
+                    return false;
                 }
-                walk.leaves.push(bytes.len());
-                out.extend_from_slice(bytes);
-                return Some(());
+                offset = offset.saturating_add(1);
             }
-            return None;
+            return true;
         }
-        if ty != Some(self.types.branch) {
-            return None;
+        if ty != Some(view.types.branch) {
+            return false;
         }
+        let Some(left) = view.child(&id, &view.types.left) else {
+            return false;
+        };
+        let claim = view.claim(&left);
+        if !claim.ok {
+            return false;
+        }
+        let mid = lo.saturating_add(claim.length);
         let next = depth.saturating_add(1);
-        // Both children are read even when the left one is malformed, as the reference does.
-        let mut left = Vec::new();
-        let left_ok = self.text(self.child(&id, &self.types.left), next, walk, &mut left);
-        let mut right = Vec::new();
-        let right_ok = self.text(self.child(&id, &self.types.right), next, walk, &mut right);
-        left_ok?;
-        right_ok?;
-        if out
-            .len()
-            .saturating_add(left.len())
-            .saturating_add(right.len())
-            > MAX_TEXT_BYTES
-        {
-            return None;
+        if self.start < mid && !self.go(Some(left), lo, next) {
+            return false;
         }
-        out.extend_from_slice(&left);
-        out.extend_from_slice(&right);
-        Some(())
-    }
-}
-
-/// The text walk's node budget and the leaf lengths it gathered, in order.
-struct TextWalk {
-    nodes: usize,
-    leaves: Vec<usize>,
-}
-
-/// Whether `witness` lies in the leaf holding `start` or the one holding
-/// `end - 1`, given the leaf lengths in text order.
-fn in_boundary_leaf(leaves: &[usize], start: u64, end: u64, witness: u64) -> bool {
-    let last = end.saturating_sub(1);
-    let mut lo: u64 = 0;
-    for &length in leaves {
-        let hi = lo.saturating_add(as_u64(length));
-        if lo <= witness && witness < hi {
-            return (lo <= start && start < hi) || (lo <= last && last < hi);
+        if self.end > mid && !self.go(view.child(&id, &view.types.right), mid, next) {
+            return false;
         }
-        lo = hi;
+        true
     }
-    false
 }
 
 const fn holds(lo: u64, hi: u64, offset: u64) -> bool {
@@ -458,21 +485,12 @@ pub fn edit_schedule<G: RopeRows>(
     let mut witness = None;
     let mut boundary = false;
     if equal_length && start < end {
-        let mut text = Vec::new();
-        let mut walk = TextWalk {
-            nodes: MAX_TEXT_NODES,
-            leaves: Vec::new(),
-        };
-        if view.text(root, 0, &mut walk, &mut text).is_some() && end <= as_u64(text.len()) {
-            witness = (start..end).find(|&offset| {
-                let old = usize::try_from(offset).ok().and_then(|at| text.get(at));
-                let new = offset
-                    .checked_sub(start)
-                    .and_then(|at| usize::try_from(at).ok())
-                    .and_then(|at| edit.replacement.get(at));
-                old != new
-            });
-            boundary = witness.is_some_and(|w| in_boundary_leaf(&walk.leaves, start, end, w));
+        let mut nodes = MAX_TEXT_NODES;
+        if let Some((offset, at_boundary)) =
+            view.seek(root, start, end, edit.replacement, &mut nodes)
+        {
+            witness = Some(offset);
+            boundary = at_boundary;
         }
     }
     // Expand the edited range unless the witness lies in a boundary leaf (the

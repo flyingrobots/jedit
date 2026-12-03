@@ -85,6 +85,15 @@ export const NEGATIVES = Object.freeze([
   // read the witness leaf, so the schedule is insufficient (#437 review).
   ['interior-witness-range-dropped', 'equal-length-differs-in-interior-leaf', (s) => s, 'ClosureInsufficient',
     { expandRange: false }],
+  // Sparse-schedule evidence (#434 external review). (b) No witness, and the
+  // equal prefix runs into an omitted leaf: the comparison lacks evidence and
+  // must refuse. (c) A genuine no-op with its old bytes omitted must never
+  // report NoOp. (a), a valid witness with the interior omitted, is the
+  // shipped schedule of equal-length-spans-interior-branches.
+  ['equal-prefix-into-omitted-leaf', 'equal-length-differs-in-interior-leaf',
+    (s) => ({ ...clone(s), witness: { given: false, offset: 0n } }), 'ClosureInsufficient', { expandRange: false }],
+  ['no-op-with-range-omitted', 'equal-length-no-op-spans-interior-branches', (s) => s, 'ClosureInsufficient',
+    { expandRange: false }],
   // Witnesses: none, out of range, on an equal byte. Each falls back to the comparison.
   ['differs-without-witness', 'equal-length-differs-in-first-leaf', (s) => ({ ...clone(s), witness: { given: false, offset: 0n } }),
     'Committed'],

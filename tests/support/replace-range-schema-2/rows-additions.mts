@@ -66,6 +66,13 @@ export const ADDITION_ROWS: readonly RowSpec[] = [
   [buffer('equal-length-differs-in-interior-leaf', head(balanced(INTERIOR_LEAVES)))],
   invoke(1n, 63n, `${INTERIOR_TEXT.slice(1, 30)}x${INTERIOR_TEXT.slice(31, 63)}`),
   new ExpectCommitted([utf8(INTERIOR_TEXT), utf8(`${INTERIOR_TEXT.slice(0, 30)}x${INTERIOR_TEXT.slice(31)}`)], [1, 62, 1])),
+  // A genuine no-op over the same interior range: the schedule must carry the
+  // range so the comparison can prove NoOp (#434 external review, gap c).
+  new RowSpec(addition('equal-length-no-op-spans-interior-branches',
+    'Equal-length replacement over whole interior branches that equals the bytes it replaces: NoOp'),
+  [buffer('equal-length-no-op-spans-interior-branches', head(balanced(INTERIOR_LEAVES)))],
+  invoke(1n, 63n, INTERIOR_TEXT.slice(1, 63)),
+  new ExpectObstructed('NoOp', 'no-op')),
   new RowSpec(addition('equal-content-new-leaves',
     'Two equal new leaves: the proposal ensures one node, and both text positions remain'),
   [buffer('equal-content-new-leaves', head(null))],
