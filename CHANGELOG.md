@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Cut the authored ReplaceRange's static bound from 318,495,046 to
+  250,899,782 steps and from 192,599,123 to 174,230,099 allocated bytes.
+  The closure selector decoded both the Branch and the Leaf fact of every
+  candidate; it now decodes only the fact of the candidate's own kind. All
+  60 echo#1124 harness cases keep their outcome, effects and derivation.
+
 - CI now runs the rope specs and rebuilds the rope lawpacks' vendor outputs
   with the pinned compiler, failing on any byte difference. The rope lawpacks
   declare and read HostBasis, acceptedHostBasis and Import, so Echo derives a

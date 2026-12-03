@@ -114,6 +114,16 @@ test('emission checks a repeated id against the kept ids of one kind, never 144 
   }
 });
 
+test('the closure selector decodes only the fact of the candidate\'s own kind', () => {
+  // A static charge sums let bindings and takes the larger arm of an if: decoding
+  // both facts for every candidate charged a leaf decode on every branch (67.6M steps).
+  const source = checkedIn('Closure.edict');
+  const claim = source.match(/fn claim\(row: NodeRow\) -> Claim \{[^}]*\}/s)[0];
+  assert.doesNotMatch(claim, /codec\.(branchFact|leafFact)/);
+  assert.match(claim, /then branchClaim\(row\)/);
+  assert.match(claim, /then leafClaim\(row\)/);
+});
+
 test('every rope module targets the echo.dpo@2 profile the lawpack adapter pins', () => {
   const pins = JSON.parse(readFileSync(path.join(ropeSourceRoot, '..', 'echo-dpo-2-profile.json'), 'utf8'));
   for (const { file } of ropeModules) {

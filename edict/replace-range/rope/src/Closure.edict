@@ -42,13 +42,21 @@ fn rightSpineMode() -> U64 { return 2u64; }
 fn siblingMode() -> U64 { return 3u64; }
 fn rangeMode() -> U64 { return 4u64; }
 
-// The byte length a row claims, from its own atom.
+// The byte length a row claims, from its own atom. Each kind decodes only its
+// own fact: a static charge takes the larger branch of an `if`, but sums two
+// `let` bindings, so decoding both facts for every candidate charged both.
 type Claim = { length: U64, branch: Bool, ok: Bool };
-fn claim(row: NodeRow) -> Claim {
+fn branchClaim(row: NodeRow) -> Claim {
   let branch = codec.branchFact(row.atomBytes);
+  return { length: branch.fact.byteLength, branch: true, ok: branch.ok };
+}
+fn leafClaim(row: NodeRow) -> Claim {
   let leaf = codec.leafFact(row.atomBytes);
-  return if row.nodeType == ids.branchType() then { length: branch.fact.byteLength, branch: true, ok: branch.ok }
-    else if row.nodeType == ids.leafType() then { length: len(leaf.fact.bytes), branch: false, ok: leaf.ok }
+  return { length: len(leaf.fact.bytes), branch: false, ok: leaf.ok };
+}
+fn claim(row: NodeRow) -> Claim {
+  return if row.nodeType == ids.branchType() then branchClaim(row)
+    else if row.nodeType == ids.leafType() then leafClaim(row)
     else { length: 0u64, branch: false, ok: false };
 }
 
