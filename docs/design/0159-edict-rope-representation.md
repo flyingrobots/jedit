@@ -896,6 +896,19 @@ counterpart decisions reviewed before any affected row can pass. Until then,
 full oracle acceptance remains unresolved, even if individual source helpers
 compile or some graph edits succeed.
 
+### Echo carries no text intrinsic
+
+The obligation that Echo production has no ReplaceRange, rope,
+split/join/balance, Buffer or TextWindow branch or intrinsic is checked in
+jedit CI by `scripts/ci/echo-no-text-intrinsic.mjs` (job `echo / no text
+intrinsic`). It reads every Echo commit that a jedit `Cargo.lock` or the
+replace-range toolchain lock pins, so a repin cannot skip it. A name in a
+comment or a `#[cfg(test)]` item is not production code; a name in a string
+literal is, because an intrinsic is named by a string. The check is lexical:
+it proves the names are absent, not that no code computes rope structure
+under another name. It complements, and does not replace, the package
+evidence that the edit runs as an authored package.
+
 ### Executable fixtures and counterpart decisions
 
 [#389](https://github.com/flyingrobots/jedit/issues/389) publishes the register as

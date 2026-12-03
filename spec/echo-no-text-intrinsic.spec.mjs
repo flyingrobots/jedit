@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { cleanGitEnv, git } from './git-fixture-helpers.mjs';
+import { forbiddenNames, isProductionSource, scanEchoRevision } from '../scripts/ci/echo-no-text-intrinsic.mjs';
+
+const GATE = fileURLToPath(new URL('../scripts/ci/echo-no-text-intrinsic.mjs', import.meta.url));
+
+// A scratch Echo repository holding `files`, plus a scratch jedit root pinning its head.
+function fixture(files) {
+  const base = mkdtempSync(path.join(tmpdir(), 'echo-no-text-'));
+  const echo = path.join(base, 'echo');
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(echo, file)), { recursive: true });
+    writeFileSync(path.join(echo, file), text);
+  }
+  git(base, 'init', '-q', echo);
+  git(echo, 'add', '.');
+  git(echo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'fixture');
+  const revision = git(echo, 'rev-parse', 'HEAD');
+  const jedit = path.join(base, 'jedit');
+  mkdirSync(path.join(jedit, 'edict/replace-range'), { recursive: true });
+  writeFileSync(path.join(jedit, 'edict/replace-range/edict.toolchain-lock.json'), JSON.stringify({ echo: { commit: revision } }));
+  writeFileSync(path.join(jedit, 'Cargo.lock'),
+    `source = "git+https://github.com/flyingrobots/echo?rev=${revision}#${revision}"\n`);
+  git(base, 'init', '-q', jedit);
+  git(jedit, 'add', '.');
+  return { echo, jedit, revision };
+}
+
+function gate({ echo, jedit }) {
+  return spawnSync(process.execPath, [GATE, echo, jedit], { encoding: 'utf8', env: cleanGitEnv() });
+}
+
+const GENERIC = 'pub fn apply(bytes: &[u8]) -> usize { bytes.len() }\n';
+
+test('the gate passes an Echo whose production code has no text concepts', () => {
+  const result = gate(fixture({ 'crates/warp-core/src/lib.rs': GENERIC }));
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /1 production source files scanned, 0 text names/);
+});
+
+test('the gate fails on a ReplaceRange branch in Echo production code', () => {
+  const result = gate(fixture({
+    'crates/warp-core/src/lib.rs': `${GENERIC}pub fn dispatch(op: &str) { if op == "edit" { replace_range(); } }\n`,
+  }));
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /crates\/warp-core\/src\/lib\.rs:2 ReplaceRange/);
+});
+
+test('the gate fails on a text intrinsic named only in a string literal', () => {
+  const result = gate(fixture({ 'crates/echo-edict-pure/src/intrinsics.rs': 'const NAMES: &[&str] = &["jedit.text.splitLeaf"];\n' }));
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /Jim text namespace/);
+});
+
+test('the gate fails when no production source is found to scan', () => {
+  const result = gate(fixture({ 'README.md': 'rope\n' }));
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /0 production source files scanned/);
+});
+
+test('every forbidden concept is recognised in code', () => {
+  const names = (line) => forbiddenNames(`${line}\n`).map((hit) => hit.name);
+  assert.deepEqual(names('struct RopeNode;'), ['rope']);
+  assert.deepEqual(names('fn to_text_window() {}'), ['TextWindow']);
+  assert.deepEqual(names('enum Kind { Buffer }'), ['Buffer']);
+  assert.deepEqual(names('fn rebalance() {}'), ['balance']);
+  assert.deepEqual(names('fn split_leaf() {}'), ['split/join of rope structure']);
+  assert.deepEqual(names('fn join_nodes() {}'), ['split/join of rope structure']);
+});
+
+test('generic byte buffers, property names and string splitting are not text concepts', () => {
+  assert.deepEqual(forbiddenNames('let mut buffer = ContentBuffer::new(); let p = property; s.split(","); path.join("a");\n'), []);
+});
+
+test('comments and cfg(test) items are not production code', () => {
+  const source = [
+    '// ReplaceRange is Jim\'s operation, not Echo\'s.',
+    '/* a rope */',
+    'pub fn apply() {}',
+    '#[cfg(test)]',
+    'mod tests {',
+    '    const NAME: &str = "replaceRange}";',
+    '    #[test] fn rope() { let _ = \'{\'; }',
+    '}',
+    '#[cfg(test)]',
+    'use crate::Rope;',
+    'pub fn after() { split_leaf(); }',
+  ].join('\n');
+  assert.deepEqual(forbiddenNames(source).map((hit) => [hit.line, hit.name]), [[11, 'split/join of rope structure']]);
+});
+
+test('test, bench and example paths are not production sources', () => {
+  assert.equal(isProductionSource('crates/warp-core/src/engine.rs'), true);
+  assert.equal(isProductionSource('packages/echo-renderer-three/src/core/scene.ts'), true);
+  for (const file of ['crates/warp-core/tests/rope.rs', 'crates/warp-core/src/engine/tests.rs',
+    'crates/warp-core/src/engine_tests.rs', 'crates/warp-core/benches/x.rs',
+    'packages/echo-renderer-three/src/__tests__/x.ts', 'packages/p/src/x.spec.ts', 'docs/rope.md']) {
+    assert.equal(isProductionSource(file), false, file);
+  }
+});
+
+test('the scan reports the files it read', () => {
+  const { echo, revision } = fixture({ 'crates/a/src/lib.rs': GENERIC, 'crates/a/tests/t.rs': 'fn rope() {}\n' });
+  assert.deepEqual(scanEchoRevision(echo, revision), { files: 1, hits: [] });
+});

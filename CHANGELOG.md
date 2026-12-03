@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- CI now proves Echo has no text intrinsic (#296). The new required job
+  `echo / no text intrinsic` scans Echo's production sources at every Echo
+  commit jedit pins and fails on any ReplaceRange, rope, split/join/balance,
+  `Buffer`, TextWindow or `jedit.text` name, in code or in a string literal.
+  Today all three revisions checked (the pin `1aac89b8`, Echo main `baefb1c4`
+  and the candidate `301390f3`) are clean. The validation-environment lock
+  and build lock move with `ci.yml`.
+
 - Relocked the compiler from Ambyte `fe87531d` to `bdf320bb` (design/ambyte-language with amblicit#440, #441 and the 4 MiB application-artifact limit); the host's Echo pin is unchanged. The `jedit.text@1` lawpack, the build and subject locks and the oracle source-set digest move with it. The relock now also moves the schema-2 row runner's Echo pin (`edict/replace-range/rope/runtime`, from `0d1f74a0`) and its lockfile.
 
 - ReplaceRange's lawpack now carries its C019 key templates (amblicit#439),
