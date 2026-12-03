@@ -5,9 +5,9 @@ use module jedit.text.codec@1 digest "sha256:31bb25521604d0642c6acb8bae97dd9d130
 use module jedit.text.identity@1 digest "sha256:5a9c36eddade979810be7c2806bbf5eae43c69b7a8eda598152309e4c6b54011" as ids;
 use module jedit.text.rope@1 digest "sha256:f7fcda669b53e2d3461c8b0bb3086ab34570b1f1d7b6e3252af5ede1b990010e" as rope;
 use module jedit.text.flat@1 digest "sha256:24941d610892c1bb24e9771cecb1578f5ef4a86c6571a9d336665b313fe50851" as flat;
-use module jedit.text.build@1 digest "sha256:52d9e34d021bc2533572e57a9f751abb2a25cda947cc5929323e017d906fbf12" as build;
-use module jedit.text.closure@1 digest "sha256:864ba24f13ae552fbddbc1b90507a4eedaca4dead819b69db66712ebc068ec21" as closure;
-use module jedit.text.proposal@1 digest "sha256:874c62458fe20a456cb0306fa7698328fedfc4bbc94099a824acb74ed79f598d" as proposal;
+use module jedit.text.build@1 digest "sha256:ab85c41d701d0a111f9cda5a86988c85890dfe501a18ff8338ff0f730d3cc000" as build;
+use module jedit.text.closure@1 digest "sha256:3cfadcd102f44428e7a07c53dcefd31a64431df3d9d16cc713eb3ef6458c8032" as closure;
+use module jedit.text.proposal@1 digest "sha256:3be4c3f517828ee053ea8a59c774d340b8ab50bc9ecec503f9f8cb099e6c3225" as proposal;
 
 // The pure ReplaceRange plan over one closure read: Head checks, the
 // validated arena, construction, character boundaries, the no-op check,
