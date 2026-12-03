@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- ReplaceRange's edit schedule leaves out the edited range when the witness
+  lies in a boundary leaf (#432 item 2, first cut). Both builders now find
+  the witness locally, seeking to start and stopping at the first
+  difference, instead of rebuilding the document: a one-byte edit on a
+  4 MiB rope visits at most 22 nodes, down from 2,047. A witness in an
+  interior leaf keeps the range. New fixture rows
+  `equal-length-differs-in-interior-leaf` and
+  `equal-length-no-op-spans-interior-branches`, and three negative
+  schedules pin the sparse-schedule evidence. Runtime steps on
+  `equal-length-spans-interior-branches` fall 1,673,217 -> 1,537,309. The
+  static bound (62,392,118 steps) and the large-document input sizes are
+  unchanged. Measurement script: `measure/replace-range/large-documents.mts`.
+
 - Jim builds the ReplaceRange edit schedule itself (#432, R5):
   `rope::edit_schedule` in the native host walks the schema-2 rope rows in
   Echo's graph store and writes the canonical invocation input. On all 62

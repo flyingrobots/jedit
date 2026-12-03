@@ -108,7 +108,12 @@ flat-text source above. They are not yet part of the locked package chain.
   (ClosureInsufficient), and an unknown version refuses the same way. The
   schedule builder is `tests/support/replace-range-schema-2/edit-schedule.mts`.
   It expands what the retired closure selector did: the boundary paths, both
-  outer spines of each sibling off them, and the no-op range.
+  outer spines of each sibling off them, and the range of an equal-length
+  edit, unless its first differing byte (the witness) lies in a boundary
+  leaf, the leaf holding start or end - 1 (#432 item 2). Then the intent
+  reads the witness from a boundary path, and the range rows, which it
+  never reaches, stay out of the schedule. A witness in an interior leaf
+  still needs the range.
   Jim's own builder is `rope::edit_schedule` in `native/jedit-echo-host`.
   It walks the rope rows in Echo's graph store and writes the same
   canonical input. `tests/replace_range_edit_schedule.rs` holds it to the

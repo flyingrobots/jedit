@@ -59,6 +59,20 @@ export const ADDITION_ROWS: readonly RowSpec[] = [
   [buffer('equal-length-spans-interior-branches', head(balanced(INTERIOR_LEAVES)))],
   invoke(1n, 63n, `x${INTERIOR_TEXT.slice(2, 63)}`),
   new ExpectCommitted([utf8(INTERIOR_TEXT), utf8(`${INTERIOR_TEXT[0]}x${INTERIOR_TEXT.slice(2)}`)], [1, 62, 1])),
+  // The same range, but the first difference lies in leaf 10 (offset 20),
+  // which no boundary path or sibling spine reaches (#437 review).
+  new RowSpec(addition('equal-length-differs-in-interior-leaf',
+    'Equal-length replacement whose range holds whole interior branches, differing first in an interior leaf: the edit commits'),
+  [buffer('equal-length-differs-in-interior-leaf', head(balanced(INTERIOR_LEAVES)))],
+  invoke(1n, 63n, `${INTERIOR_TEXT.slice(1, 20)}x${INTERIOR_TEXT.slice(21, 63)}`),
+  new ExpectCommitted([utf8(INTERIOR_TEXT), utf8(`${INTERIOR_TEXT.slice(0, 20)}x${INTERIOR_TEXT.slice(21)}`)], [1, 62, 1])),
+  // A genuine no-op over the same interior range: the schedule must carry the
+  // range so the comparison can prove NoOp (#434 external review, gap c).
+  new RowSpec(addition('equal-length-no-op-spans-interior-branches',
+    'Equal-length replacement over whole interior branches that equals the bytes it replaces: NoOp'),
+  [buffer('equal-length-no-op-spans-interior-branches', head(balanced(INTERIOR_LEAVES)))],
+  invoke(1n, 63n, INTERIOR_TEXT.slice(1, 63)),
+  new ExpectObstructed('NoOp', 'no-op')),
   new RowSpec(addition('equal-content-new-leaves',
     'Two equal new leaves: the proposal ensures one node, and both text positions remain'),
   [buffer('equal-content-new-leaves', head(null))],

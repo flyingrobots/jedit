@@ -63,6 +63,7 @@ export const EXPECTED_OBSTRUCTIONS = new Map([
   ['branch-extra-edge-type', ['MalformedRope', 'closure-validation']],
   ['leaf-with-edge', ['MalformedRope', 'closure-validation']],
   ['head-sequence-at-limit-no-op', ['NoOp', 'no-op']],
+  ['equal-length-no-op-spans-interior-branches', ['NoOp', 'no-op']],
 ]);
 
 /** Schema-2 additions the register promises; dropping one must fail. */
