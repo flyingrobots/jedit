@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- CI now runs the rope specs and rebuilds the rope lawpacks' vendor outputs
+  with the pinned compiler, failing on any byte difference. The rope lawpacks
+  declare and read HostBasis, acceptedHostBasis and Import, so Echo derives a
+  patch for every committed edit (#427).
+
 - Cut the authored ReplaceRange's static bound from 422,569,326 to
   316,539,102 steps and from 266,680,880 to 190,891,987 allocated bytes
   (echo#1123, measured with the echo#1124 harness). Emission removes

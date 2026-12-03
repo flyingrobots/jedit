@@ -77,7 +77,10 @@ flat-text source above. They are not yet part of the locked package chain.
   never emitted. The walk runs 257 rounds: the root plus two
   children for each of at most 128 fresh branches, which form a tree; `tests/replace-range-fresh-tree.spec.mjs` checks
   the tree property and the 257-round bound on the reference builder over
-  4,000 seeded edits (the widest walk needs 31 rounds).
+  4,000 seeded edits (the widest walk needs 31 rounds), and over edits of
+  ropes at the envelope height, where the widest walk needs 47. CI runs the
+  rope specs (`npm run test:edict-rope`) and rebuilds `rope/vendor/*` with the
+  pinned compiler, requiring identical bytes (`tests/rope-vendor.mjs`).
 - `Flat.edict` is the flat prefix/suffix candidate: the cut and every join
   it needs in one 88-round fold, one transition per round
   (`tests/flat-cut-model.mts` is its executable model, and
