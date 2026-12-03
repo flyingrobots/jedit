@@ -7,9 +7,10 @@
   `native/jedit-echo-host/tests/replace_range_rows.rs`. Each row is judged on
   its physical consequence in Echo's store (Head, Buffer version, created
   nodes and edges, exact write set, reachability and sharing, WAL restart),
-  not on text alone. 37/40 discharge; `missing-buffer`, `malformed-buffer` and
-  `head-line-count-overflow` are registered gaps, and the rejecting boundary
-  is not yet observable for obstructed rows. New negative gates
+  not on text alone. 38/40 match the current checks; `malformed-buffer` (#452)
+  and `head-line-count-overflow` (#453) are registered gaps, and the rejecting
+  boundary is not yet observable for obstructed rows (#454). The host now
+  types an absent node as the Buffer, which fixes `missing-buffer` (#451). New negative gates
   (`tests/replace_range_negative.rs`) refuse handwritten and re-encoded
   packages, caller patches and effects, and a fallback without the package.
   The Tick harness moved to `tests/support/replace_range_tick_harness.rs`,

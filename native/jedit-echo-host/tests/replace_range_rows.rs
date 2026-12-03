@@ -360,17 +360,16 @@ fn row_with(name: &str, change: impl FnOnce(&mut Edit)) -> Vec<String> {
 /// the test fails if one starts passing (update the register) or a passing
 /// row regresses.
 const GAPS: &[(&str, &str)] = &[
-    // The Tick refuses the read of an absent Buffer under the footprint law
-    // instead of letting the program decide FactMissing.
-    ("missing-buffer", "Read(FootprintLawViolation)"),
-    // Decoding the malformed Buffer atom exhausts the bounded-read step
-    // budget before the program can decide FactMalformed: a resource refusal.
+    // #452: after the failed decode, tariff/3 charges the rest of the
+    // program as a charge-only continuation; it allocates 16,777,324 bytes
+    // against the 16 MiB ceiling, reported as StepBudgetExceeded.
     (
         "malformed-buffer",
         "BoundedRead(Evaluation(StepBudgetExceeded))",
     ),
-    // The program reports MalformedRope where the register expects the
-    // head line-count overflow (ArithmeticOverflow at counters).
+    // #453: the fixture's Branch claims u64::MAX line breaks over children
+    // with none, so the shape check rejects it (MalformedRope) before the
+    // head line count can overflow; the expected outcome is kept.
     ("head-line-count-overflow", "text.MalformedRope"),
 ];
 

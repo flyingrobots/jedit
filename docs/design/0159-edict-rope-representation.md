@@ -998,14 +998,22 @@ the receipt is an evaluation refusal whose authored reason kind is the
 row's typed outcome, the store is the basis node for node and edge for
 edge, the state root has not moved, and a restarted host agrees.
 
-Result: 37 of 40 rows discharge under these checks (all 6 committed, 31 of
-34 obstructed). Three are gaps, listed in the test's register:
+Result: 38 of 40 rows match the current checks (all 6 committed, 32 of 34
+obstructed). Matching these checks is not the same as discharging a row's
+obligation: the rejecting boundary below is still open for every
+obstructed row. Two rows disagree, listed in the test's register:
 
-| Row | Observed | Expected |
-| --- | --- | --- |
-| `missing-buffer` | Tick refuses the read: `Read(FootprintLawViolation)` | `FactMissing` from the program |
-| `malformed-buffer` | `BoundedRead(Evaluation(StepBudgetExceeded))`, a resource refusal | `FactMalformed` at `buffer-decode` |
-| `head-line-count-overflow` | `text.MalformedRope` | `ArithmeticOverflow` at `counters` |
+| Row | Observed | Expected | Diagnosis |
+| --- | --- | --- | --- |
+| `malformed-buffer` | `BoundedRead(Evaluation(StepBudgetExceeded))` | `FactMalformed` at `buffer-decode` | After the failed decode, tariff/3 charges the rest of the program as a charge-only continuation (`execution/shared.rs`, `charge_independent`). It allocates 16,777,324 bytes against the 16 MiB allocation ceiling (steps 337,802) and is reported as a step refusal (#452). |
+| `head-line-count-overflow` | `text.MalformedRope` | `ArithmeticOverflow` at `counters` | The fixture's Branch claims `u64::MAX` line breaks over two leaves with none, so the shape check rejects it before the head line count can overflow; the independent reader (`rope-reader.mts`) also rejects that Branch. The expected outcome is kept (#453). |
+
+`missing-buffer` matched once the host configuration was corrected: the
+effect host policy named an absent-node type
+(`jim.replace-range.absent`) that the footprint law does not permit, so
+Echo refused the absent Buffer read with `Read(FootprintLawViolation)`.
+The host now types an absent node as the Buffer, the only node the
+program reads by id (#451).
 
 The rejecting boundary (`decidingCheck`) is not yet observed. The refusal
 receipt carries the reason kind with an empty payload, and an obstructed

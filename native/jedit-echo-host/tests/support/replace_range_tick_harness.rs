@@ -385,7 +385,11 @@ fn open(case: &Case, wal: Option<&std::path::Path>, install: bool) -> Proof {
             )
             .with_effect_host_policy(EchoOperationEffectHostPolicyV1::new(
                 MAX_RANGE_EDGES,
-                make_type_id("jim.replace-range.absent"),
+                // A missing node is typed as what the program reads it as: the
+                // Buffer, the only node it reads by id (readAtom). A type the
+                // footprint law does not list turns absence into
+                // Read(FootprintLawViolation) instead of FactMissing (#296).
+                case.ty("nodeTypes", "Buffer"),
                 limits(),
             ));
             let admitted = host
