@@ -52,8 +52,9 @@ export function isProductionSource(file) {
 // marked `#[cfg(test)]`. String literals stay, because an intrinsic is named
 // by a string. Raw strings, chars and lifetimes are recognised well enough to
 // keep brace counting inside test items correct.
-export function productionText(source) {
-  const out = [...source];
+export function productionText(source, javascript = false) {
+  // UTF-16 code units, the unit of `length`, `slice` and `indexOf`.
+  const out = source.split('');
   const blank = (from, to) => {
     for (let index = from; index < to; index += 1) if (out[index] !== '\n') out[index] = ' ';
   };
@@ -76,7 +77,7 @@ export function productionText(source) {
       blank(index, cursor);
       index = cursor;
     } else {
-      const literal = literalEnd(source, index);
+      const literal = literalEnd(source, index, javascript);
       if (literal > index) { code.push([index, literal]); index = literal; } else index += 1;
     }
   }
@@ -93,8 +94,12 @@ export function productionText(source) {
     for (; cursor < text.length; cursor += 1) {
       if (inLiteral(cursor)) continue;
       const character = text[cursor];
-      if (character === '{') depth += 1;
-      else if (character === '}') { depth -= 1; if (depth === 0) { end = cursor + 1; break; } } else if (character === ';' && depth === 0) { end = cursor + 1; break; }
+      // Brackets and parentheses nest too, so `[&str; 1]` does not end the item.
+      if ('{[('.includes(character)) depth += 1;
+      else if ('}])'.includes(character)) {
+        depth -= 1;
+        if (depth === 0 && character === '}') { end = cursor + 1; break; }
+      } else if (character === ';' && depth === 0) { end = cursor + 1; break; }
     }
     blank(match.index, end);
     marker.lastIndex = end;
@@ -103,14 +108,14 @@ export function productionText(source) {
 }
 
 // The end of a string or char literal starting at `index`, or `index` if none starts there.
-function literalEnd(source, index) {
+function literalEnd(source, index, javascript) {
   const raw = /^b?r(#*)"/.exec(source.slice(index, index + 260));
   if (raw !== null && (index === 0 || !/[A-Za-z0-9_]/.test(source[index - 1]))) {
     const close = source.indexOf(`"${raw[1]}`, index + raw[0].length);
     return close === -1 ? source.length : close + 1 + raw[1].length;
   }
   const quote = source[index];
-  if (quote === '"' || quote === '`') {
+  if (quote === '"' || quote === '`' || (javascript && quote === '\'')) {
     let cursor = index + 1;
     while (cursor < source.length && source[cursor] !== quote) cursor += source[cursor] === '\\' ? 2 : 1;
     return cursor + 1;
@@ -123,9 +128,9 @@ function literalEnd(source, index) {
 }
 
 /** Forbidden names in one file's production text: [{ line, name, text }]. */
-export function forbiddenNames(source) {
+export function forbiddenNames(source, file = 'x.rs') {
   const hits = [];
-  productionText(source).split('\n').forEach((line, number) => {
+  productionText(source, !file.endsWith('.rs')).split('\n').forEach((line, number) => {
     for (const { name, pattern } of FORBIDDEN) {
       if (pattern.test(line)) hits.push({ line: number + 1, name, text: source.split('\n')[number].trim() });
     }
@@ -139,7 +144,7 @@ export function scanEchoRevision(echoRepository, revision) {
   const files = run('ls-tree', '-r', '--name-only', revision).split('\n').filter(isProductionSource);
   const hits = [];
   for (const file of files) {
-    for (const hit of forbiddenNames(run('show', `${revision}:${file}`))) hits.push({ file, ...hit });
+    for (const hit of forbiddenNames(run('show', `${revision}:${file}`), file)) hits.push({ file, ...hit });
   }
   return { files: files.length, hits };
 }

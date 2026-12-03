@@ -110,3 +110,17 @@ test('the scan reports the files it read', () => {
   const { echo, revision } = fixture({ 'crates/a/src/lib.rs': GENERIC, 'crates/a/tests/t.rs': 'fn rope() {}\n' });
   assert.deepEqual(scanEchoRevision(echo, revision), { files: 1, hits: [] });
 });
+
+// Review round 1 (CodeRabbit on #447): three ways the stripping failed open.
+test('characters outside the BMP in a comment do not hide the next line', () => {
+  assert.deepEqual(forbiddenNames('// 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\nrope();\n').map((hit) => hit.line), [2]);
+});
+
+test('a comment opener inside a single-quoted JavaScript string does not hide code', () => {
+  assert.deepEqual(forbiddenNames("const value = '/*';\nreplaceRange();\n", 'x.ts').map((hit) => hit.line), [2]);
+  assert.deepEqual(forbiddenNames("export const name = '// ReplaceRange';\n", 'x.ts').map((hit) => hit.name), ['ReplaceRange']);
+});
+
+test('a cfg(test) item ends at its own semicolon, not one inside brackets', () => {
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\nconst NAMES: [&str; 1] = ["rope"];\npub fn ok() {}\n'), []);
+});
