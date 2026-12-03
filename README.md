@@ -295,6 +295,9 @@ Latest news, design notes, and witness surfaces live in the repository. For deep
 - `scripts/jedit-command-provenance-witness.mjs` — command provenance witness.
 - `scripts/jedit-echo-host-witness.mjs` — generated operation, Echo tick, and
   bounded-reading witness.
+- `npm run echo:atom-write:prove` — one atom written through Echo's
+  `tick_once`, its receipt checked against the commit, and recovery by a fresh
+  process after the writer is killed at a WAL boundary.
 - `scripts/jedit-production-cutover-guard.mjs` — rejects local production
   authority and fake compatibility paths.
 
