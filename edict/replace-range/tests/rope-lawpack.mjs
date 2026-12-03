@@ -77,7 +77,9 @@ const hexId = (id) => Buffer.from(id, 'hex');
 
 function graphSchema(profile) {
   const nodes = new Map();
-  for (const kind of ['Buffer', 'Head', 'Branch', 'Leaf', 'Import']) {
+  // HostBasis and acceptedHostBasis are never written, but Echo checks every
+  // edge it reads at a touched Buffer against this schema.
+  for (const kind of ['Buffer', 'Head', 'Branch', 'Leaf', 'Import', 'HostBasis']) {
     nodes.set(hexId(profile.nodeTypes[kind].id), {
       addressing: kind === 'Buffer' ? ADDRESSING.mutable : ADDRESSING.content,
       atom_types: [hexId(profile.atomTypes[kind].id)],
@@ -91,6 +93,7 @@ function graphSchema(profile) {
     [hexId(profile.edgeTypes.canonicalHead.id), pairs([['Buffer', 'Head']])],
     [hexId(profile.edgeTypes.root.id), pairs([['Head', 'Branch'], ['Head', 'Leaf']])],
     [hexId(profile.edgeTypes.anchor.id), pairs([['Head', 'Import']])],
+    [hexId(profile.edgeTypes.acceptedHostBasis.id), pairs([['Buffer', 'HostBasis']])],
     [hexId(profile.edgeTypes.left.id), pairs(tree)],
     [hexId(profile.edgeTypes.right.id), pairs(tree)],
   ]);
