@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- ReplaceRange checks an edit schedule that Jim sends in the input instead
+  of reading a closure (#432, schedule version 1). Every named branch row is
+  authenticated over its stated child ids, every leaf over its whole atom,
+  and every expanded occurrence's children against those ids. A broken or
+  stale schedule refuses. An equal-length edit may carry a witness byte that
+  skips the no-op comparison; a missing or wrong witness falls back to the
+  comparison, which alone reports NoOp. Static bound 83,964,734 ->
+  62,334,416 steps (-25.8%) and 173,660,515 -> 139,888,542 bytes (-19.4%).
+  Over the 61 echo#1124 harness cases on Echo main `fe06a8ef`, runtime
+  steps total 21,010,967 -> 19,221,085, the largest case 1,395,558 ->
+  1,111,227, and read bytes 154,545 -> 30,223. Effects and derivations are
+  unchanged. `cyclic-right-endpoint` now refuses as ContentIdentityMismatch,
+  the outcome its fixture row expects. Before, the closure read's bound
+  refused it first as ResourceLimitExceeded.
+
 - Fix ReplaceRange refusing an equal-length replacement that differs before
   the range's last leaf as ClosureInsufficient (#430). The no-op comparison
   stops at the first difference; it is now a closure fault only when it stayed
