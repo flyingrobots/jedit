@@ -36,6 +36,13 @@ export const ADDITION_ROWS: readonly RowSpec[] = [
   [buffer('equal-leaf-second-position', head(branch(SHARED_LEAF, SHARED_LEAF)))],
   invoke(1n, 2n, 'b'),
   new ExpectCommitted([utf8('aa'), utf8('ab')], [1, 1], [utf8('a')])),
+  // An equal-length replacement that differs in the first leaf: the no-op
+  // comparison stops at the first difference and must not refuse the edit.
+  new RowSpec(addition('equal-length-differs-in-first-leaf',
+    'Equal-length replacement over two leaves that differs in the first: the no-op check stops early and the edit commits'),
+  [buffer('equal-length-differs-in-first-leaf', head(branch(leaf('AAAA'), leaf('BBBB'))))],
+  invoke(0n, 8n, 'XAAABBBB'),
+  new ExpectCommitted([utf8('AAAABBBB'), utf8('XAAABBBB')], [8])),
   new RowSpec(addition('equal-content-new-leaves',
     'Two equal new leaves: the proposal ensures one node, and both text positions remain'),
   [buffer('equal-content-new-leaves', head(null))],
