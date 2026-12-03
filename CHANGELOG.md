@@ -2,6 +2,116 @@
 
 ## Unreleased
 
+- Relocked the compiler from Ambyte `fe87531d` to `bdf320bb` (design/ambyte-language with amblicit#440, #441 and the 4 MiB application-artifact limit); the host's Echo pin is unchanged. The `jedit.text@1` lawpack, the build and subject locks and the oracle source-set digest move with it. The relock now also moves the schema-2 row runner's Echo pin (`edict/replace-range/rope/runtime`, from `0d1f74a0`) and its lockfile.
+
+- ReplaceRange's lawpack now carries its C019 key templates (amblicit#439),
+  and its `outgoing` read names the edge types it reads, canonicalHead and
+  anchor (#443). Without them Echo refused both #438 edits in the Tick with
+  `Read(FootprintLawViolation)`: the footprint law allowed canonicalHead,
+  but a Tick grants a range read only from a key naming its edge type
+  (ruling C023). Writes are unchanged. With the rebuilt package both #438
+  edits commit through `tick_once` on the candidate stack.
+
+- ReplaceRange fits real-size documents in the 65,536-byte invocation input
+  (#440, comparison (a)). Both schedule builders now expand only the branch
+  occurrences the authored plan opens, instead of both outer spines of every
+  sibling. The schema, content addresses, intent and static bound
+  (62,392,118 steps) are unchanged. The largest complete invocation observed
+  across the envelope script `measure/replace-range/envelope.mts` is 57,496
+  bytes, down from over 200,000, with at most 176 nodes, 187 edges and 94
+  occurrences. New deep-rope vectors hold the Rust builder to the TS one, and
+  three fixture rows (`deep-avl-spanning-rebalance`,
+  `deep-avl-interior-witness`, `repeated-subtrees-spanning-delete`) commit
+  through the real intent.
+
+- ReplaceRange's edit schedule leaves out the edited range when the witness
+  lies in a boundary leaf (#432 item 2, first cut). Both builders now find
+  the witness locally, seeking to start and stopping at the first
+  difference, instead of rebuilding the document: a one-byte edit on a
+  4 MiB rope visits at most 22 nodes, down from 2,047. A witness in an
+  interior leaf keeps the range. New fixture rows
+  `equal-length-differs-in-interior-leaf` and
+  `equal-length-no-op-spans-interior-branches`, and three negative
+  schedules pin the sparse-schedule evidence. Runtime steps on
+  `equal-length-spans-interior-branches` fall 1,673,217 -> 1,537,309. The
+  static bound (62,392,118 steps) and the large-document input sizes are
+  unchanged. Measurement script: `measure/replace-range/large-documents.mts`.
+
+- Jim builds the ReplaceRange edit schedule itself (#432, R5):
+  `rope::edit_schedule` in the native host walks the schema-2 rope rows in
+  Echo's graph store and writes the canonical invocation input. On all 62
+  fixture cases it writes exactly the reference TS builder's bytes, checked
+  against the new committed vectors `edit-schedule-v1.vectors.json`. The
+  host's own edits still run on its schema-1 rope; nothing calls the builder
+  in production yet. The witness text walk in both builders is bounded to
+  65,536 node visits and 64 MiB; past either it names no witness.
+
+- ReplaceRange checks every schedule occurrence's row (#432 F-3): an
+  expanded occurrence naming a row other than its edge row's refuses with
+  ClosureInsufficient, and occurrence 0 must name the basis Head's own row
+  (ContentIdentityMismatch). New fixture row
+  `equal-length-spans-interior-branches` and four negative schedules,
+  including the range leaves dropped with and without the witness (F-2):
+  both commit with the full schedule's effects. Static bound 62,334,416 ->
+  62,392,118 steps; the 62 harness cases are otherwise unchanged.
+
+- ReplaceRange checks an edit schedule that Jim sends in the input instead
+  of reading a closure (#432, schedule version 1). Every named branch row is
+  authenticated over its stated child ids, every leaf over its whole atom,
+  and every expanded occurrence's children against those ids. A broken or
+  stale schedule refuses. An equal-length edit may carry a witness byte that
+  skips the no-op comparison; a missing or wrong witness falls back to the
+  comparison, which alone reports NoOp. Static bound 83,964,734 ->
+  62,334,416 steps (-25.8%) and 173,660,515 -> 139,888,542 bytes (-19.4%).
+  Over the 61 echo#1124 harness cases on Echo main `fe06a8ef`, runtime
+  steps total 21,010,967 -> 19,221,085, the largest case 1,395,558 ->
+  1,111,227, and read bytes 154,545 -> 30,223. Effects and derivations are
+  unchanged. `cyclic-right-endpoint` now refuses as ContentIdentityMismatch,
+  the outcome its fixture row expects. Before, the closure read's bound
+  refused it first as ResourceLimitExceeded.
+
+- Fix ReplaceRange refusing an equal-length replacement that differs before
+  the range's last leaf as ClosureInsufficient (#430). The no-op comparison
+  stops at the first difference; it is now a closure fault only when it stayed
+  equal and fell short of the end. New fixture row
+  `equal-length-differs-in-first-leaf`.
+- Build only the alternative an `if` selects in seven rope helpers
+  (Plan.construct, Proposal.leafBytes and atomOf, Flat joinDown/joinUp,
+  Build compareStepLive and fb2). Static bound 250,899,853 -> 249,823,396
+  steps and 174,230,163 -> 173,660,515 bytes; a one-leaf edit's runtime
+  charge 537,218 -> 453,583 steps.
+
+- Cut the authored ReplaceRange's static bound from 318,495,046 to
+  250,899,782 steps and from 192,599,123 to 174,230,099 allocated bytes.
+  The closure selector decoded both the Branch and the Leaf fact of every
+  candidate; it now decodes only the fact of the candidate's own kind. All
+  60 echo#1124 harness cases keep their outcome, effects and derivation.
+
+- CI now runs the rope specs and rebuilds the rope lawpacks' vendor outputs
+  with the pinned compiler, failing on any byte difference. The rope lawpacks
+  declare and read HostBasis, acceptedHostBasis and Import, so Echo derives a
+  patch for every committed edit (#427).
+
+- Cut the authored ReplaceRange's static bound from 422,569,326 to
+  316,539,102 steps and from 266,680,880 to 190,891,987 allocated bytes
+  (echo#1123, measured with the echo#1124 harness). Emission removes
+  repeated ids with a per-kind, segmented scan instead of the 144-by-144
+  one; a fresh branch's id and write use its own atom bound; the node writes
+  loop over leaves and branches separately; and the fresh-node walk runs
+  257 rounds instead of 512. Two schema-2 additions put equal content inside
+  the envelope, so a proposal that ensured a node twice would fail them.
+
+- Started the authored schema-2 persistent-rope `ReplaceRange` (#296).
+  `edict/replace-range/rope/src/` adds generated octet tables and a
+  canonical-CBOR atom codec with exact decoding, the schema-2 identity
+  module, and the arena join law (branch, rotations, joinRight/joinLeft
+  folds), prefix/suffix cut, reachable fresh nodes, fromBytes, the leaf
+  rewrite and the no-op comparison, all as digest-pinned source modules, plus
+  a generated `jedit.text@2` lawpack whose envelope constants a spec ties to
+  every fold and list bound. A spec
+  checks the generated source and the module pins. The modules compile to
+  Core and Target IR at Ambyte `bdf320bb`.
+
 - Jim changes one atom through Echo's `tick_once`. `native/jedit-echo-host`
   gains `atom_write` and the `jim-atom-write` binary: Echo's fixed
   compare-and-set operation is submitted as a WAL-acknowledged Action,

@@ -258,6 +258,20 @@ jobs:
           CARGO_TARGET_DIR: ${{ github.workspace }}/runtime-target
         run: node --test edict/replace-range/tests/proof-harness.spec.mjs
 
+      - name: Verify the rope sources, lawpacks and runtime cases
+        working-directory: jedit
+        run: npm run test:edict-rope
+
+      - name: Rebuild the rope vendor outputs with the pinned compiler
+        working-directory: jedit
+        env:
+          EDICT_REPO: ${{ github.workspace }}/edict
+          CARGO_TARGET_DIR: ${{ github.workspace }}/runtime-target
+          RUST_TOOLCHAIN: ${{ steps.toolchain.outputs.rust_toolchain }}
+        run: |
+          compiler=$(node --input-type=module -e "import { buildCompiler } from './edict/replace-range/tests/compiler.mjs'; console.log(buildCompiler(process.env.EDICT_REPO, process.env.RUST_TOOLCHAIN));" | tail -n 1)
+          node edict/replace-range/tests/rope-vendor.mjs "$compiler"
+
       - name: Verify the authored bounded read builds to Echo's retained package
         working-directory: jedit
         env:
