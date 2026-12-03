@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Relocked the compiler from Ambyte `fe87531d` to `bdf320bb` (design/ambyte-language with amblicit#440, #441 and the 4 MiB application-artifact limit); the Echo pin is unchanged. The `jedit.text@1` lawpack, the build and subject locks and the oracle source-set digest move with it.
+- Relocked the compiler from Ambyte `fe87531d` to `bdf320bb` (design/ambyte-language with amblicit#440, #441 and the 4 MiB application-artifact limit); the Echo pin is unchanged. The `jedit.text@1` lawpack, the build and subject locks and the oracle source-set digest move with it. The relock now also moves the schema-2 row runner's Echo pin (`edict/replace-range/rope/runtime`, from `0d1f74a0`) and its lockfile.
 
 - ReplaceRange's lawpack now carries its C019 key templates (amblicit#439),
   and its `outgoing` read names the edge types it reads, canonicalHead and
