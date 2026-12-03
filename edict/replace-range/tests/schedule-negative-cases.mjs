@@ -73,13 +73,31 @@ export const NEGATIVES = Object.freeze([
     n.nodes.push({ ...head, nodeId: flip(head.nodeId) });
     n.occurrences[0].node = n.nodes.length - 1;
   }), 'ContentIdentityMismatch'],
-  // The leaves inside an equal-length edit's range are left out (#432 F-2).
-  // The edit needs only the boundary paths. Without the witness the
-  // comparison finds the difference in the first boundary leaf and stops
-  // (#430), so it commits too; both give the full schedule's effects.
-  ['range-dropped-with-witness', 'equal-length-spans-interior-branches', (s) => s, 'Committed', { expandRange: false }],
+  // The edited range of a differing equal-length edit (#432 F-2, item 2).
+  // Jim now leaves the range leaves out when the witness is in a boundary leaf. The
+  // retired schedule that still expands them must keep committing with the
+  // same effects. Without the witness the comparison finds the difference in
+  // the first boundary leaf and stops (#430), so the dropped range commits too.
+  ['range-expanded-with-witness', 'equal-length-spans-interior-branches', (s) => s, 'Committed', { expandRange: true }],
   ['range-dropped-without-witness', 'equal-length-spans-interior-branches',
     (s) => ({ ...clone(s), witness: { given: false, offset: 0n } }), 'Committed', { expandRange: false }],
+  // A witness in an interior leaf with the range dropped: the intent cannot
+  // read the witness leaf, so the schedule is insufficient (#437 review).
+  ['interior-witness-range-dropped', 'equal-length-differs-in-interior-leaf', (s) => s, 'ClosureInsufficient',
+    { expandRange: false }],
+  // Sparse-schedule evidence (#434 external review). (b) No witness, and the
+  // equal prefix runs into an omitted leaf: the comparison lacks evidence and
+  // must refuse. (c) A genuine no-op with its old bytes omitted must never
+  // report NoOp. (a), a valid witness with the interior omitted, is the
+  // shipped schedule of equal-length-spans-interior-branches.
+  ['equal-prefix-into-omitted-leaf', 'equal-length-differs-in-interior-leaf',
+    (s) => ({ ...clone(s), witness: { given: false, offset: 0n } }), 'ClosureInsufficient', { expandRange: false }],
+  ['no-op-with-range-omitted', 'equal-length-no-op-spans-interior-branches', (s) => s, 'ClosureInsufficient',
+    { expandRange: false }],
+  // A genuine no-op with the range omitted and a false witness pointing into
+  // an omitted leaf: the intent cannot read it and must not commit.
+  ['no-op-with-false-omitted-witness', 'equal-length-no-op-spans-interior-branches',
+    (s) => ({ ...clone(s), witness: { given: true, offset: 20n } }), 'ClosureInsufficient', { expandRange: false }],
   // Witnesses: none, out of range, on an equal byte. Each falls back to the comparison.
   ['differs-without-witness', 'equal-length-differs-in-first-leaf', (s) => ({ ...clone(s), witness: { given: false, offset: 0n } }),
     'Committed'],

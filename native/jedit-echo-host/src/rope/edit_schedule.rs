@@ -6,7 +6,8 @@
 //! This builder walks Jim's own schema-2 rope rows in the graph store, from
 //! the basis Head, with the expansion rule of the retired closure selector:
 //! boundary paths, both outer spines of each sibling hanging off a boundary
-//! path, and every branch inside [start, end] of an equal-length edit. The
+//! path, and every branch inside [start, end] of an equal-length edit unless
+//! its first differing byte lies in a boundary leaf (#432 item 2). The
 //! walk is breadth-first: arena position `p` is edge row `p`, occurrence 0 is
 //! the Head, and the k-th expanded branch's children are edge rows `2k - 1`
 //! and `2k`. Rows are unique values; a row that occurs twice is one row with
@@ -23,6 +24,8 @@
 
 use std::collections::BTreeMap;
 
+mod consumed;
+
 use warp_core::{AttachmentValue, GraphStore, GraphView, NodeId, TypeId, WarpId};
 
 /// The schedule version this builder writes.
@@ -32,10 +35,9 @@ const MAX_EDGES: usize = 256;
 const MAX_OCCURRENCES: usize = 128;
 const MAX_LEAF_BYTES: usize = 4096;
 const MAX_TEXT_DEPTH: usize = 64;
-/// The witness text walk visits at most this many nodes and gathers at most
+/// The witness seek visits at most this many nodes and compares at most
 /// [`MAX_TEXT_BYTES`]; past either it finds no witness and the intent's own
-/// comparison decides. A well-formed rope of 4 KiB leaves within both budgets
-/// is up to 64 MiB; a shared or self-referencing child cannot blow it up.
+/// comparison decides. A shared or self-referencing child cannot blow it up.
 const MAX_TEXT_NODES: usize = 1 << 16;
 const MAX_TEXT_BYTES: usize = 1 << 26;
 const ABSENT: [u8; 32] = [0; 32];
@@ -254,53 +256,104 @@ impl<G: RopeRows> View<'_, G> {
         NO_CLAIM
     }
 
-    /// The basis text of the subtree at `id`, or `None` when it is malformed.
-    /// `budget` holds the nodes left to visit; `None` once it is spent.
-    fn text(
+    /// The first offset in `[start, end)` whose basis byte differs from
+    /// `replacement`, found locally: it seeks to `start` by the stated child
+    /// extents, visits only the subtrees that meet `[start, end)` and stops
+    /// at the first difference. Every occurrence is visited on its own. Any
+    /// malformed or over-budget node on that path gives no witness. The flag
+    /// says the witness leaf holds `start` or `end - 1`.
+    fn seek(
         &self,
-        id: Option<NodeId>,
-        depth: usize,
-        budget: &mut usize,
-        out: &mut Vec<u8>,
-    ) -> Option<()> {
-        let id = id?;
+        root: Option<NodeId>,
+        start: u64,
+        end: u64,
+        replacement: &[u8],
+        nodes: &mut usize,
+    ) -> Option<(u64, bool)> {
+        let root = root?;
+        let top = self.claim(&root);
+        if !top.ok || end > top.length || end.saturating_sub(start) > as_u64(MAX_TEXT_BYTES) {
+            return None;
+        }
+        let mut seek = Seek {
+            view: self,
+            start,
+            end,
+            replacement,
+            nodes,
+            found: None,
+        };
+        seek.go(Some(root), 0, 0);
+        seek.found
+    }
+}
+
+struct Seek<'v, 'r, 'g, G: RopeRows> {
+    view: &'v View<'g, G>,
+    start: u64,
+    end: u64,
+    replacement: &'r [u8],
+    nodes: &'v mut usize,
+    found: Option<(u64, bool)>,
+}
+
+impl<G: RopeRows> Seek<'_, '_, '_, G> {
+    /// `true` to keep scanning, `false` once a difference is found or the
+    /// path is malformed or over budget.
+    fn go(&mut self, id: Option<NodeId>, lo: u64, depth: usize) -> bool {
+        let Some(id) = id else { return false };
         if depth > MAX_TEXT_DEPTH {
-            return None;
+            return false;
         }
-        *budget = budget.checked_sub(1)?;
-        let ty = self.rows.node_type(&id);
-        if ty == Some(self.types.leaf) {
-            if let Some(bytes) = self.leaf_bytes(&id) {
-                if out.len().saturating_add(bytes.len()) > MAX_TEXT_BYTES {
-                    return None;
+        let Some(left_nodes) = self.nodes.checked_sub(1) else {
+            return false;
+        };
+        *self.nodes = left_nodes;
+        let view = self.view;
+        let ty = view.rows.node_type(&id);
+        if ty == Some(view.types.leaf) {
+            let Some(bytes) = view.leaf_bytes(&id) else {
+                return false;
+            };
+            let hi = lo.saturating_add(as_u64(bytes.len()));
+            let last = self.end.saturating_sub(1);
+            let mut offset = lo.max(self.start);
+            while offset < hi && offset < self.end {
+                let old = usize::try_from(offset.saturating_sub(lo))
+                    .ok()
+                    .and_then(|at| bytes.get(at));
+                let new = usize::try_from(offset.saturating_sub(self.start))
+                    .ok()
+                    .and_then(|at| self.replacement.get(at));
+                if old != new {
+                    let boundary =
+                        (lo <= self.start && self.start < hi) || (lo <= last && last < hi);
+                    self.found = Some((offset, boundary));
+                    return false;
                 }
-                out.extend_from_slice(bytes);
-                return Some(());
+                offset = offset.saturating_add(1);
             }
-            return None;
+            return true;
         }
-        if ty != Some(self.types.branch) {
-            return None;
+        if ty != Some(view.types.branch) {
+            return false;
         }
+        let Some(left) = view.child(&id, &view.types.left) else {
+            return false;
+        };
+        let claim = view.claim(&left);
+        if !claim.ok {
+            return false;
+        }
+        let mid = lo.saturating_add(claim.length);
         let next = depth.saturating_add(1);
-        // Both children are read even when the left one is malformed, as the reference does.
-        let mut left = Vec::new();
-        let left_ok = self.text(self.child(&id, &self.types.left), next, budget, &mut left);
-        let mut right = Vec::new();
-        let right_ok = self.text(self.child(&id, &self.types.right), next, budget, &mut right);
-        left_ok?;
-        right_ok?;
-        if out
-            .len()
-            .saturating_add(left.len())
-            .saturating_add(right.len())
-            > MAX_TEXT_BYTES
-        {
-            return None;
+        if self.start < mid && !self.go(Some(left), lo, next) {
+            return false;
         }
-        out.extend_from_slice(&left);
-        out.extend_from_slice(&right);
-        Some(())
+        if self.end > mid && !self.go(view.child(&id, &view.types.right), mid, next) {
+            return false;
+        }
+        true
     }
 }
 
@@ -415,7 +468,8 @@ pub fn edit_schedule<G: RopeRows>(
 ) -> Result<EditSchedule, ScheduleError> {
     let view = View { rows, types };
     let (start, end) = (edit.start_byte, edit.end_byte);
-    let range = start <= end && end.checked_sub(start) == Some(as_u64(edit.replacement.len()));
+    let equal_length =
+        start <= end && end.checked_sub(start) == Some(as_u64(edit.replacement.len()));
     let mut table = Rows {
         view: &view,
         nodes: Vec::new(),
@@ -428,8 +482,33 @@ pub fn edit_schedule<G: RopeRows>(
         node: table.row_of(head),
     }];
     let mut edges: Vec<ScheduleEdge> = Vec::new();
-    let mut queue: Vec<(NodeId, bool, Guide)> = Vec::new();
+    let mut queue: Vec<(NodeId, bool, Guide, String)> = Vec::new();
     let root = view.child(&head, &types.root);
+    let mut witness = None;
+    let mut boundary = false;
+    if equal_length && start < end {
+        let mut nodes = MAX_TEXT_NODES;
+        if let Some((offset, at_boundary)) =
+            view.seek(root, start, end, edit.replacement, &mut nodes)
+        {
+            witness = Some(offset);
+            boundary = at_boundary;
+        }
+    }
+    // Expand the edited range unless the witness lies in a boundary leaf (the
+    // leaf holding start or end - 1): then the intent reads the witness from a
+    // boundary path and never reaches the range rows (#432 item 2, first cut).
+    // A witness in an interior leaf still needs the range (#437 review).
+    let range = equal_length && !boundary;
+    // The tightened selection (jedit#440): expand exactly the branches the
+    // plan opens; a malformed consumed path keeps the retired selector.
+    let consumed = consumed::consumed_branches(rows, types, head, start, end, edit.replacement);
+    // Decided per occurrence (its slot path from the root), so a repeated
+    // subtree is expanded only where the plan reaches it.
+    let decide = |path: &str, picked: (bool, Guide)| match &consumed {
+        Some(set) => (set.contains(path), picked.1),
+        None => picked,
+    };
     if let Some(root) = root {
         let head_guide = Guide {
             lo: 0,
@@ -439,17 +518,17 @@ pub fn edit_schedule<G: RopeRows>(
             end,
             range,
         };
-        let (expand, guide) = select(&head_guide, 0, view.claim(&root));
+        let (expand, guide) = decide("", select(&head_guide, 0, view.claim(&root)));
         edges.push(ScheduleEdge {
             from: 0,
             node: table.row_of(root),
             slot: 0,
         });
-        queue.push((root, expand, guide));
+        queue.push((root, expand, guide, String::new()));
     }
     let mut p = 0;
     while p < queue.len() && edges.len() < MAX_EDGES {
-        let Some(&(id, expand, guide)) = queue.get(p) else {
+        let Some((id, expand, guide, path)) = queue.get(p).cloned() else {
             break;
         };
         let position = as_u64(p);
@@ -471,29 +550,15 @@ pub fn edit_schedule<G: RopeRows>(
                 node: table.row_of(child),
                 slot: u64::from(slot),
             });
-            let (expand, next) = select(&guide, slot, view.claim(&child));
-            queue.push((child, expand, next));
+            let at = format!("{path}{}", if slot == LEFT_SLOT { 'L' } else { 'R' });
+            let (expand, next) = decide(&at, select(&guide, slot, view.claim(&child)));
+            queue.push((child, expand, next, at));
         }
     }
     if table.nodes.len() > MAX_NODES {
         return Err(ScheduleError::TooManyRows(table.nodes.len()));
     }
 
-    let mut witness = None;
-    if range && start < end {
-        let mut text = Vec::new();
-        let mut budget = MAX_TEXT_NODES;
-        if view.text(root, 0, &mut budget, &mut text).is_some() && end <= as_u64(text.len()) {
-            witness = (start..end).find(|&offset| {
-                let old = usize::try_from(offset).ok().and_then(|at| text.get(at));
-                let new = offset
-                    .checked_sub(start)
-                    .and_then(|at| usize::try_from(at).ok())
-                    .and_then(|at| edit.replacement.get(at));
-                old != new
-            });
-        }
-    }
     Ok(EditSchedule {
         version: SCHEDULE_VERSION,
         nodes: table.nodes,
@@ -785,6 +850,26 @@ mod fact {
         match record(atom, &["byteLength", "lineBreaks", "height"])?.as_slice() {
             [Item::Uint(height), Item::Uint(length), Item::Uint(_)] if *height <= 0xff => {
                 Some(*length)
+            }
+            _ => None,
+        }
+    }
+
+    /// A Branch fact's `byteLength`, `lineBreaks` and `height`.
+    pub(super) fn branch_metrics(atom: &[u8]) -> Option<(u64, u64, u64)> {
+        match record(atom, &["byteLength", "lineBreaks", "height"])?.as_slice() {
+            [Item::Uint(height), Item::Uint(length), Item::Uint(breaks)] if *height <= 0xff => {
+                Some((*length, *breaks, *height))
+            }
+            _ => None,
+        }
+    }
+
+    /// A Leaf fact's `bytes` and `lineBreaks`.
+    pub(super) fn leaf_fact(atom: &[u8]) -> Option<(&[u8], u64)> {
+        match record(atom, &["bytes", "lineBreaks"])?.as_slice() {
+            [Item::Bytes(bytes), Item::Uint(breaks)] if bytes.len() <= MAX_LEAF_BYTES => {
+                Some((bytes, *breaks))
             }
             _ => None,
         }

@@ -5,7 +5,8 @@
 // intent reads no tree. This builder walks the basis graph from the basis
 // Head with the same expansion rule the retired closure selector used
 // (boundary paths, both outer spines of each sibling hanging off a boundary
-// path, and every branch inside [start, end] of an equal-length edit), in
+// path, and every branch inside [start, end] of an equal-length edit unless
+// its first differing byte lies in a boundary leaf), in
 // breadth-first order: arena position p is edge row p, occurrence 0 is the
 // Head, and the k-th expanded branch's children are edge rows 2k - 1 and 2k.
 // Rows are unique values; a row that occurs twice is one row with two
@@ -15,6 +16,7 @@
 // It decides nothing. A malformed graph gives the schedule the graph has,
 // and the intent's checks decide the outcome.
 import { bytesField, decodeFact, uintField, U64_MAX } from './schema-2-facts.mts';
+import { consumedBranches } from './consumed-nodes.mts';
 
 export const SCHEDULE_VERSION = 1n;
 const MAX_NODES = 256;
@@ -85,30 +87,50 @@ class View {
     return { length: 0n, branch: false, ok: false };
   }
 
-  // The basis text of the subtree at id, or undefined when it is malformed or
-  // over budget: at most MAX_TEXT_NODES visits and MAX_TEXT_BYTES gathered, so
-  // a shared or self-referencing child cannot blow the walk up.
-  text(id: string | undefined, depth = 0, budget = { nodes: MAX_TEXT_NODES }): Uint8Array | undefined {
-    if (id === undefined || depth > 64) return undefined;
-    if (budget.nodes === 0) return undefined;
-    budget.nodes -= 1;
-    const node = this.nodes.get(id);
-    try {
+  // The first offset in [start, end) whose basis byte differs from the
+  // replacement, found locally: it seeks to start by the stated child
+  // extents, visits only the subtrees that meet [start, end) and stops at the
+  // first difference (#434 external review). Every occurrence is visited on
+  // its own; nothing is deduplicated. Any malformed or over-budget node on
+  // that path gives no witness, and the intent's comparison decides.
+  // `boundary` says the witness leaf holds start or end - 1.
+  seek(root: string | undefined, start: bigint, end: bigint, replacement: Uint8Array,
+    walk: { nodes: number }): { offset: bigint; boundary: boolean } | undefined {
+    if (root === undefined) return undefined;
+    const top = this.claim(root);
+    if (!top.ok || end > top.length || end - start > BigInt(MAX_TEXT_BYTES)) return undefined;
+    let found: { offset: bigint; boundary: boolean } | undefined;
+    const go = (id: string | undefined, lo: bigint, depth: number): boolean => {
+      if (id === undefined || depth > 64 || walk.nodes === 0) return false;
+      walk.nodes -= 1;
+      const node = this.nodes.get(id);
       if (node?.nodeType === this.ids.leaf) {
-        const bytes = bytesField(decodeFact('Leaf', unhex(node.atomHex)), 'bytes');
-        return bytes.length > MAX_TEXT_BYTES ? undefined : bytes;
+        let bytes: Uint8Array;
+        try {
+          bytes = bytesField(decodeFact('Leaf', unhex(node.atomHex)), 'bytes');
+        } catch {
+          return false;
+        }
+        const hi = lo + BigInt(bytes.length);
+        for (let offset = lo > start ? lo : start; offset < hi && offset < end; offset += 1n) {
+          if (bytes[Number(offset - lo)] !== replacement[Number(offset - start)]) {
+            found = { offset, boundary: (lo <= start && start < hi) || (lo <= end - 1n && end - 1n < hi) };
+            return false;
+          }
+        }
+        return true;
       }
-    } catch {
-      return undefined;
-    }
-    if (node?.nodeType !== this.ids.branch) return undefined;
-    const left = this.text(this.child(id, this.ids.left), depth + 1, budget);
-    const right = this.text(this.child(id, this.ids.right), depth + 1, budget);
-    if (!left || !right || left.length + right.length > MAX_TEXT_BYTES) return undefined;
-    const out = new Uint8Array(left.length + right.length);
-    out.set(left);
-    out.set(right, left.length);
-    return out;
+      if (node?.nodeType !== this.ids.branch) return false;
+      const left = this.child(id, this.ids.left);
+      const claim = left === undefined ? undefined : this.claim(left);
+      if (!claim?.ok) return false;
+      const mid = lo + claim.length;
+      if (start < mid && !go(left, lo, depth + 1)) return false;
+      if (end > mid && !go(this.child(id, this.ids.right), mid, depth + 1)) return false;
+      return true;
+    };
+    go(root, 0n, 0);
+    return found;
   }
 }
 
@@ -139,17 +161,18 @@ function select(g: Guide, slot: bigint, child: Claim): { expand: boolean; guide:
 
 /** The version-1 schedule for one invocation over one basis graph. */
 //
-// `expandRange: false` leaves out the no-op range expansion. Jim never sends
-// such a schedule; a negative case uses it to drop the leaves inside the
-// edited range while keeping the witness (#432 follow-up F-2).
+// The range expansion is skipped when the witness lies in a boundary leaf
+// (#432 item 2). `expandRange: true` forces
+// it and `false` forbids it. Jim sends neither; negative cases use them to
+// build the retired expanded schedule and to drop the range without a witness
+// (#432 follow-up F-2).
 export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
-  options: { expandRange?: boolean } = {}): Schedule {
+  options: { expandRange?: boolean; stats?: { witnessNodes: number }; consumed?: boolean } = {}): Schedule {
   const view = new View(graph, ids);
   const start = BigInt(invocation.startByte);
   const end = BigInt(invocation.endByte);
   const replacement = unhex(invocation.replacementHex);
   const equalLength = start <= end && end - start === BigInt(replacement.length);
-  const range = equalLength && options.expandRange !== false;
   const nodes: ScheduleRow[] = [];
   const index = new Map<string, number>();
   const rowOf = (id: string): number => {
@@ -170,16 +193,40 @@ export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
   const occurrences: ScheduleOccurrence[] = [{ edge: 0, node: rowOf(head) }];
   const edges: ScheduleEdge[] = [];
   // Positions waiting to be decided, each with the guide the selector gave it.
-  const queue: { id: string; guide: Guide; expand: boolean }[] = [];
+  const queue: { id: string; guide: Guide; expand: boolean; path: string }[] = [];
   const root = view.child(head, ids.root);
+  let witness = { given: false, offset: 0n };
+  let boundary = false;
+  if (equalLength && start < end) {
+    const walk = { nodes: MAX_TEXT_NODES };
+    const found = view.seek(root, start, end, replacement, walk);
+    if (options.stats) options.stats.witnessNodes = MAX_TEXT_NODES - walk.nodes;
+    if (found) {
+      witness = { given: true, offset: found.offset };
+      boundary = found.boundary;
+    }
+  }
+  // Expand the edited range unless the witness lies in a boundary leaf (the
+  // leaf holding start or end - 1): then the intent reads the witness from a
+  // boundary path and never reaches the range rows (#432 item 2, first cut).
+  // A witness in an interior leaf still needs the range (#437 review).
+  const range = equalLength && (options.expandRange ?? !boundary);
+  // The tightened selection (jedit#440): expand exactly the branches the
+  // plan opens; a malformed consumed path keeps the retired selector.
+  const consumed = (options.consumed ?? true) && options.expandRange === undefined
+    ? consumedBranches(graph, ids, invocation) : undefined;
+  // Decided per occurrence (its path of slots from the root), so a repeated
+  // subtree is expanded only where the plan reaches it.
+  const decide = (path: string, picked: { expand: boolean; guide: Guide }) =>
+    ({ ...(consumed === undefined ? picked : { ...picked, expand: consumed.has(path) }), path });
   if (root !== undefined) {
     const headGuide: Guide = { lo: 0n, hi: U64_MAX, mode: BOUNDARY, start, end, range };
     const decided = select(headGuide, 0n, view.claim(root));
     edges.push({ from: 0, node: rowOf(root), slot: 0 });
-    queue.push({ id: root, ...decided });
+    queue.push({ id: root, ...decide('', decided) });
   }
   for (let p = 0; p < queue.length && edges.length < MAX_EDGES; p += 1) {
-    const { id, guide, expand } = queue[p]!;
+    const { id, guide, expand, path } = queue[p]!;
     if (!expand || occurrences.length >= MAX_OCCURRENCES) continue;
     const k = occurrences.length;
     occurrences.push({ edge: p, node: rowOf(id) });
@@ -187,23 +234,11 @@ export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
       const child = view.child(id, edgeType);
       if (child === undefined) continue;
       edges.push({ from: k, node: rowOf(child), slot: Number(slot) });
-      queue.push({ id: child, ...select(guide, slot, view.claim(child)) });
+      queue.push({ id: child, ...decide(path + (slot === LEFT_SLOT ? 'L' : 'R'), select(guide, slot, view.claim(child))) });
     }
   }
   if (nodes.length > MAX_NODES) throw new Error(`schedule names ${nodes.length} rows, more than ${MAX_NODES}`);
 
-  let witness = { given: false, offset: 0n };
-  if (equalLength && start < end) {
-    const text = view.text(root);
-    if (text !== undefined && end <= BigInt(text.length)) {
-      for (let offset = start; offset < end; offset += 1n) {
-        if (text[Number(offset)] !== replacement[Number(offset - start)]) {
-          witness = { given: true, offset };
-          break;
-        }
-      }
-    }
-  }
   return { version: SCHEDULE_VERSION, nodes, edges, occurrences, witness };
 }
 
@@ -227,7 +262,7 @@ function head(major: number, argument: bigint): number[] {
   throw new Error('argument exceeds u64');
 }
 
-function compare(left: number[], right: number[]): number {
+function compare(left: readonly number[], right: readonly number[]): number {
   for (let i = 0; i < Math.min(left.length, right.length); i += 1) if (left[i] !== right[i]) return left[i]! - right[i]!;
   return left.length - right.length;
 }
