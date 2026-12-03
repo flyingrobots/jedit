@@ -8,6 +8,6 @@ import { render, scheduleVectors, VECTORS } from './edit-schedule-vectors.mjs';
 
 test('the committed edit-schedule vectors match the reference builder', () => {
   const vectors = scheduleVectors();
-  assert.ok(vectors.length >= 61, `expected every fixture case, got ${vectors.length}`);
+  assert.ok(vectors.length >= 62, `expected every fixture case, got ${vectors.length}`);
   assert.equal(readFileSync(VECTORS, 'utf8'), render(vectors));
 });

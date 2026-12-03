@@ -87,7 +87,7 @@ fn jims_builder_writes_the_reference_schedule_for_every_fixture_case() {
         .collect();
     let expected = vectors["vectors"].as_array().expect("vectors");
     assert_eq!(cases.len(), expected.len(), "one vector per fixture case");
-    assert!(cases.len() >= 61);
+    assert!(cases.len() >= 62);
     for (case, vector) in cases.iter().zip(expected) {
         assert_eq!(case["id"], vector["id"], "vectors follow the fixture order");
         let graph = store(profile, &case["basis"]);
