@@ -29,6 +29,13 @@ fn hex32(bytes: &[u8]) -> String {
 }
 
 fn input(fields: &Json) -> Vec<u8> {
+    // The case carries the exact canonical input, with Jim's edit schedule (jedit#432).
+    if let Some(encoded) = fields["inputHex"].as_str() {
+        let bytes = hex::decode(encoded).expect("input hex");
+        let value = echo_edict_canonical::decode_canonical_cbor_v1(&bytes).expect("canonical input");
+        assert_eq!(echo_edict_canonical::encode_canonical_cbor_v1(&value).expect("input"), bytes, "input is canonical");
+        return bytes;
+    }
     let text = |key: &str| fields[key].as_str().expect("input field").to_owned();
     let integer = |key: &str| Value::Integer(text(key).parse::<u64>().expect("u64 field").into());
     encode(&Value::Map(vec![

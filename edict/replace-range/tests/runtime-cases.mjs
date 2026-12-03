@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { editSchedule, encodeInput } from '../../../tests/support/replace-range-schema-2/edit-schedule.mts';
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'contracts', 'jedit',
   'acceptance', 'replace-range-schema-2', 'replace-range-schema-2.fixtures.json');
@@ -31,11 +32,22 @@ function graph(profile, basis) {
   };
 }
 
+// The type ids the edit schedule builder walks by.
+function scheduleIds(profile) {
+  return {
+    leaf: profile.nodeTypes.Leaf.id, branch: profile.nodeTypes.Branch.id,
+    root: profile.edgeTypes.root.id, left: profile.edgeTypes.left.id, right: profile.edgeTypes.right.id,
+  };
+}
+
+// The input carries Jim's checked edit schedule (#432); `inputHex` is its
+// exact canonical encoding, which the runners send unchanged.
 function runtimeCase(profile, row, retained) {
   const basis = graph(profile, row.basis);
+  const schedule = editSchedule(basis, scheduleIds(profile), row.invocation);
   return {
     id: row.id, retained, graph: basis,
-    input: { warpId: basis.warpId, ...row.invocation },
+    input: { warpId: basis.warpId, ...row.invocation, inputHex: encodeInput(basis.warpId, row.invocation, schedule) },
     row,
   };
 }
