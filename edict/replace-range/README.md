@@ -173,6 +173,17 @@ v1-schedule reference ceiling, not the envelope: the envelope budget will be
 measured under v2 once amblicit#330 lands. The closure-read binding is not yet in the lawpack. `rope/vendor/jedit-text-2/` is the public
 compiler's lawpack build output.
 
+The adapter's effects carry the C019 key templates of the amblicit#439
+ruling (`ropeKeyTemplates` in `tests/rope-lawpack.mjs`); the basis-read
+witness has none. In a Tick, Echo grants an evaluation's graph reads from
+these keys, not from the footprint law alone (ruling C023): a range read
+needs a read `outgoingRange` key that names its edge type, and an atom read
+needs a full node key. `outgoing` therefore names canonicalHead and anchor
+as constant `sub`s (jedit#443). `tests/rope-sources.spec.mjs` checks that the
+templates grant every read `ReplaceRange.edict` makes. The row runner in
+`rope/runtime/` hands the frame its edge types and aperture directly, so it
+does not exercise this grant.
+
 `tests/runtime-cases.mjs` prepares the 40-row runtime runner. It turns each
 retained row, and each schema-2 addition, into a runtime case: the basis
 graph with resolved type ids, the intent's exact input, and the row to
