@@ -20,6 +20,8 @@ export const SCHEDULE_VERSION = 1n;
 const MAX_NODES = 256;
 const MAX_EDGES = 256;
 const MAX_OCCURRENCES = 128;
+const MAX_TEXT_NODES = 1 << 16;
+const MAX_TEXT_BYTES = 1 << 26;
 const ABSENT_ID = '00'.repeat(32);
 
 const BOUNDARY = 0n;
@@ -83,19 +85,30 @@ class View {
     return { length: 0n, branch: false, ok: false };
   }
 
-  // The basis text of the subtree at id, or undefined when it is malformed.
-  text(id: string | undefined, depth = 0): Uint8Array | undefined {
+  // The basis text of the subtree at id, or undefined when it is malformed or
+  // over budget: at most MAX_TEXT_NODES visits and MAX_TEXT_BYTES gathered, so
+  // a shared or self-referencing child cannot blow the walk up.
+  text(id: string | undefined, depth = 0, budget = { nodes: MAX_TEXT_NODES }): Uint8Array | undefined {
     if (id === undefined || depth > 64) return undefined;
+    if (budget.nodes === 0) return undefined;
+    budget.nodes -= 1;
     const node = this.nodes.get(id);
     try {
-      if (node?.nodeType === this.ids.leaf) return bytesField(decodeFact('Leaf', unhex(node.atomHex)), 'bytes');
+      if (node?.nodeType === this.ids.leaf) {
+        const bytes = bytesField(decodeFact('Leaf', unhex(node.atomHex)), 'bytes');
+        return bytes.length > MAX_TEXT_BYTES ? undefined : bytes;
+      }
     } catch {
       return undefined;
     }
     if (node?.nodeType !== this.ids.branch) return undefined;
-    const left = this.text(this.child(id, this.ids.left), depth + 1);
-    const right = this.text(this.child(id, this.ids.right), depth + 1);
-    return left && right ? Uint8Array.from([...left, ...right]) : undefined;
+    const left = this.text(this.child(id, this.ids.left), depth + 1, budget);
+    const right = this.text(this.child(id, this.ids.right), depth + 1, budget);
+    if (!left || !right || left.length + right.length > MAX_TEXT_BYTES) return undefined;
+    const out = new Uint8Array(left.length + right.length);
+    out.set(left);
+    out.set(right, left.length);
+    return out;
   }
 }
 

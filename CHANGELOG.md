@@ -8,7 +8,8 @@
   fixture cases it writes exactly the reference TS builder's bytes, checked
   against the new committed vectors `edit-schedule-v1.vectors.json`. The
   host's own edits still run on its schema-1 rope; nothing calls the builder
-  in production yet.
+  in production yet. The witness text walk in both builders is bounded to
+  65,536 node visits and 64 MiB; past either it names no witness.
 
 - ReplaceRange checks every schedule occurrence's row (#432 F-3): an
   expanded occurrence naming a row other than its edge row's refuses with

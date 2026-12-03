@@ -110,3 +110,52 @@ fn jims_builder_writes_the_reference_schedule_for_every_fixture_case() {
         );
     }
 }
+
+/// A Branch whose children are itself: the witness text walk must stay
+/// bounded (Baker Street F-1 on #434). Unbounded, it visits about 2^64 paths.
+#[test]
+fn a_self_referencing_branch_keeps_the_witness_walk_bounded() {
+    struct Loop {
+        head: NodeId,
+        branch: NodeId,
+        types: ScheduleTypes,
+    }
+    impl jedit_echo_host::rope::edit_schedule::RopeRows for Loop {
+        fn node_type(&self, id: &NodeId) -> Option<TypeId> {
+            (*id == self.branch).then_some(self.types.branch)
+        }
+        fn atom(&self, _: &NodeId) -> Option<(TypeId, &[u8])> {
+            None
+        }
+        fn targets(&self, id: &NodeId, ty: &TypeId) -> Vec<NodeId> {
+            let root = *id == self.head && *ty == self.types.root;
+            let child = *id == self.branch && (*ty == self.types.left || *ty == self.types.right);
+            if root || child {
+                vec![self.branch]
+            } else {
+                Vec::new()
+            }
+        }
+    }
+    let types = ScheduleTypes {
+        leaf: TypeId([1; 32]),
+        branch: TypeId([2; 32]),
+        root: TypeId([3; 32]),
+        left: TypeId([4; 32]),
+        right: TypeId([5; 32]),
+    };
+    let rows = Loop {
+        head: NodeId([6; 32]),
+        branch: NodeId([7; 32]),
+        types,
+    };
+    let edit = ScheduleEdit {
+        buffer_id: NodeId([8; 32]),
+        basis_head_id: rows.head,
+        start_byte: 0,
+        end_byte: 1,
+        replacement: b"x",
+    };
+    let schedule = edit_schedule(&rows, types, &edit).expect("schedule");
+    assert_eq!(schedule.witness, None);
+}
