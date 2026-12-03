@@ -75,7 +75,9 @@ flat-text source above. They are not yet part of the locked package chain.
   `freshNodes`. `freshNodes` is a breadth-first walk that lists only the
   fresh nodes reachable from the new root, so nodes a rotation discarded are
   never emitted. The walk runs 257 rounds: the root plus two
-  children for each of at most 128 fresh branches, which form a tree.
+  children for each of at most 128 fresh branches, which form a tree; `tests/replace-range-fresh-tree.spec.mjs` checks
+  the tree property and the 257-round bound on the reference builder over
+  4,000 seeded edits (the widest walk needs 31 rounds).
 - `Flat.edict` is the flat prefix/suffix candidate: the cut and every join
   it needs in one 88-round fold, one transition per round
   (`tests/flat-cut-model.mts` is its executable model, and
