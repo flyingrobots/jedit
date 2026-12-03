@@ -33,6 +33,12 @@ const MAX_EDGES: usize = 256;
 const MAX_OCCURRENCES: usize = 128;
 const MAX_LEAF_BYTES: usize = 4096;
 const MAX_TEXT_DEPTH: usize = 64;
+/// The witness text walk visits at most this many nodes and gathers at most
+/// [`MAX_TEXT_BYTES`]; past either it finds no witness and the intent's own
+/// comparison decides. A well-formed rope of 4 KiB leaves within both budgets
+/// is up to 64 MiB; a shared or self-referencing child cannot blow it up.
+const MAX_TEXT_NODES: usize = 1 << 16;
+const MAX_TEXT_BYTES: usize = 1 << 26;
 const ABSENT: [u8; 32] = [0; 32];
 
 const BOUNDARY: u8 = 0;
@@ -250,14 +256,25 @@ impl<G: RopeRows> View<'_, G> {
     }
 
     /// The basis text of the subtree at `id`, or `None` when it is malformed.
-    fn text(&self, id: Option<NodeId>, depth: usize, out: &mut Vec<u8>) -> Option<()> {
+    /// `budget` holds the nodes left to visit; `None` once it is spent.
+    fn text(
+        &self,
+        id: Option<NodeId>,
+        depth: usize,
+        budget: &mut usize,
+        out: &mut Vec<u8>,
+    ) -> Option<()> {
         let id = id?;
         if depth > MAX_TEXT_DEPTH {
             return None;
         }
+        *budget = budget.checked_sub(1)?;
         let ty = self.rows.node_type(&id);
         if ty == Some(self.types.leaf) {
             if let Some(bytes) = self.leaf_bytes(&id) {
+                if out.len().saturating_add(bytes.len()) > MAX_TEXT_BYTES {
+                    return None;
+                }
                 out.extend_from_slice(bytes);
                 return Some(());
             }
@@ -269,11 +286,19 @@ impl<G: RopeRows> View<'_, G> {
         let next = depth.saturating_add(1);
         // Both children are read even when the left one is malformed, as the reference does.
         let mut left = Vec::new();
-        let left_ok = self.text(self.child(&id, &self.types.left), next, &mut left);
+        let left_ok = self.text(self.child(&id, &self.types.left), next, budget, &mut left);
         let mut right = Vec::new();
-        let right_ok = self.text(self.child(&id, &self.types.right), next, &mut right);
+        let right_ok = self.text(self.child(&id, &self.types.right), next, budget, &mut right);
         left_ok?;
         right_ok?;
+        if out
+            .len()
+            .saturating_add(left.len())
+            .saturating_add(right.len())
+            > MAX_TEXT_BYTES
+        {
+            return None;
+        }
         out.extend_from_slice(&left);
         out.extend_from_slice(&right);
         Some(())
@@ -410,7 +435,8 @@ pub fn edit_schedule<G: RopeRows>(
     let mut witness = None;
     if equal_length && start < end {
         let mut text = Vec::new();
-        if view.text(root, 0, &mut text).is_some() && end <= as_u64(text.len()) {
+        let mut budget = MAX_TEXT_NODES;
+        if view.text(root, 0, &mut budget, &mut text).is_some() && end <= as_u64(text.len()) {
             witness = (start..end).find(|&offset| {
                 let old = usize::try_from(offset).ok().and_then(|at| text.get(at));
                 let new = offset
