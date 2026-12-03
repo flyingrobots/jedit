@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- ReplaceRange checks every schedule occurrence's row (#432 F-3): an
+  expanded occurrence naming a row other than its edge row's refuses with
+  ClosureInsufficient, and occurrence 0 must name the basis Head's own row
+  (ContentIdentityMismatch). New fixture row
+  `equal-length-spans-interior-branches` and four negative schedules,
+  including the range leaves dropped with and without the witness (F-2):
+  both commit with the full schedule's effects. Static bound 62,334,416 ->
+  62,392,118 steps; the 62 harness cases are otherwise unchanged.
+
 - ReplaceRange checks an edit schedule that Jim sends in the input instead
   of reading a closure (#432, schedule version 1). Every named branch row is
   authenticated over its stated child ids, every leaf over its whole atom,

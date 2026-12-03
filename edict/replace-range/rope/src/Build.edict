@@ -2,7 +2,7 @@ package jedit.text.build@1;
 
 use module jedit.text.codec@1 digest "sha256:31bb25521604d0642c6acb8bae97dd9d130f330f9910fad82aeee96c1c65cefd" as codec;
 use module jedit.text.rope@1 digest "sha256:f7fcda669b53e2d3461c8b0bb3086ab34570b1f1d7b6e3252af5ede1b990010e" as rope;
-use module jedit.text.closure@1 digest "sha256:793b6404b525a5d3ec358b09fa6bfe9ac16a35e8a29e1344f3a03c8359389f49" as closure;
+use module jedit.text.closure@1 digest "sha256:67ccb49de7bbdb19b4f6eb816c25dd218bd1f67e2e91350cc311f92c5baf58a0" as closure;
 
 // Byte-level construction for the persistent ReplaceRange, following
 // tests/support/replace-range-schema-2/rope-build.mts and

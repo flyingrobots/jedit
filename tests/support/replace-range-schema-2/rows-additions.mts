@@ -20,6 +20,14 @@ const CONSTRUCTOR_LEAVES: ReadonlyMap<number, readonly number[]> = new Map([
   [4097, [2048, 2049]], [8193, [4096, 2048, 2049]], [8194, [2048, 2049, 2048, 2049]]]);
 
 const SHARED_LEAF = leaf('a');
+// 32 two-byte leaves in a perfect tree of height 6.
+const INTERIOR_LEAVES = Array.from({ length: 32 }, (_, index) => String.fromCharCode(0x41 + (index % 26)).repeat(2));
+const INTERIOR_TEXT = INTERIOR_LEAVES.join('');
+function balanced(texts: readonly string[]): ReturnType<typeof leaf> | ReturnType<typeof branch> {
+  if (texts.length === 1) return leaf(texts[0]!);
+  const middle = texts.length / 2;
+  return branch(balanced(texts.slice(0, middle)), balanced(texts.slice(middle)));
+}
 const EQUAL_LEAF = leaf(repeat('z', 2100));
 
 export const ADDITION_ROWS: readonly RowSpec[] = [
@@ -43,6 +51,14 @@ export const ADDITION_ROWS: readonly RowSpec[] = [
   [buffer('equal-length-differs-in-first-leaf', head(branch(leaf('AAAA'), leaf('BBBB'))))],
   invoke(0n, 8n, 'XAAABBBB'),
   new ExpectCommitted([utf8('AAAABBBB'), utf8('XAAABBBB')], [8])),
+  // An equal-length replacement whose range holds whole interior branches
+  // below the outer spines (#432 F-2): only the no-op range expansion reaches
+  // them. With a witness the intent must not need the leaves inside the range.
+  new RowSpec(addition('equal-length-spans-interior-branches',
+    'Equal-length replacement whose range holds whole interior branches, differing at its first byte: the edit commits'),
+  [buffer('equal-length-spans-interior-branches', head(balanced(INTERIOR_LEAVES)))],
+  invoke(1n, 63n, `x${INTERIOR_TEXT.slice(2, 63)}`),
+  new ExpectCommitted([utf8(INTERIOR_TEXT), utf8(`${INTERIOR_TEXT[0]}x${INTERIOR_TEXT.slice(2)}`)], [1, 62, 1])),
   new RowSpec(addition('equal-content-new-leaves',
     'Two equal new leaves: the proposal ensures one node, and both text positions remain'),
   [buffer('equal-content-new-leaves', head(null))],

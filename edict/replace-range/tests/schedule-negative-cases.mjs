@@ -22,7 +22,7 @@ const flip = (hex, fromEnd = 1) => {
 const leafRow = (s) => s.edges.map((e) => e.node).find((n) => s.nodes[n].nodeType === s.nodes[s.edges[0].node].nodeType
   && s.nodes[n].left === '00'.repeat(32) && s.nodes[n].atomHex.length > 0 && s.occurrences.every((o) => o.node !== n));
 
-/** Each negative case: [name, fixture row id, schedule mutation, expected outcome]. */
+/** Each negative case: [name, fixture row id, schedule mutation, expected outcome, builder options?]. */
 export const NEGATIVES = Object.freeze([
   ['unknown-schedule-version', 'middle-ascii-insert', (s) => ({ ...clone(s), version: 2n }), 'ClosureInsufficient'],
   // A stale schedule: a row whose atom is not the bytes its id addresses.
@@ -62,6 +62,24 @@ export const NEGATIVES = Object.freeze([
   // A rooted Head whose schedule lists no root.
   ['missing-root', 'middle-ascii-insert', (s) => withRows(s, (n) => { n.edges = []; n.occurrences = n.occurrences.slice(0, 1); }),
     'ContentIdentityMismatch'],
+  // An expanded occurrence that names a row other than its edge row's (#432 F-3).
+  ['wrong-occurrence-row', 'cross-leaf-rebalance', (s) => withRows(s, (n) => {
+    const k = 1;
+    n.occurrences[k].node = n.edges.map((e) => e.node).find((i) => i !== n.occurrences[k].node);
+  }), 'ClosureInsufficient'],
+  // Occurrence 0 names a copy of the Head row under another id (#432 F-3).
+  ['wrong-head-occurrence-row', 'cross-leaf-rebalance', (s) => withRows(s, (n) => {
+    const head = n.nodes[n.occurrences[0].node];
+    n.nodes.push({ ...head, nodeId: flip(head.nodeId) });
+    n.occurrences[0].node = n.nodes.length - 1;
+  }), 'ContentIdentityMismatch'],
+  // The leaves inside an equal-length edit's range are left out (#432 F-2).
+  // The edit needs only the boundary paths. Without the witness the
+  // comparison finds the difference in the first boundary leaf and stops
+  // (#430), so it commits too; both give the full schedule's effects.
+  ['range-dropped-with-witness', 'equal-length-spans-interior-branches', (s) => s, 'Committed', { expandRange: false }],
+  ['range-dropped-without-witness', 'equal-length-spans-interior-branches',
+    (s) => ({ ...clone(s), witness: { given: false, offset: 0n } }), 'Committed', { expandRange: false }],
   // Witnesses: none, out of range, on an equal byte. Each falls back to the comparison.
   ['differs-without-witness', 'equal-length-differs-in-first-leaf', (s) => ({ ...clone(s), witness: { given: false, offset: 0n } }),
     'Committed'],
@@ -75,9 +93,9 @@ export const NEGATIVES = Object.freeze([
 export function scheduleNegativeCases(fixtures = FIXTURES) {
   const artifact = JSON.parse(readFileSync(fixtures, 'utf8'));
   const rows = new Map([...artifact.rows, ...artifact.additions].map((row) => [row.id, row]));
-  return NEGATIVES.map(([name, rowId, mutate, expect]) => {
+  return NEGATIVES.map(([name, rowId, mutate, expect, options]) => {
     const row = rows.get(rowId);
     if (row === undefined) throw new Error(`no fixture row ${rowId}`);
-    return { ...runtimeCase(artifact.profile, row, false, mutate), id: `schedule-${name}`, expect };
+    return { ...runtimeCase(artifact.profile, row, false, mutate, options), id: `schedule-${name}`, expect };
   });
 }
