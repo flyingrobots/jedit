@@ -20,6 +20,7 @@ const CONSTRUCTOR_LEAVES: ReadonlyMap<number, readonly number[]> = new Map([
   [4097, [2048, 2049]], [8193, [4096, 2048, 2049]], [8194, [2048, 2049, 2048, 2049]]]);
 
 const SHARED_LEAF = leaf('a');
+const EQUAL_LEAF = leaf(repeat('z', 2100));
 
 export const ADDITION_ROWS: readonly RowSpec[] = [
   new RowSpec(addition('shared-head-two-buffers',
@@ -41,6 +42,19 @@ export const ADDITION_ROWS: readonly RowSpec[] = [
   invoke(0n, 0n, repeat('z', 8192)),
   // Decision (#296 intermediate v1 envelope): 8,192 inserted bytes exceed 4,201.
   new ExpectObstructed('ResourceLimitExceeded', 'envelope')),
+  // jedit#296, echo#1123: equal content inside the envelope. The proposal
+  // ensures each repeated id once; Echo refuses a node ensured twice.
+  new RowSpec(addition('equal-content-new-leaves-in-envelope',
+    'Two equal new leaves inside the envelope: the proposal ensures one leaf node, and both text positions remain'),
+  [buffer('equal-content-new-leaves-in-envelope', head(null))],
+  invoke(0n, 0n, repeat('z', 4200)),
+  new ExpectCommitted([utf8(''), repeat('z', 4200)], [2100, 2100])),
+  new RowSpec(addition('equal-content-new-branches',
+    'Equal new branches: inserting four equal leaves\' worth between two equal stored leaves builds two fresh '
+    + 'branches with equal content; the proposal ensures that branch once'),
+  [buffer('equal-content-new-branches', head(branch(EQUAL_LEAF, EQUAL_LEAF)))],
+  invoke(2100n, 2100n, repeat('z', 4200)),
+  new ExpectCommitted([repeat('z', 4200), repeat('z', 8400)], [2100, 2100, 2100, 2100], [repeat('z', 2100)])),
   ...[4097, 8193, 8194].map((length) => new RowSpec(addition(`constructor-${length}-bytes`,
     `fromBytes over ${length} bytes: leaf and branch counts follow the constructor, not ceil(n / 4096)`),
   [buffer(`constructor-${length}-bytes`, head(null))],

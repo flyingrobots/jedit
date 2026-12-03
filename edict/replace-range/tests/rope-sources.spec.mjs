@@ -60,6 +60,8 @@ test('the jedit.text@2 lawpacks are exactly the generated documents', async () =
 
 // A branch's outgoing edge set (left and right) is a schema fact, not an envelope limit.
 const BRANCH_EDGES = 2;
+// Proposal.edict's emission segment: walk positions per segment of its repeat check.
+const EMIT_SEGMENT = 16;
 // A Head closure follows the root, left and right edge types.
 const CLOSURE_EDGE_TYPES = 3;
 
@@ -70,7 +72,12 @@ test('every fold and list bound in the rope source is an envelope constant', asy
     // The flat cut's F(h) = 2h + 4(h + 1) at the envelope height.
     2 * envelope.maxTreeHeight + 4 * (envelope.maxTreeHeight + 1),
     envelope.maxCreatedBranches, envelope.maxEmittedNodes,
-    envelope.maxArenaNodes]);
+    envelope.maxArenaNodes,
+    // The fresh-node walk: the root plus two children per fresh branch.
+    2 * envelope.maxCreatedBranches + 1,
+    // Emission's repeat check, segmented (echo#1123): the scan in segment k
+    // needs at most k * EMIT_SEGMENT steps, up to the fresh-branch capacity.
+    ...Array.from({ length: envelope.maxCreatedBranches / EMIT_SEGMENT }, (_, k) => (k + 1) * EMIT_SEGMENT)]);
   const allowedLists = new Set([height, envelope.maxArenaNodes, envelope.maxFreshNodes, envelope.maxClosureNodes, envelope.maxClosureOccurrences,
     envelope.maxClosureEdges, BRANCH_EDGES, CLOSURE_EDGE_TYPES, envelope.maxCreatedLeaves,
     envelope.maxCreatedBranches, envelope.maxEmittedNodes, 256]);
@@ -82,6 +89,20 @@ test('every fold and list bound in the rope source is an envelope constant', asy
     for (const [, bound] of source.matchAll(/, max=(\d+)>/g)) {
       assert.ok(allowedLists.has(Number(bound)), `${file} bounds a list at ${bound}`);
     }
+  }
+});
+
+test('emission checks a repeated id against the kept ids of one kind, never 144 by 144', async () => {
+  const { envelope } = await import('./rope-lawpack.mjs');
+  const source = checkedIn('Proposal.edict');
+  // echo#1123: the 144-by-144 scan was 54% of the runtime charge.
+  assert.doesNotMatch(source, new RegExp(`seenStep, ${envelope.maxEmittedNodes}u64`));
+  assert.match(source, new RegExp(`leafSeenStep, ${envelope.maxCreatedLeaves}u64`));
+  // Nine segments of EMIT_SEGMENT walk positions cover every emitted node.
+  const segments = [...source.matchAll(new RegExp(`, emit\\d+, ${EMIT_SEGMENT}u64\\)`, 'g'))];
+  assert.equal(segments.length * EMIT_SEGMENT, envelope.maxEmittedNodes);
+  for (let k = 1; k * EMIT_SEGMENT <= envelope.maxCreatedBranches; k += 1) {
+    assert.match(source, new RegExp(`fn emit${k * EMIT_SEGMENT}\\(s: Emit\\)[^}]*seenStep, ${k * EMIT_SEGMENT}u64\\)`));
   }
 });
 
