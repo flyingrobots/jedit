@@ -204,7 +204,7 @@ test('the graph schema declares every node and edge type of every fixture basis'
 
 // Echo's derivation also checks every edge it reads at a touched node against
 // the footprint law: acceptedHostBasis must be a readable range, never a write.
-test('the footprint law reads every fixture basis edge type and writes no host basis', async () => {
+test('the footprint law reads every fixture basis node and edge type and writes no host basis or import', async () => {
   const { Decoder } = await import('cbor-x');
   const decoder = new Decoder({ mapsAsObjects: false });
   const artifact = JSON.parse(readFileSync(FIXTURES, 'utf8'));
@@ -222,6 +222,13 @@ test('the footprint law reads every fixture basis edge type and writes no host b
         assert.ok(ranges.has(id) || writes.has(id), `${file}: ${row.id} edge type ${edge.type} is outside the law`);
       }
     }
+    const reads = hexSet(law.get('read_node_types'));
+    for (const row of [...artifact.rows, ...artifact.additions]) {
+      for (const node of row.basis.nodes) {
+        assert.ok(reads.has(profile.nodeTypes[node.type].id), `${file}: ${row.id} node type ${node.type} is unreadable`);
+      }
+    }
+    assert.ok(!hexSet(law.get('write_node_types')).has(profile.nodeTypes.Import.id), `${file} may write Import`);
     assert.ok(!writes.has(profile.edgeTypes.acceptedHostBasis.id), `${file} may write acceptedHostBasis`);
     assert.ok(!hexSet(law.get('write_node_types')).has(profile.nodeTypes.HostBasis.id), `${file} may write HostBasis`);
   }
