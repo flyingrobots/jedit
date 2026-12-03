@@ -72,19 +72,23 @@ test('every fold and list bound in the rope source is an envelope constant', asy
     // The flat cut's F(h) = 2h + 4(h + 1) at the envelope height.
     2 * envelope.maxTreeHeight + 4 * (envelope.maxTreeHeight + 1),
     envelope.maxCreatedBranches, envelope.maxEmittedNodes,
-    envelope.maxArenaNodes,
+    envelope.maxArenaNodes]);
+  // Bounds owned by one module only, so they cannot leak into another loop.
+  const ownFolds = {
     // The fresh-node walk: the root plus two children per fresh branch.
-    2 * envelope.maxCreatedBranches + 1,
+    'Rope.edict': [2 * envelope.maxCreatedBranches + 1],
     // Emission's repeat check, segmented (echo#1123): the scan in segment k
     // needs at most k * EMIT_SEGMENT steps, up to the fresh-branch capacity.
-    ...Array.from({ length: envelope.maxCreatedBranches / EMIT_SEGMENT }, (_, k) => (k + 1) * EMIT_SEGMENT)]);
+    'Proposal.edict': Array.from({ length: envelope.maxCreatedBranches / EMIT_SEGMENT }, (_, k) => (k + 1) * EMIT_SEGMENT),
+  };
   const allowedLists = new Set([height, envelope.maxArenaNodes, envelope.maxFreshNodes, envelope.maxClosureNodes, envelope.maxClosureOccurrences,
     envelope.maxClosureEdges, BRANCH_EDGES, CLOSURE_EDGE_TYPES, envelope.maxCreatedLeaves,
     envelope.maxCreatedBranches, envelope.maxEmittedNodes, 256]);
   for (const { file } of ropeModules) {
     const source = checkedIn(file);
     for (const [, bound] of source.matchAll(/fold\([^;]*?, (\d+)u64\)/g)) {
-      assert.ok(allowedFolds.has(Number(bound)), `${file} folds ${bound} times`);
+      assert.ok(allowedFolds.has(Number(bound)) || (ownFolds[file] ?? []).includes(Number(bound)),
+        `${file} folds ${bound} times`);
     }
     for (const [, bound] of source.matchAll(/, max=(\d+)>/g)) {
       assert.ok(allowedLists.has(Number(bound)), `${file} bounds a list at ${bound}`);
