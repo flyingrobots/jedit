@@ -17,7 +17,7 @@
       },
       {
         "path": "application/edict.toolchain-lock.json",
-        "sha256": "cf8bf9d7a6259f3c972705d66dd766735b035a0e1d443f4878c9f44db2e485fc"
+        "sha256": "3aaebc13061adadc0c0a61f362b44e4a427f7f3dfa33bb758eafdcb54cdc23e4"
       },
       {
         "path": "application/src/ReplaceRange.edict",
@@ -89,11 +89,11 @@
       },
       {
         "path": "project/package.json",
-        "sha256": "c28212c594be9897821f3a199bc92b09b46d59c2b94d47ef1ac88ce17d9a6dfb"
+        "sha256": "ba99f095dcd73686a1b1350746ef3c9c0d35d5d2c0ccae711f1e094f8d1c45ea"
       },
       {
         "path": "project/package-lock.json",
-        "sha256": "80e8a8fa15b61deead5c79388757ff74629d66a4b42ac38f5c3de21248f713d7"
+        "sha256": "b212658c96f2e5658e5dae43a64a41ac09a1c5d99df2dc9cbabed15969189918"
       }
     ]
   },
