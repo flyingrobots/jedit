@@ -94,6 +94,10 @@ export const NEGATIVES = Object.freeze([
     (s) => ({ ...clone(s), witness: { given: false, offset: 0n } }), 'ClosureInsufficient', { expandRange: false }],
   ['no-op-with-range-omitted', 'equal-length-no-op-spans-interior-branches', (s) => s, 'ClosureInsufficient',
     { expandRange: false }],
+  // A genuine no-op with the range omitted and a false witness pointing into
+  // an omitted leaf: the intent cannot read it and must not commit.
+  ['no-op-with-false-omitted-witness', 'equal-length-no-op-spans-interior-branches',
+    (s) => ({ ...clone(s), witness: { given: true, offset: 20n } }), 'ClosureInsufficient', { expandRange: false }],
   // Witnesses: none, out of range, on an equal byte. Each falls back to the comparison.
   ['differs-without-witness', 'equal-length-differs-in-first-leaf', (s) => ({ ...clone(s), witness: { given: false, offset: 0n } }),
     'Committed'],

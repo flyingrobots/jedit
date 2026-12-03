@@ -15807,11 +15807,11 @@
         "basisHeadId": "0e43c109dcd099c43ced06cff264ce89dea6acafa6d14c9df9826159f147a0d4",
         "startByte": "1",
         "endByte": "63",
-        "replacementHex": "41424243434444454546464747484849494a4a4b4b4c4c4d4d4e4e4f4f78505151525253535454555556565757585859595a5a4141424243434444454546"
+        "replacementHex": "41424243434444454546464747484849494a4a784b4c4c4d4d4e4e4f4f50505151525253535454555556565757585859595a5a4141424243434444454546"
       },
       "text": {
         "beforeHex": "4141424243434444454546464747484849494a4a4b4b4c4c4d4d4e4e4f4f50505151525253535454555556565757585859595a5a414142424343444445454646",
-        "afterHex": "4141424243434444454546464747484849494a4a4b4b4c4c4d4d4e4e4f4f78505151525253535454555556565757585859595a5a414142424343444445454646",
+        "afterHex": "4141424243434444454546464747484849494a4a784b4c4c4d4d4e4e4f4f50505151525253535454555556565757585859595a5a414142424343444445454646",
         "mustShareHex": [],
         "leafSizes": [
           1,
@@ -15822,7 +15822,7 @@
       "expected": {
         "posture": "committed",
         "headAfter": {
-          "id": "376cd54d67c7fc5c675dc56f6241d850f0812ae5a05b523001f655b4768126d8",
+          "id": "5b5821b5560e8d634e90be3dfa1f92705e2f3cf92b597e6307f0ac7499af3f63",
           "fact": {
             "byteLength": "64",
             "lineCount": "1",
@@ -15835,7 +15835,7 @@
         },
         "createdNodes": [
           {
-            "id": "0353cc2e58b935a4dd4386b340427254775c718e95c7a038ad7c7dc444f1553c",
+            "id": "0352ed6e8f8356e93b3dfdd08f7d3be83344247b175e068bff6ea9a7be32629e",
             "type": "Branch",
             "atomHex": "a366686569676874036a627974654c656e67746818406a6c696e65427265616b7300",
             "fact": {
@@ -15845,12 +15845,12 @@
             },
             "edges": [
               {
-                "id": "7d620a2d0f8a0c45acb53604cb345e0e2569231b6690934df4e3ae71fa97b7b1",
+                "id": "db4de9d12e2af1fa5cfb2dd5db2ca5267cce72cad04fc44e3adc1cd63768a0e9",
                 "type": "left",
-                "to": "9785d5ed0da5b1ecc7a5957f06b639e143be23e6443e696c5c51ec0d3a1e3e3a"
+                "to": "2b958151f1cda24387ad60145b3c58977d790e3596e23cc0a9d1aaa89ebbdbf2"
               },
               {
-                "id": "d57bb9cde6bd982ded2b7dda8bf3b583e9079dfe3ec95e0c58e6a4da2fe1a49e",
+                "id": "322793cf802b2ae399f164501d162881410f97196d36d20dcfca73e4eeed501d",
                 "type": "right",
                 "to": "78b25fac1600490d1daf77b49022aa52bb8f0ef717f2dc476bc2e679b01fb6a2"
               }
@@ -15858,7 +15858,30 @@
             "alreadyInBasis": false
           },
           {
-            "id": "376cd54d67c7fc5c675dc56f6241d850f0812ae5a05b523001f655b4768126d8",
+            "id": "2b958151f1cda24387ad60145b3c58977d790e3596e23cc0a9d1aaa89ebbdbf2",
+            "type": "Branch",
+            "atomHex": "a366686569676874026a627974654c656e677468183f6a6c696e65427265616b7300",
+            "fact": {
+              "byteLength": "63",
+              "lineBreaks": "0",
+              "height": "2"
+            },
+            "edges": [
+              {
+                "id": "95a0444b117ce8108fd7a8f33e36746b8b7b86dfcfad5cf6b177e70fee9d83e1",
+                "type": "left",
+                "to": "a2e30b6afc3aa0a1917506c542dfa8d688aa87db47b065f7d13ba1ac35f8d6d8"
+              },
+              {
+                "id": "0a14e964c70ec48198f93ed94121c9e4a1b0e8c993c152c4c7c1253044c30cbe",
+                "type": "right",
+                "to": "bc4d7ef89f80277a67fd4c786f71e1a0f41179ab909c3f3259ed309a11b6c7bb"
+              }
+            ],
+            "alreadyInBasis": false
+          },
+          {
+            "id": "5b5821b5560e8d634e90be3dfa1f92705e2f3cf92b597e6307f0ac7499af3f63",
             "type": "Head",
             "atomHex": "a36873657175656e636501696c696e65436f756e74016a627974654c656e6774681840",
             "fact": {
@@ -15868,27 +15891,16 @@
             },
             "edges": [
               {
-                "id": "ee14a5ea24955da3e8cdb099a8bed16d28f1233f7f36004a20f7d928c69a1ac6",
+                "id": "53aab0716abb65c723513e287a8aa3ad8e1794138c2798aa6c7aa32a3d15a425",
                 "type": "root",
-                "to": "0353cc2e58b935a4dd4386b340427254775c718e95c7a038ad7c7dc444f1553c"
+                "to": "0352ed6e8f8356e93b3dfdd08f7d3be83344247b175e068bff6ea9a7be32629e"
               },
               {
-                "id": "3f319a92373680040610fe1a8cb2c9de739d0410b7b586656520f9cb02d409bc",
+                "id": "531c8ba4a254b7c5f3c8fece4ddd13e144a5489e1586af159647e4f9291545a5",
                 "type": "anchor",
                 "to": "b386e3b71e13a7510504c1490ec042a6ac538b3467d8a8f57be7ae9cace88db5"
               }
             ],
-            "alreadyInBasis": false
-          },
-          {
-            "id": "5e3023c6c245e630651d8659766fc60325ac6cf41b0108c2df4598f9e3076ae8",
-            "type": "Leaf",
-            "atomHex": "a2656279746573583e41424243434444454546464747484849494a4a4b4b4c4c4d4d4e4e4f4f78505151525253535454555556565757585859595a5a41414242434344444545466a6c696e65427265616b7300",
-            "fact": {
-              "bytes": "41424243434444454546464747484849494a4a4b4b4c4c4d4d4e4e4f4f78505151525253535454555556565757585859595a5a4141424243434444454546",
-              "lineBreaks": "0"
-            },
-            "edges": [],
             "alreadyInBasis": false
           },
           {
@@ -15903,29 +15915,6 @@
             "alreadyInBasis": false
           },
           {
-            "id": "9785d5ed0da5b1ecc7a5957f06b639e143be23e6443e696c5c51ec0d3a1e3e3a",
-            "type": "Branch",
-            "atomHex": "a366686569676874026a627974654c656e677468183f6a6c696e65427265616b7300",
-            "fact": {
-              "byteLength": "63",
-              "lineBreaks": "0",
-              "height": "2"
-            },
-            "edges": [
-              {
-                "id": "a1f19ff660c552abdcb98750e3e446d08ecef22d91f87c12ce644799ded9a99f",
-                "type": "left",
-                "to": "a2e30b6afc3aa0a1917506c542dfa8d688aa87db47b065f7d13ba1ac35f8d6d8"
-              },
-              {
-                "id": "b99a2b2ea847917d4803fab5810ed892f54c56a236b3eba4d77a9a05faf1d283",
-                "type": "right",
-                "to": "5e3023c6c245e630651d8659766fc60325ac6cf41b0108c2df4598f9e3076ae8"
-              }
-            ],
-            "alreadyInBasis": false
-          },
-          {
             "id": "a2e30b6afc3aa0a1917506c542dfa8d688aa87db47b065f7d13ba1ac35f8d6d8",
             "type": "Leaf",
             "atomHex": "a265627974657341416a6c696e65427265616b7300",
@@ -15935,29 +15924,40 @@
             },
             "edges": [],
             "alreadyInBasis": false
+          },
+          {
+            "id": "bc4d7ef89f80277a67fd4c786f71e1a0f41179ab909c3f3259ed309a11b6c7bb",
+            "type": "Leaf",
+            "atomHex": "a2656279746573583e41424243434444454546464747484849494a4a784b4c4c4d4d4e4e4f4f50505151525253535454555556565757585859595a5a41414242434344444545466a6c696e65427265616b7300",
+            "fact": {
+              "bytes": "41424243434444454546464747484849494a4a784b4c4c4d4d4e4e4f4f50505151525253535454555556565757585859595a5a4141424243434444454546",
+              "lineBreaks": "0"
+            },
+            "edges": [],
+            "alreadyInBasis": false
           }
         ],
         "effects": [
           {
             "kind": "EnsureNode",
-            "node": "0353cc2e58b935a4dd4386b340427254775c718e95c7a038ad7c7dc444f1553c",
+            "node": "0352ed6e8f8356e93b3dfdd08f7d3be83344247b175e068bff6ea9a7be32629e",
             "nodeType": "6b8cb03c2f17ccd38d35f2b6d9c39a7de82955b125b396ac5020d5158f7981ca",
             "atomType": "2e455f1812422c4a066f8ffdec605bbde6ed4f5c4ec5131d044c226cd17ba2f3",
             "atomHex": "a366686569676874036a627974654c656e67746818406a6c696e65427265616b7300"
           },
           {
             "kind": "EnsureNode",
-            "node": "376cd54d67c7fc5c675dc56f6241d850f0812ae5a05b523001f655b4768126d8",
-            "nodeType": "651659f3e2b556e0fb11892df540c6a22cd0427c11237c0b74b6a783bfcf6105",
-            "atomType": "40613c7ac9f397ed4cb8894fc008cdc3fb1f8e1135587a240b13a26b69858d9d",
-            "atomHex": "a36873657175656e636501696c696e65436f756e74016a627974654c656e6774681840"
+            "node": "2b958151f1cda24387ad60145b3c58977d790e3596e23cc0a9d1aaa89ebbdbf2",
+            "nodeType": "6b8cb03c2f17ccd38d35f2b6d9c39a7de82955b125b396ac5020d5158f7981ca",
+            "atomType": "2e455f1812422c4a066f8ffdec605bbde6ed4f5c4ec5131d044c226cd17ba2f3",
+            "atomHex": "a366686569676874026a627974654c656e677468183f6a6c696e65427265616b7300"
           },
           {
             "kind": "EnsureNode",
-            "node": "5e3023c6c245e630651d8659766fc60325ac6cf41b0108c2df4598f9e3076ae8",
-            "nodeType": "44c3a6684e69720b3d72d161261ad7f18f9b590e5c0288727116e80f7e47ce4d",
-            "atomType": "88a303feca830b5a394aa72d561c76a469ead99866297207bb196af47a70d134",
-            "atomHex": "a2656279746573583e41424243434444454546464747484849494a4a4b4b4c4c4d4d4e4e4f4f78505151525253535454555556565757585859595a5a41414242434344444545466a6c696e65427265616b7300"
+            "node": "5b5821b5560e8d634e90be3dfa1f92705e2f3cf92b597e6307f0ac7499af3f63",
+            "nodeType": "651659f3e2b556e0fb11892df540c6a22cd0427c11237c0b74b6a783bfcf6105",
+            "atomType": "40613c7ac9f397ed4cb8894fc008cdc3fb1f8e1135587a240b13a26b69858d9d",
+            "atomHex": "a36873657175656e636501696c696e65436f756e74016a627974654c656e6774681840"
           },
           {
             "kind": "EnsureNode",
@@ -15968,17 +15968,17 @@
           },
           {
             "kind": "EnsureNode",
-            "node": "9785d5ed0da5b1ecc7a5957f06b639e143be23e6443e696c5c51ec0d3a1e3e3a",
-            "nodeType": "6b8cb03c2f17ccd38d35f2b6d9c39a7de82955b125b396ac5020d5158f7981ca",
-            "atomType": "2e455f1812422c4a066f8ffdec605bbde6ed4f5c4ec5131d044c226cd17ba2f3",
-            "atomHex": "a366686569676874026a627974654c656e677468183f6a6c696e65427265616b7300"
-          },
-          {
-            "kind": "EnsureNode",
             "node": "a2e30b6afc3aa0a1917506c542dfa8d688aa87db47b065f7d13ba1ac35f8d6d8",
             "nodeType": "44c3a6684e69720b3d72d161261ad7f18f9b590e5c0288727116e80f7e47ce4d",
             "atomType": "88a303feca830b5a394aa72d561c76a469ead99866297207bb196af47a70d134",
             "atomHex": "a265627974657341416a6c696e65427265616b7300"
+          },
+          {
+            "kind": "EnsureNode",
+            "node": "bc4d7ef89f80277a67fd4c786f71e1a0f41179ab909c3f3259ed309a11b6c7bb",
+            "nodeType": "44c3a6684e69720b3d72d161261ad7f18f9b590e5c0288727116e80f7e47ce4d",
+            "atomType": "88a303feca830b5a394aa72d561c76a469ead99866297207bb196af47a70d134",
+            "atomHex": "a2656279746573583e41424243434444454546464747484849494a4a784b4c4c4d4d4e4e4f4f50505151525253535454555556565757585859595a5a41414242434344444545466a6c696e65427265616b7300"
           },
           {
             "kind": "ReplaceAtom",
@@ -15988,52 +15988,52 @@
             "atomHex": "a26776657273696f6e01696275666665724b65797825657175616c2d6c656e6774682d646966666572732d696e2d696e746572696f722d6c656166"
           },
           {
+            "kind": "EnsureEdge",
+            "edge": "0a14e964c70ec48198f93ed94121c9e4a1b0e8c993c152c4c7c1253044c30cbe",
+            "from": "2b958151f1cda24387ad60145b3c58977d790e3596e23cc0a9d1aaa89ebbdbf2",
+            "edgeType": "0b1acd29f4c52c617022213e07829ac86533a762f4de8d968e87b58cdb3302a4",
+            "to": "bc4d7ef89f80277a67fd4c786f71e1a0f41179ab909c3f3259ed309a11b6c7bb"
+          },
+          {
             "kind": "ReplaceEdge",
             "edge": "26cc4279d64ee27d325275f95b4d5d94c54c82520544f5c49e2f2b65dc826040",
             "expectedTo": "0e43c109dcd099c43ced06cff264ce89dea6acafa6d14c9df9826159f147a0d4",
-            "to": "376cd54d67c7fc5c675dc56f6241d850f0812ae5a05b523001f655b4768126d8"
+            "to": "5b5821b5560e8d634e90be3dfa1f92705e2f3cf92b597e6307f0ac7499af3f63"
           },
           {
             "kind": "EnsureEdge",
-            "edge": "3f319a92373680040610fe1a8cb2c9de739d0410b7b586656520f9cb02d409bc",
-            "from": "376cd54d67c7fc5c675dc56f6241d850f0812ae5a05b523001f655b4768126d8",
-            "edgeType": "02443815798ab1c21df3b8970d6c0fd13f5fd8b49cffc7accb7674db4644686e",
-            "to": "b386e3b71e13a7510504c1490ec042a6ac538b3467d8a8f57be7ae9cace88db5"
-          },
-          {
-            "kind": "EnsureEdge",
-            "edge": "7d620a2d0f8a0c45acb53604cb345e0e2569231b6690934df4e3ae71fa97b7b1",
-            "from": "0353cc2e58b935a4dd4386b340427254775c718e95c7a038ad7c7dc444f1553c",
-            "edgeType": "eeb5f551a09872c623e5176f6c1ff24a5c7225d2154b2a7cd3e68ad80760203e",
-            "to": "9785d5ed0da5b1ecc7a5957f06b639e143be23e6443e696c5c51ec0d3a1e3e3a"
-          },
-          {
-            "kind": "EnsureEdge",
-            "edge": "a1f19ff660c552abdcb98750e3e446d08ecef22d91f87c12ce644799ded9a99f",
-            "from": "9785d5ed0da5b1ecc7a5957f06b639e143be23e6443e696c5c51ec0d3a1e3e3a",
-            "edgeType": "eeb5f551a09872c623e5176f6c1ff24a5c7225d2154b2a7cd3e68ad80760203e",
-            "to": "a2e30b6afc3aa0a1917506c542dfa8d688aa87db47b065f7d13ba1ac35f8d6d8"
-          },
-          {
-            "kind": "EnsureEdge",
-            "edge": "b99a2b2ea847917d4803fab5810ed892f54c56a236b3eba4d77a9a05faf1d283",
-            "from": "9785d5ed0da5b1ecc7a5957f06b639e143be23e6443e696c5c51ec0d3a1e3e3a",
-            "edgeType": "0b1acd29f4c52c617022213e07829ac86533a762f4de8d968e87b58cdb3302a4",
-            "to": "5e3023c6c245e630651d8659766fc60325ac6cf41b0108c2df4598f9e3076ae8"
-          },
-          {
-            "kind": "EnsureEdge",
-            "edge": "d57bb9cde6bd982ded2b7dda8bf3b583e9079dfe3ec95e0c58e6a4da2fe1a49e",
-            "from": "0353cc2e58b935a4dd4386b340427254775c718e95c7a038ad7c7dc444f1553c",
+            "edge": "322793cf802b2ae399f164501d162881410f97196d36d20dcfca73e4eeed501d",
+            "from": "0352ed6e8f8356e93b3dfdd08f7d3be83344247b175e068bff6ea9a7be32629e",
             "edgeType": "0b1acd29f4c52c617022213e07829ac86533a762f4de8d968e87b58cdb3302a4",
             "to": "78b25fac1600490d1daf77b49022aa52bb8f0ef717f2dc476bc2e679b01fb6a2"
           },
           {
             "kind": "EnsureEdge",
-            "edge": "ee14a5ea24955da3e8cdb099a8bed16d28f1233f7f36004a20f7d928c69a1ac6",
-            "from": "376cd54d67c7fc5c675dc56f6241d850f0812ae5a05b523001f655b4768126d8",
+            "edge": "531c8ba4a254b7c5f3c8fece4ddd13e144a5489e1586af159647e4f9291545a5",
+            "from": "5b5821b5560e8d634e90be3dfa1f92705e2f3cf92b597e6307f0ac7499af3f63",
+            "edgeType": "02443815798ab1c21df3b8970d6c0fd13f5fd8b49cffc7accb7674db4644686e",
+            "to": "b386e3b71e13a7510504c1490ec042a6ac538b3467d8a8f57be7ae9cace88db5"
+          },
+          {
+            "kind": "EnsureEdge",
+            "edge": "53aab0716abb65c723513e287a8aa3ad8e1794138c2798aa6c7aa32a3d15a425",
+            "from": "5b5821b5560e8d634e90be3dfa1f92705e2f3cf92b597e6307f0ac7499af3f63",
             "edgeType": "86cfcaf44347f037488b936a6548880bcfe4f53f86e2ce81b29ee5adda576698",
-            "to": "0353cc2e58b935a4dd4386b340427254775c718e95c7a038ad7c7dc444f1553c"
+            "to": "0352ed6e8f8356e93b3dfdd08f7d3be83344247b175e068bff6ea9a7be32629e"
+          },
+          {
+            "kind": "EnsureEdge",
+            "edge": "95a0444b117ce8108fd7a8f33e36746b8b7b86dfcfad5cf6b177e70fee9d83e1",
+            "from": "2b958151f1cda24387ad60145b3c58977d790e3596e23cc0a9d1aaa89ebbdbf2",
+            "edgeType": "eeb5f551a09872c623e5176f6c1ff24a5c7225d2154b2a7cd3e68ad80760203e",
+            "to": "a2e30b6afc3aa0a1917506c542dfa8d688aa87db47b065f7d13ba1ac35f8d6d8"
+          },
+          {
+            "kind": "EnsureEdge",
+            "edge": "db4de9d12e2af1fa5cfb2dd5db2ca5267cce72cad04fc44e3adc1cd63768a0e9",
+            "from": "0352ed6e8f8356e93b3dfdd08f7d3be83344247b175e068bff6ea9a7be32629e",
+            "edgeType": "eeb5f551a09872c623e5176f6c1ff24a5c7225d2154b2a7cd3e68ad80760203e",
+            "to": "2b958151f1cda24387ad60145b3c58977d790e3596e23cc0a9d1aaa89ebbdbf2"
           }
         ],
         "readSet": {
@@ -17424,74 +17424,74 @@
         },
         "writeSet": {
           "nodes": [
-            "0353cc2e58b935a4dd4386b340427254775c718e95c7a038ad7c7dc444f1553c",
-            "376cd54d67c7fc5c675dc56f6241d850f0812ae5a05b523001f655b4768126d8",
-            "5e3023c6c245e630651d8659766fc60325ac6cf41b0108c2df4598f9e3076ae8",
+            "0352ed6e8f8356e93b3dfdd08f7d3be83344247b175e068bff6ea9a7be32629e",
+            "2b958151f1cda24387ad60145b3c58977d790e3596e23cc0a9d1aaa89ebbdbf2",
+            "5b5821b5560e8d634e90be3dfa1f92705e2f3cf92b597e6307f0ac7499af3f63",
             "78b25fac1600490d1daf77b49022aa52bb8f0ef717f2dc476bc2e679b01fb6a2",
-            "9785d5ed0da5b1ecc7a5957f06b639e143be23e6443e696c5c51ec0d3a1e3e3a",
-            "a2e30b6afc3aa0a1917506c542dfa8d688aa87db47b065f7d13ba1ac35f8d6d8"
+            "a2e30b6afc3aa0a1917506c542dfa8d688aa87db47b065f7d13ba1ac35f8d6d8",
+            "bc4d7ef89f80277a67fd4c786f71e1a0f41179ab909c3f3259ed309a11b6c7bb"
           ],
           "atoms": [
-            "0353cc2e58b935a4dd4386b340427254775c718e95c7a038ad7c7dc444f1553c",
-            "376cd54d67c7fc5c675dc56f6241d850f0812ae5a05b523001f655b4768126d8",
-            "5e3023c6c245e630651d8659766fc60325ac6cf41b0108c2df4598f9e3076ae8",
+            "0352ed6e8f8356e93b3dfdd08f7d3be83344247b175e068bff6ea9a7be32629e",
+            "2b958151f1cda24387ad60145b3c58977d790e3596e23cc0a9d1aaa89ebbdbf2",
+            "5b5821b5560e8d634e90be3dfa1f92705e2f3cf92b597e6307f0ac7499af3f63",
             "682363d68238b230cbef95a55d2710022eb02cc951a6afec8cf90ed5e566d18a",
             "78b25fac1600490d1daf77b49022aa52bb8f0ef717f2dc476bc2e679b01fb6a2",
-            "9785d5ed0da5b1ecc7a5957f06b639e143be23e6443e696c5c51ec0d3a1e3e3a",
-            "a2e30b6afc3aa0a1917506c542dfa8d688aa87db47b065f7d13ba1ac35f8d6d8"
+            "a2e30b6afc3aa0a1917506c542dfa8d688aa87db47b065f7d13ba1ac35f8d6d8",
+            "bc4d7ef89f80277a67fd4c786f71e1a0f41179ab909c3f3259ed309a11b6c7bb"
           ],
           "edges": [
+            "0a14e964c70ec48198f93ed94121c9e4a1b0e8c993c152c4c7c1253044c30cbe",
             "26cc4279d64ee27d325275f95b4d5d94c54c82520544f5c49e2f2b65dc826040",
-            "3f319a92373680040610fe1a8cb2c9de739d0410b7b586656520f9cb02d409bc",
-            "7d620a2d0f8a0c45acb53604cb345e0e2569231b6690934df4e3ae71fa97b7b1",
-            "a1f19ff660c552abdcb98750e3e446d08ecef22d91f87c12ce644799ded9a99f",
-            "b99a2b2ea847917d4803fab5810ed892f54c56a236b3eba4d77a9a05faf1d283",
-            "d57bb9cde6bd982ded2b7dda8bf3b583e9079dfe3ec95e0c58e6a4da2fe1a49e",
-            "ee14a5ea24955da3e8cdb099a8bed16d28f1233f7f36004a20f7d928c69a1ac6"
+            "322793cf802b2ae399f164501d162881410f97196d36d20dcfca73e4eeed501d",
+            "531c8ba4a254b7c5f3c8fece4ddd13e144a5489e1586af159647e4f9291545a5",
+            "53aab0716abb65c723513e287a8aa3ad8e1794138c2798aa6c7aa32a3d15a425",
+            "95a0444b117ce8108fd7a8f33e36746b8b7b86dfcfad5cf6b177e70fee9d83e1",
+            "db4de9d12e2af1fa5cfb2dd5db2ca5267cce72cad04fc44e3adc1cd63768a0e9"
           ],
           "edgeRanges": [
             {
-              "from": "0353cc2e58b935a4dd4386b340427254775c718e95c7a038ad7c7dc444f1553c",
+              "from": "0352ed6e8f8356e93b3dfdd08f7d3be83344247b175e068bff6ea9a7be32629e",
               "type": "left"
             },
             {
-              "from": "0353cc2e58b935a4dd4386b340427254775c718e95c7a038ad7c7dc444f1553c",
+              "from": "0352ed6e8f8356e93b3dfdd08f7d3be83344247b175e068bff6ea9a7be32629e",
               "type": "right"
             },
             {
-              "from": "376cd54d67c7fc5c675dc56f6241d850f0812ae5a05b523001f655b4768126d8",
+              "from": "2b958151f1cda24387ad60145b3c58977d790e3596e23cc0a9d1aaa89ebbdbf2",
+              "type": "left"
+            },
+            {
+              "from": "2b958151f1cda24387ad60145b3c58977d790e3596e23cc0a9d1aaa89ebbdbf2",
+              "type": "right"
+            },
+            {
+              "from": "5b5821b5560e8d634e90be3dfa1f92705e2f3cf92b597e6307f0ac7499af3f63",
               "type": "anchor"
             },
             {
-              "from": "376cd54d67c7fc5c675dc56f6241d850f0812ae5a05b523001f655b4768126d8",
+              "from": "5b5821b5560e8d634e90be3dfa1f92705e2f3cf92b597e6307f0ac7499af3f63",
               "type": "root"
             },
             {
               "from": "682363d68238b230cbef95a55d2710022eb02cc951a6afec8cf90ed5e566d18a",
               "type": "canonicalHead"
-            },
-            {
-              "from": "9785d5ed0da5b1ecc7a5957f06b639e143be23e6443e696c5c51ec0d3a1e3e3a",
-              "type": "left"
-            },
-            {
-              "from": "9785d5ed0da5b1ecc7a5957f06b639e143be23e6443e696c5c51ec0d3a1e3e3a",
-              "type": "right"
             }
           ]
         },
         "reachability": {
           "root": "worldline root to Buffer layout pending echo#927; sets below start at the Buffer",
           "fromBufferAfter": [
-            "0353cc2e58b935a4dd4386b340427254775c718e95c7a038ad7c7dc444f1553c",
-            "376cd54d67c7fc5c675dc56f6241d850f0812ae5a05b523001f655b4768126d8",
-            "5e3023c6c245e630651d8659766fc60325ac6cf41b0108c2df4598f9e3076ae8",
+            "0352ed6e8f8356e93b3dfdd08f7d3be83344247b175e068bff6ea9a7be32629e",
+            "2b958151f1cda24387ad60145b3c58977d790e3596e23cc0a9d1aaa89ebbdbf2",
+            "5b5821b5560e8d634e90be3dfa1f92705e2f3cf92b597e6307f0ac7499af3f63",
             "682363d68238b230cbef95a55d2710022eb02cc951a6afec8cf90ed5e566d18a",
             "78b25fac1600490d1daf77b49022aa52bb8f0ef717f2dc476bc2e679b01fb6a2",
-            "9785d5ed0da5b1ecc7a5957f06b639e143be23e6443e696c5c51ec0d3a1e3e3a",
             "a2e30b6afc3aa0a1917506c542dfa8d688aa87db47b065f7d13ba1ac35f8d6d8",
             "a81bcabd490a44e0ac4758877e6be6fed307c1e9ea6685644349c77a56223c0c",
-            "b386e3b71e13a7510504c1490ec042a6ac538b3467d8a8f57be7ae9cace88db5"
+            "b386e3b71e13a7510504c1490ec042a6ac538b3467d8a8f57be7ae9cace88db5",
+            "bc4d7ef89f80277a67fd4c786f71e1a0f41179ab909c3f3259ed309a11b6c7bb"
           ],
           "sharedWithBasisHead": [
             "b386e3b71e13a7510504c1490ec042a6ac538b3467d8a8f57be7ae9cace88db5"
