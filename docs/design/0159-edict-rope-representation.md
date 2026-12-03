@@ -977,6 +977,52 @@ native callbacks, fake transports and fallback; basis/budget/footprint/Tick,
 WAL, receipt, reading and recovery evidence; and test scaffolding unreachable
 from the final production composition.
 
+### Row discharge through the Tick (candidate pins)
+
+`native/jedit-echo-host/tests/replace_range_rows.rs` runs all 40 retained
+rows as authored-effect Actions through `tick_once` on a filesystem-WAL host,
+with the compiler-produced package and Jim's edit schedule. Pins: Echo
+candidate `301390f3` (`candidate/jedit-436-3`), the package
+`tests/fixtures/replace-range-candidate/executable-operation-package.cbor`
+(sha256 `78a82a53…`), and the #438 harness. The evidence repins to merged
+Echo once echo#1279 and its queue land.
+
+A committed row passes only when the receipt commits at the history tip;
+the canonical head is the expected Head; the Buffer version is bumped;
+every expected node exists with its type, atom and edges; the store
+difference from the basis is exactly the expected write set; reachability
+from the Buffer is the expected set and keeps the shared subtrees; the
+read-back text matches; and a fresh host on the same WAL recovers the same
+state, which an idle Tick leaves alone. An obstructed row passes only when
+the receipt is an evaluation refusal whose authored reason kind is the
+row's typed outcome, the store is the basis node for node and edge for
+edge, the state root has not moved, and a restarted host agrees.
+
+Result: 37 of 40 rows discharge under these checks (all 6 committed, 31 of
+34 obstructed). Three are gaps, listed in the test's register:
+
+| Row | Observed | Expected |
+| --- | --- | --- |
+| `missing-buffer` | Tick refuses the read: `Read(FootprintLawViolation)` | `FactMissing` from the program |
+| `malformed-buffer` | `BoundedRead(Evaluation(StepBudgetExceeded))`, a resource refusal | `FactMalformed` at `buffer-decode` |
+| `head-line-count-overflow` | `text.MalformedRope` | `ArithmeticOverflow` at `counters` |
+
+The rejecting boundary (`decidingCheck`) is not yet observed. The refusal
+receipt carries the reason kind with an empty payload, and an obstructed
+evaluation records no read set, so a row's typed outcome cannot show which
+check decided it where two checks share a reason (`ArithmeticOverflow`,
+`FactMalformed`, and the final `MalformedRope` fallback). Until the program
+reports its deciding check, the boundary half of each obstructed row stays
+open. The count above is therefore not a closure of the full-operation gate.
+
+The negative gates are in `tests/replace_range_negative.rs`: altered or
+re-encoded packages are refused at package admission; an invocation
+carrying a patch and an input carrying caller effects commit nothing; with
+no package installed the same invocation commits nothing (no fallback); and
+the authored-path sources name no `MutationPlan`, transitional planner,
+native rule or fake transport. The Echo no-text-intrinsic gate is the CI job
+`echo / no text intrinsic`.
+
 ## Tests To Write First
 
 Representation gate:

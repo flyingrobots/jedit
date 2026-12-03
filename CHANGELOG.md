@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- The schema-2 row runner now runs all 40 retained oracle rows through
+  Echo's Tick on the candidate pins (#296):
+  `native/jedit-echo-host/tests/replace_range_rows.rs`. Each row is judged on
+  its physical consequence in Echo's store (Head, Buffer version, created
+  nodes and edges, exact write set, reachability and sharing, WAL restart),
+  not on text alone. 37/40 discharge; `missing-buffer`, `malformed-buffer` and
+  `head-line-count-overflow` are registered gaps, and the rejecting boundary
+  is not yet observable for obstructed rows. New negative gates
+  (`tests/replace_range_negative.rs`) refuse handwritten and re-encoded
+  packages, caller patches and effects, and a fallback without the package.
+  The Tick harness moved to `tests/support/replace_range_tick_harness.rs`,
+  shared by the tick, row and negative tests.
+
 - ReplaceRange through Echo's Tick (#436, draft against pinned candidates):
   `native/jedit-echo-host/tests/replace_range_tick.rs` seeds a schema-2 rope
   in Echo's graph store, builds the schedule with `rope::edit_schedule`,
