@@ -109,6 +109,13 @@ flat-text source above. They are not yet part of the locked package chain.
   schedule builder is `tests/support/replace-range-schema-2/edit-schedule.mts`.
   It expands what the retired closure selector did: the boundary paths, both
   outer spines of each sibling off them, and the no-op range.
+  Jim's own builder is `rope::edit_schedule` in `native/jedit-echo-host`.
+  It walks the rope rows in Echo's graph store and writes the same
+  canonical input. `tests/replace_range_edit_schedule.rs` holds it to the
+  reference builder's vectors
+  (`contracts/jedit/acceptance/replace-range-schema-2/edit-schedule-v1.vectors.json`)
+  byte for byte on every fixture case. The host still edits its schema-1
+  rope natively, so nothing calls this builder in production yet.
 - The equal-length witness: the schedule may name an offset in
   [start, end) whose basis byte differs from the replacement's. If that
   byte, read from a scheduled leaf, does differ, the edit is not a no-op and
