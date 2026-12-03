@@ -17,7 +17,9 @@ function tree(bytes: Uint8Array): any {
 }
 const ids = { leaf: hex(nodeTypeId('Leaf')), branch: hex(nodeTypeId('Branch')), root: hex(edgeTypeId('root')), left: hex(edgeTypeId('left')), right: hex(edgeTypeId('right')) };
 const sizes = [16 << 10, 256 << 10, 1 << 20, 4 << 20, 16 << 20];
-console.log('docBytes,leaves,edit,rows,leafRows,leafAtomBytes,branchRows,occurrences,inputBytes,overCap');
+console.log('docBytes,leaves,edit,rows,leafRows,leafAtomBytes,branchRows,occurrences,inputBytes,overCap,witnessNodes,buildColdMs,buildWarmMs,encodeColdMs,encodeWarmMs');
+const ms = (f: () => unknown) => { const t = process.hrtime.bigint(); f(); return Number(process.hrtime.bigint() - t) / 1e6; };
+const median = (xs: number[]) => xs.sort((a, b) => a - b)[xs.length >> 1]!;
 for (const size of sizes) {
   const text = new Uint8Array(size); for (let i = 0; i < size; i++) text[i] = i % 61 === 60 ? 10 : 97 + (i % 26);
   const basis = new Basis([new BufferSpec('doc', new HeadSpec(tree(text), O()), {})]);
@@ -39,9 +41,13 @@ for (const size of sizes) {
   for (const [name, s, e, rep] of edits) {
     if (rep.length > 4201) { console.log(`${size},${size/LEAF},${name},skip:replacement>${4201}`); continue; }
     const inv = { bufferId: hex(buf.bufferId), basisHeadId: hex(buf.canonicalHead), startByte: String(s), endByte: String(e), replacementHex: hex(rep) };
-    let sch; try { sch = editSchedule(graph as any, ids, inv); } catch (err) { console.log(`${size},${size/LEAF},${name},ERROR ${(err as Error).message}`); continue; }
+    const stats = { witnessNodes: 0 };
+    let sch: any; let buildCold = 0; try { buildCold = ms(() => { sch = editSchedule(graph as any, ids, inv, { stats }); }); } catch (err) { console.log(`${size},${size/LEAF},${name},ERROR ${(err as Error).message}`); continue; }
     const leafRows = sch.nodes.filter((r) => r.nodeType === ids.leaf);
-    const input = encodeInput(graph.warpId, inv, sch).length / 2;
-    console.log([size, size / LEAF, name, sch.nodes.length, leafRows.length, leafRows.reduce((a, r) => a + r.atomHex.length / 2, 0), sch.nodes.filter((r) => r.nodeType === ids.branch).length, sch.occurrences.length, input, input > 65536].join(','));
+    const buildWarm = median(Array.from({ length: 5 }, () => ms(() => editSchedule(graph as any, ids, inv))));
+    let hexInput = ''; const encodeCold = ms(() => { hexInput = encodeInput(graph.warpId, inv, sch); });
+    const encodeWarm = median(Array.from({ length: 5 }, () => ms(() => encodeInput(graph.warpId, inv, sch))));
+    const input = hexInput.length / 2;
+    console.log([size, size / LEAF, name, sch.nodes.length, leafRows.length, leafRows.reduce((a, r) => a + r.atomHex.length / 2, 0), sch.nodes.filter((r) => r.nodeType === ids.branch).length, sch.occurrences.length, input, input > 65536, stats.witnessNodes, buildCold.toFixed(2), buildWarm.toFixed(2), encodeCold.toFixed(2), encodeWarm.toFixed(2)].join(','));
   }
 }
