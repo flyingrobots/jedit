@@ -1,10 +1,12 @@
-import { type Cell, type Surface } from '@flyingrobots/bijou';
-import { type Cmd, type KeyMsg } from '@flyingrobots/bijou-tui';
+import {
+  createCanvas2dPresenter,
+  mountBijouCanvas,
+  type BijouCanvasContainer,
+  type Canvas2dContextLike,
+  type Canvas2dElementLike,
+} from '@flyingrobots/bijou-web';
 import { createWorkspaceRuntime } from '../app/workspace/runtime.js';
-
-type WorkspaceRuntimeMsg = Parameters<ReturnType<typeof createWorkspaceRuntime>['update']>[0];
-
-type WebCmdCapabilities = Parameters<Cmd<WorkspaceRuntimeMsg>>[1];
+import type { WorkspaceModel } from '../app/workspace/model.js';
 import { createWebFileSystem, type WebStorageLike } from '../adapters/web/web-filesystem.js';
 import { createWebWorkspaceDependencies } from '../adapters/web/web-workspace-deps.js';
 
@@ -25,175 +27,18 @@ export interface JimBrowserHandle {
   setFile(filePath: string, content: string, options?: JimBrowserFileOptions): void;
   getFile(filePath: string): string | undefined;
   paint(): void;
-  stop(): void;
+  stop(): Promise<void>;
 }
 
 const CELL_W = 8.4;
 const CELL_H = 17;
 
-const KEY_MAP: Readonly<Record<string, string>> = {
-  ArrowUp: 'up',
-  ArrowDown: 'down',
-  ArrowLeft: 'left',
-  ArrowRight: 'right',
-  Enter: 'enter',
-  Escape: 'escape',
-  Backspace: 'backspace',
-  Delete: 'delete',
-  Tab: 'tab',
-  Home: 'home',
-  End: 'end',
-  PageUp: 'pageup',
-  PageDown: 'pagedown',
-};
-
-function toCssColor(color: Cell['fg'], fallback?: string): string | undefined {
-  if (typeof color === 'string') return color;
-  if (color && typeof color === 'object' && 'hex' in color) {
-    return String(color.hex);
-  }
-  return fallback;
-}
-
-function drawSurfaceCell(ctx: CanvasRenderingContext2D, cell: Cell, col: number, row: number): void {
-  const x = col * CELL_W;
-  const y = row * CELL_H;
-  const bg = toCssColor(cell.bg);
-  if (bg) {
-    ctx.fillStyle = bg;
-    ctx.fillRect(x, y, CELL_W + 0.5, CELL_H + 0.5);
-  }
-  if (!cell.empty && cell.char && cell.char !== ' ') {
-    ctx.fillStyle = toCssColor(cell.fg, '#e2e8f0') ?? '#e2e8f0';
-    ctx.fillText(cell.char, x, y + 2);
-  }
-}
-
-function sizeCanvasToSurface(canvas: HTMLCanvasElement, surface: Surface, dpr: number): void {
-  const targetW = Math.max(1, Math.floor(surface.width * CELL_W * dpr));
-  const targetH = Math.max(1, Math.floor(surface.height * CELL_H * dpr));
-  if (canvas.width !== targetW || canvas.height !== targetH) {
-    canvas.width = targetW;
-    canvas.height = targetH;
-  }
-}
-
-function renderSurfaceToCanvas(surface: Surface, canvas: HTMLCanvasElement): void {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  sizeCanvasToSurface(canvas, surface, dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = '#070a12';
-  ctx.fillRect(0, 0, surface.width * CELL_W, surface.height * CELL_H);
-  ctx.textBaseline = 'top';
-  ctx.font = '13px "JetBrains Mono", "SF Mono", ui-monospace, monospace';
-  for (let row = 0; row < surface.height; row += 1) {
-    for (let col = 0; col < surface.width; col += 1) {
-      drawSurfaceCell(ctx, surface.get(col, row), col, row);
-    }
-  }
-}
-
-function mapDomKey(event: KeyboardEvent): KeyMsg {
-  const mapped = KEY_MAP[event.key];
-  const key = mapped ?? (event.key.length === 1 ? event.key : event.key.toLowerCase());
-  return { type: 'key', key, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey };
-}
-
-function createPulseController(isStopped: () => boolean) {
-  const listeners = new Set<(dt: number) => void>();
-  let rafId = 0;
-  let lastFrameMs = performance.now();
-
-  const step = (now: number) => {
-    if (isStopped()) return;
-    const dt = Math.min(0.1, Math.max(0, (now - lastFrameMs) / 1000));
-    lastFrameMs = now;
-    for (const listener of listeners) listener(dt);
-    rafId = listeners.size > 0 ? window.requestAnimationFrame(step) : 0;
-  };
-
-  const capabilities: WebCmdCapabilities = {
-    onPulse(cb) {
-      listeners.add(cb);
-      if (!rafId && !isStopped()) {
-        lastFrameMs = performance.now();
-        rafId = window.requestAnimationFrame(step);
-      }
-      return { dispose: () => listeners.delete(cb) };
-    },
-    sleep: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
-  };
-
-  return {
-    capabilities,
-    dispose() {
-      listeners.clear();
-      if (rafId) {
-        window.cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
-    },
-  };
-}
-
-function createCanvasElement(container: HTMLElement): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.style.width = '100%';
-  canvas.style.height = '100%';
-  canvas.style.display = 'block';
-  canvas.tabIndex = 0;
-  container.replaceChildren(canvas);
-  return canvas;
-}
-
-function isSurfaceView(view: ReturnType<ReturnType<typeof createWorkspaceRuntime>['view']>): view is Surface {
-  return typeof view === 'object' && view !== null && 'width' in view && 'height' in view && 'get' in view;
-}
-
-function createRuntimeDriver(
-  runtime: ReturnType<typeof createWorkspaceRuntime>,
-  canvas: HTMLCanvasElement,
+function buildWorkspaceApp(
+  container: HTMLElement,
+  options: MountJimBrowserOptions,
+  fsBundle: ReturnType<typeof createWebFileSystem>,
 ) {
-  let [model, cmds] = runtime.init();
-  let stopped = false;
-  const pulse = createPulseController(() => stopped);
-  const paint = () => {
-    if (stopped) return;
-    const view = runtime.view(model);
-    if (isSurfaceView(view)) renderSurfaceToCanvas(view, canvas);
-  };
-  const dispatch = (msg: WorkspaceRuntimeMsg) => {
-    if (stopped) return;
-    const [nextModel, nextCmds] = runtime.update(msg, model);
-    model = nextModel;
-    paint();
-    runCmds(nextCmds);
-  };
-  const runCmds = (cmdList: readonly Cmd<WorkspaceRuntimeMsg>[]) => {
-    for (const cmd of cmdList) {
-      void Promise.resolve(cmd(dispatch, pulse.capabilities)).then((out) => {
-        if (typeof out === 'object' && out !== null && 'type' in out) dispatch(out);
-      });
-    }
-  };
-  paint();
-  runCmds(cmds);
-  return {
-    paint,
-    dispatch,
-    stop() {
-      stopped = true;
-      pulse.dispose();
-    },
-  };
-}
-
-export function mountJimBrowser(container: HTMLElement, options: MountJimBrowserOptions): JimBrowserHandle {
-  const fsBundle = createWebFileSystem(options.files, { storage: options.storage, onSave: options.onSave });
   const rect = container.getBoundingClientRect();
-  const canvas = createCanvasElement(container);
   const deps = createWebWorkspaceDependencies({
     fsBundle,
     initialColumns: Math.max(40, Math.floor((rect.width || 640) / CELL_W)),
@@ -203,23 +48,78 @@ export function mountJimBrowser(container: HTMLElement, options: MountJimBrowser
       if (path) options.onChange?.(path, text);
     },
   });
-  const driver = createRuntimeDriver(createWorkspaceRuntime(deps), canvas);
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.metaKey) return;
-    event.preventDefault();
-    driver.dispatch(mapDomKey(event));
+  const runtime = createWorkspaceRuntime(deps);
+  return {
+    init: () => runtime.init(),
+    update: (msg: Parameters<typeof runtime.update>[0], model: WorkspaceModel) => runtime.update(msg, model),
+    view: (model: WorkspaceModel) => runtime.view(model),
   };
-  canvas.addEventListener('keydown', onKeyDown);
+}
+
+function wrapContext2d(ctx: CanvasRenderingContext2D): Canvas2dContextLike {
+  return {
+    get fillStyle() { return typeof ctx.fillStyle === 'string' ? ctx.fillStyle : '#000'; },
+    set fillStyle(v: string) { ctx.fillStyle = v; },
+    get strokeStyle() { return typeof ctx.strokeStyle === 'string' ? ctx.strokeStyle : '#000'; },
+    set strokeStyle(v: string) { ctx.strokeStyle = v; },
+    get font() { return ctx.font; },
+    set font(v: string) { ctx.font = v; },
+    get textBaseline() { return ctx.textBaseline; },
+    set textBaseline(v: string) {
+      if (v === 'top' || v === 'middle' || v === 'bottom') ctx.textBaseline = v;
+    },
+    get globalAlpha() { return ctx.globalAlpha; },
+    set globalAlpha(v: number) { ctx.globalAlpha = v; },
+    get lineWidth() { return ctx.lineWidth; },
+    set lineWidth(v: number) { ctx.lineWidth = v; },
+    setTransform: (...args: Parameters<Canvas2dContextLike['setTransform']>) => ctx.setTransform(...args),
+    fillRect: (x, y, w, h) => ctx.fillRect(x, y, w, h),
+    fillText: (t, x, y) => ctx.fillText(t, x, y),
+    beginPath: () => ctx.beginPath(),
+    moveTo: (x, y) => ctx.moveTo(x, y),
+    lineTo: (x, y) => ctx.lineTo(x, y),
+    stroke: () => ctx.stroke(),
+  };
+}
+
+function wrapCanvasElement(canvas: HTMLCanvasElement): Canvas2dElementLike {
+  return {
+    get width() { return canvas.width; },
+    set width(v: number) { canvas.width = v; },
+    get height() { return canvas.height; },
+    set height(v: number) { canvas.height = v; },
+    getContext(type: '2d') {
+      const ctx = canvas.getContext(type);
+      return ctx ? wrapContext2d(ctx) : null;
+    },
+  };
+}
+
+export async function mountJimBrowser(
+  container: HTMLElement & BijouCanvasContainer,
+  options: MountJimBrowserOptions,
+): Promise<JimBrowserHandle> {
+  const fsBundle = createWebFileSystem(options.files, {
+    storage: options.storage,
+    onSave: options.onSave,
+  });
+  const app = buildWorkspaceApp(container, options, fsBundle);
+  const basePresenter = createCanvas2dPresenter({ cellWidth: CELL_W, cellHeight: CELL_H });
+  const mounted = await mountBijouCanvas(app, container, {
+    backend: 'canvas2d',
+    presenters: { canvas2d: (canvas, init) => basePresenter(wrapCanvasElement(canvas), init) },
+    createCanvas: () => document.createElement('canvas'),
+    cellPx: { width: CELL_W, height: CELL_H },
+  });
+
   return {
     setFile(filePath, content, fileOpts) {
       fsBundle.setFile(filePath, content, fileOpts);
-      driver.paint();
     },
     getFile: (filePath) => fsBundle.getFile(filePath)?.content,
-    paint: driver.paint,
-    stop() {
-      driver.stop();
-      canvas.removeEventListener('keydown', onKeyDown);
+    paint() {
+      // Repaints are driven by mountBijouCanvas's animation-frame presenter loop.
     },
+    stop: () => mounted.stop(),
   };
 }
