@@ -283,6 +283,36 @@ test('the footprint law reads every fixture basis node and edge type and writes 
   }
 });
 
+// In a Tick, Echo grants an effect's graph reads from its declared keys, not
+// from the footprint law alone (ruling C023): a range read needs an
+// outgoingRange key naming its edge type, and an atom read needs a full node
+// key. The row runner hands the frame its edge types directly, so it cannot
+// see a missing key (jedit#443); this check reads the keys the intent's reads
+// need from its source and requires the lawpack's templates to grant them.
+test('the key templates grant every graph read the intent makes in a Tick', () => {
+  const ids = declaredIds(checkedIn('Identity.edict'));
+  const source = checkedIn('ReplaceRange.edict');
+  const { lawpack } = JSON.parse(readFileSync(path.join(ropeSourceRoot, '..', 'edict.lawpack.json'), 'utf8'));
+  const effects = lawpack.targetAdapters[0].effectImplementations;
+  const templates = (effect) => effects[`jedit.text@2.${effect}`].keyTemplates ?? [];
+  const rangeTypes = new Set(templates('outgoing')
+    .filter((t) => t.mode === 'read' && t.class === 'outgoingRange' && t.sub?.const)
+    .map((t) => t.sub.const));
+  const ranges = [...source.matchAll(/text\.outgoing\(\{ edgeType: ids\.(\w+)\(\),/g)].map(([, helper]) => helper);
+  assert.ok(ranges.length > 0, 'the intent reads no outgoing range');
+  for (const helper of ranges) {
+    assert.ok(ids.has(helper), `ids.${helper} is not a declared id`);
+    assert.ok(rangeTypes.has(ids.get(helper)), `no outgoingRange read key names ids.${helper}()`);
+  }
+  assert.match(source, /text\.readAtom\(\{ nodeId: input\.\w+,/);
+  assert.ok(templates('readAtom').some((t) => t.mode === 'read' && t.class === 'node' && t.local?.input),
+    'an atom read needs a full node key for the aperture');
+  // Read-only effects declare no write key.
+  for (const effect of ['readAtom', 'outgoing']) {
+    assert.ok(templates(effect).every((t) => t.mode === 'read'), `${effect} declares a write key`);
+  }
+});
+
 // A fold has no early exit (EDICT-LANG-FOLD-001), but the evaluator charges
 // only the path a round takes. Each hot step returns an idle round's state
 // before any other work, so the runtime charge follows the edit's real size.

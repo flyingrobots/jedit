@@ -11,6 +11,14 @@
   carries no effect profile (`EffectProfileMetadataMissing`). Recovery tests
   are written and ignored until echo#1227.
 
+- ReplaceRange's lawpack now carries its C019 key templates (amblicit#439),
+  and its `outgoing` read names the edge types it reads, canonicalHead and
+  anchor (#443). Without them Echo refused both #438 edits in the Tick with
+  `Read(FootprintLawViolation)`: the footprint law allowed canonicalHead,
+  but a Tick grants a range read only from a key naming its edge type
+  (ruling C023). Writes are unchanged. With the rebuilt package both #438
+  edits commit through `tick_once` on the candidate stack.
+
 - ReplaceRange fits real-size documents in the 65,536-byte invocation input
   (#440, comparison (a)). Both schedule builders now expand only the branch
   occurrences the authored plan opens, instead of both outer spines of every
