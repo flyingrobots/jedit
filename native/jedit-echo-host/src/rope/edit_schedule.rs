@@ -6,8 +6,8 @@
 //! This builder walks Jim's own schema-2 rope rows in the graph store, from
 //! the basis Head, with the expansion rule of the retired closure selector:
 //! boundary paths, both outer spines of each sibling hanging off a boundary
-//! path, and every branch inside [start, end] of an equal-length edit with no
-//! differing byte (a no-op; #432 item 2). The
+//! path, and every branch inside [start, end] of an equal-length edit unless
+//! its first differing byte lies in a boundary leaf (#432 item 2). The
 //! walk is breadth-first: arena position `p` is edge row `p`, occurrence 0 is
 //! the Head, and the k-th expanded branch's children are edge rows `2k - 1`
 //! and `2k`. Rows are unique values; a row that occurs twice is one row with
@@ -256,25 +256,27 @@ impl<G: RopeRows> View<'_, G> {
     }
 
     /// The basis text of the subtree at `id`, or `None` when it is malformed.
-    /// `budget` holds the nodes left to visit; `None` once it is spent.
+    /// `walk` holds the nodes left to visit (`None` once spent) and gathers
+    /// the leaf lengths in text order.
     fn text(
         &self,
         id: Option<NodeId>,
         depth: usize,
-        budget: &mut usize,
+        walk: &mut TextWalk,
         out: &mut Vec<u8>,
     ) -> Option<()> {
         let id = id?;
         if depth > MAX_TEXT_DEPTH {
             return None;
         }
-        *budget = budget.checked_sub(1)?;
+        walk.nodes = walk.nodes.checked_sub(1)?;
         let ty = self.rows.node_type(&id);
         if ty == Some(self.types.leaf) {
             if let Some(bytes) = self.leaf_bytes(&id) {
                 if out.len().saturating_add(bytes.len()) > MAX_TEXT_BYTES {
                     return None;
                 }
+                walk.leaves.push(bytes.len());
                 out.extend_from_slice(bytes);
                 return Some(());
             }
@@ -286,9 +288,9 @@ impl<G: RopeRows> View<'_, G> {
         let next = depth.saturating_add(1);
         // Both children are read even when the left one is malformed, as the reference does.
         let mut left = Vec::new();
-        let left_ok = self.text(self.child(&id, &self.types.left), next, budget, &mut left);
+        let left_ok = self.text(self.child(&id, &self.types.left), next, walk, &mut left);
         let mut right = Vec::new();
-        let right_ok = self.text(self.child(&id, &self.types.right), next, budget, &mut right);
+        let right_ok = self.text(self.child(&id, &self.types.right), next, walk, &mut right);
         left_ok?;
         right_ok?;
         if out
@@ -303,6 +305,27 @@ impl<G: RopeRows> View<'_, G> {
         out.extend_from_slice(&right);
         Some(())
     }
+}
+
+/// The text walk's node budget and the leaf lengths it gathered, in order.
+struct TextWalk {
+    nodes: usize,
+    leaves: Vec<usize>,
+}
+
+/// Whether `witness` lies in the leaf holding `start` or the one holding
+/// `end - 1`, given the leaf lengths in text order.
+fn in_boundary_leaf(leaves: &[usize], start: u64, end: u64, witness: u64) -> bool {
+    let last = end.saturating_sub(1);
+    let mut lo: u64 = 0;
+    for &length in leaves {
+        let hi = lo.saturating_add(as_u64(length));
+        if lo <= witness && witness < hi {
+            return (lo <= start && start < hi) || (lo <= last && last < hi);
+        }
+        lo = hi;
+    }
+    false
 }
 
 const fn holds(lo: u64, hi: u64, offset: u64) -> bool {
@@ -433,10 +456,14 @@ pub fn edit_schedule<G: RopeRows>(
     let mut queue: Vec<(NodeId, bool, Guide)> = Vec::new();
     let root = view.child(&head, &types.root);
     let mut witness = None;
+    let mut boundary = false;
     if equal_length && start < end {
         let mut text = Vec::new();
-        let mut budget = MAX_TEXT_NODES;
-        if view.text(root, 0, &mut budget, &mut text).is_some() && end <= as_u64(text.len()) {
+        let mut walk = TextWalk {
+            nodes: MAX_TEXT_NODES,
+            leaves: Vec::new(),
+        };
+        if view.text(root, 0, &mut walk, &mut text).is_some() && end <= as_u64(text.len()) {
             witness = (start..end).find(|&offset| {
                 let old = usize::try_from(offset).ok().and_then(|at| text.get(at));
                 let new = offset
@@ -445,12 +472,14 @@ pub fn edit_schedule<G: RopeRows>(
                     .and_then(|at| edit.replacement.get(at));
                 old != new
             });
+            boundary = witness.is_some_and(|w| in_boundary_leaf(&walk.leaves, start, end, w));
         }
     }
-    // Expand the edited range only for a genuine no-op: once a differing byte
-    // is known, the comparison stops in the first boundary leaf and the range
-    // rows are never read (#432 item 2, first cut).
-    let range = equal_length && witness.is_none();
+    // Expand the edited range unless the witness lies in a boundary leaf (the
+    // leaf holding start or end - 1): then the intent reads the witness from a
+    // boundary path and never reaches the range rows (#432 item 2, first cut).
+    // A witness in an interior leaf still needs the range (#437 review).
+    let range = equal_length && !boundary;
     if let Some(root) = root {
         let head_guide = Guide {
             lo: 0,

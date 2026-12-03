@@ -5,8 +5,8 @@
 // intent reads no tree. This builder walks the basis graph from the basis
 // Head with the same expansion rule the retired closure selector used
 // (boundary paths, both outer spines of each sibling hanging off a boundary
-// path, and every branch inside [start, end] of an equal-length edit with no
-// differing byte, that is, a no-op), in
+// path, and every branch inside [start, end] of an equal-length edit unless
+// its first differing byte lies in a boundary leaf), in
 // breadth-first order: arena position p is edge row p, occurrence 0 is the
 // Head, and the k-th expanded branch's children are edge rows 2k - 1 and 2k.
 // Rows are unique values; a row that occurs twice is one row with two
@@ -89,7 +89,7 @@ class View {
   // The basis text of the subtree at id, or undefined when it is malformed or
   // over budget: at most MAX_TEXT_NODES visits and MAX_TEXT_BYTES gathered, so
   // a shared or self-referencing child cannot blow the walk up.
-  text(id: string | undefined, depth = 0, budget = { nodes: MAX_TEXT_NODES }): Uint8Array | undefined {
+  text(id: string | undefined, depth = 0, budget: { nodes: number; leaves: number[] } = { nodes: MAX_TEXT_NODES, leaves: [] }): Uint8Array | undefined {
     if (id === undefined || depth > 64) return undefined;
     if (budget.nodes === 0) return undefined;
     budget.nodes -= 1;
@@ -97,7 +97,9 @@ class View {
     try {
       if (node?.nodeType === this.ids.leaf) {
         const bytes = bytesField(decodeFact('Leaf', unhex(node.atomHex)), 'bytes');
-        return bytes.length > MAX_TEXT_BYTES ? undefined : bytes;
+        if (bytes.length > MAX_TEXT_BYTES) return undefined;
+        budget.leaves.push(bytes.length);
+        return bytes;
       }
     } catch {
       return undefined;
@@ -138,10 +140,22 @@ function select(g: Guide, slot: bigint, child: Claim): { expand: boolean; guide:
   return { expand: fits && child.branch && wanted(parentMode, slot), guide: { ...g, lo, hi, mode } };
 }
 
+// Whether the witness lies in the leaf holding start or the one holding
+// end - 1, given the leaf lengths in text order.
+function inBoundaryLeaf(leaves: readonly number[], start: bigint, end: bigint, witness: bigint): boolean {
+  let lo = 0n;
+  for (const length of leaves) {
+    const hi = lo + BigInt(length);
+    if (lo <= witness && witness < hi) return (lo <= start && start < hi) || (lo <= end - 1n && end - 1n < hi);
+    lo = hi;
+  }
+  return false;
+}
+
 /** The version-1 schedule for one invocation over one basis graph. */
 //
-// The range expansion runs only for a genuine no-op, that is, an
-// equal-length edit with no witness (#432 item 2). `expandRange: true` forces
+// The range expansion is skipped when the witness lies in a boundary leaf
+// (#432 item 2). `expandRange: true` forces
 // it and `false` forbids it. Jim sends neither; negative cases use them to
 // build the retired expanded schedule and to drop the range without a witness
 // (#432 follow-up F-2).
@@ -175,21 +189,25 @@ export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation,
   const queue: { id: string; guide: Guide; expand: boolean }[] = [];
   const root = view.child(head, ids.root);
   let witness = { given: false, offset: 0n };
+  let boundary = false;
   if (equalLength && start < end) {
-    const text = view.text(root);
+    const walk = { nodes: MAX_TEXT_NODES, leaves: [] as number[] };
+    const text = view.text(root, 0, walk);
     if (text !== undefined && end <= BigInt(text.length)) {
       for (let offset = start; offset < end; offset += 1n) {
         if (text[Number(offset)] !== replacement[Number(offset - start)]) {
           witness = { given: true, offset };
+          boundary = inBoundaryLeaf(walk.leaves, start, end, offset);
           break;
         }
       }
     }
   }
-  // Expand the edited range only for a genuine no-op: once a differing byte
-  // is known, the comparison stops in the first boundary leaf and the range
-  // rows are never read (#432 item 2, first cut).
-  const range = equalLength && (options.expandRange ?? !witness.given);
+  // Expand the edited range unless the witness lies in a boundary leaf (the
+  // leaf holding start or end - 1): then the intent reads the witness from a
+  // boundary path and never reaches the range rows (#432 item 2, first cut).
+  // A witness in an interior leaf still needs the range (#437 review).
+  const range = equalLength && (options.expandRange ?? !boundary);
   if (root !== undefined) {
     const headGuide: Guide = { lo: 0n, hi: U64_MAX, mode: BOUNDARY, start, end, range };
     const decided = select(headGuide, 0n, view.claim(root));

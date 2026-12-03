@@ -74,13 +74,17 @@ export const NEGATIVES = Object.freeze([
     n.occurrences[0].node = n.nodes.length - 1;
   }), 'ContentIdentityMismatch'],
   // The edited range of a differing equal-length edit (#432 F-2, item 2).
-  // Jim now leaves the range leaves out whenever a witness exists. The
+  // Jim now leaves the range leaves out when the witness is in a boundary leaf. The
   // retired schedule that still expands them must keep committing with the
   // same effects. Without the witness the comparison finds the difference in
   // the first boundary leaf and stops (#430), so the dropped range commits too.
   ['range-expanded-with-witness', 'equal-length-spans-interior-branches', (s) => s, 'Committed', { expandRange: true }],
   ['range-dropped-without-witness', 'equal-length-spans-interior-branches',
     (s) => ({ ...clone(s), witness: { given: false, offset: 0n } }), 'Committed', { expandRange: false }],
+  // A witness in an interior leaf with the range dropped: the intent cannot
+  // read the witness leaf, so the schedule is insufficient (#437 review).
+  ['interior-witness-range-dropped', 'equal-length-differs-in-interior-leaf', (s) => s, 'ClosureInsufficient',
+    { expandRange: false }],
   // Witnesses: none, out of range, on an equal byte. Each falls back to the comparison.
   ['differs-without-witness', 'equal-length-differs-in-first-leaf', (s) => ({ ...clone(s), witness: { given: false, offset: 0n } }),
     'Committed'],
