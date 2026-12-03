@@ -150,8 +150,32 @@ const effects = Object.freeze([
 
 const coordinate = (name) => `${LAWPACK}.${name}`;
 
-/** The lawpack; `closure: false` drops the closure read for the basis-read witness. */
-export function ropeLawpack({ closure = true, outputDirectory = 'vendor/jedit-text-2' } = {}) {
+/**
+ * The C019 key templates of the amblicit#439 ruling, one list per effect the
+ * intent calls. Every component is an effect-input path the compiler traces to
+ * the invocation input, or a constant. `*` (no `local`) is the class within
+ * the warp. The closure read is never called, so it has none.
+ */
+export function ropeKeyTemplates() {
+  const warp = { input: ['warpId'] };
+  const key = (mode, cls, local) => (local
+    ? { mode, warp, class: cls, local: { input: [local] } } : { mode, warp, class: cls });
+  return {
+    [coordinate('readAtom')]: [key('read', 'node', 'nodeId'), key('read', 'nodeAttachment', 'nodeId')],
+    [coordinate('outgoing')]: [key('read', 'node', 'nodeId'), key('read', 'node'),
+      key('read', 'outgoingRange', 'nodeId')],
+    [coordinate('ensureNode')]: [key('write', 'node'), key('write', 'nodeAttachment')],
+    [coordinate('ensureEdge')]: [key('read', 'node'), key('write', 'edge'), key('write', 'outgoingRange')],
+    [coordinate('replaceEdge')]: [key('read', 'node'), key('write', 'edge'), key('write', 'outgoingRange')],
+    [coordinate('replaceAtom')]: [key('read', 'node', 'nodeId'), key('write', 'nodeAttachment', 'nodeId')],
+  };
+}
+
+/**
+ * The lawpack; `closure: false` drops the closure read for the basis-read
+ * witness, and `keys: false` leaves out the key templates.
+ */
+export function ropeLawpack({ closure = true, keys = true, outputDirectory = 'vendor/jedit-text-2' } = {}) {
   const profile = JSON.parse(readFileSync(FIXTURES, 'utf8')).profile;
   const pins = JSON.parse(readFileSync(path.join(ROOT, 'rope', 'echo-dpo-2-profile.json'), 'utf8'));
   // Each failure takes the authority class Echo's catalog fixes for the failure it maps to.
@@ -166,10 +190,12 @@ export function ropeLawpack({ closure = true, outputDirectory = 'vendor/jedit-te
       { authorityClass: echoClass(intrinsic, echoFailure), payloadType: coordinate(input) }])),
     guardSupport: true,
   }));
+  const templates = keys ? ropeKeyTemplates(profile) : {};
   const implementations = Object.fromEntries(bound.map(([name, intrinsic, , , kind, failures]) => [coordinate(name), {
     targetIntrinsic: `echo.dpo@2.${intrinsic}`, targetConfiguration: { local: 'echo-config' }, writeClass: kind,
     footprintObligation: coordinate('replaceRangeFootprint'), costObligation: coordinate('replaceRangeBudget'),
     failureMappings: failures,
+    ...(templates[coordinate(name)] ? { keyTemplates: templates[coordinate(name)] } : {}),
   }]));
   return {
     schema: 'edict.lawpack-build/v1', outputDirectory, dependencyBundles: [],
@@ -240,5 +266,5 @@ export function ropeLawpackText(options) {
 
 /** The basis-read witness's lawpack: the same exports without the closure read. */
 export function basisReadLawpackText() {
-  return ropeLawpackText({ closure: false, outputDirectory: 'vendor/jedit-text-2-basis-read' });
+  return ropeLawpackText({ closure: false, keys: false, outputDirectory: 'vendor/jedit-text-2-basis-read' });
 }

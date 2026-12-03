@@ -424,7 +424,37 @@
               "required": "atomRequired",
               "wrongType": "atomTypeMismatch",
               "tooLarge": "atomByteBoundExceeded"
-            }
+            },
+            "keyTemplates": [
+              {
+                "mode": "read",
+                "warp": {
+                  "input": [
+                    "warpId"
+                  ]
+                },
+                "class": "node",
+                "local": {
+                  "input": [
+                    "nodeId"
+                  ]
+                }
+              },
+              {
+                "mode": "read",
+                "warp": {
+                  "input": [
+                    "warpId"
+                  ]
+                },
+                "class": "nodeAttachment",
+                "local": {
+                  "input": [
+                    "nodeId"
+                  ]
+                }
+              }
+            ]
           },
           "jedit.text@2.outgoing": {
             "targetIntrinsic": "echo.dpo@2.outgoing-edge-read",
@@ -438,7 +468,46 @@
               "sourceMissing": "edgeSourceMissing",
               "edgeBound": "edgeBoundExceeded",
               "scanBound": "edgeScanBoundExceeded"
-            }
+            },
+            "keyTemplates": [
+              {
+                "mode": "read",
+                "warp": {
+                  "input": [
+                    "warpId"
+                  ]
+                },
+                "class": "node",
+                "local": {
+                  "input": [
+                    "nodeId"
+                  ]
+                }
+              },
+              {
+                "mode": "read",
+                "warp": {
+                  "input": [
+                    "warpId"
+                  ]
+                },
+                "class": "node"
+              },
+              {
+                "mode": "read",
+                "warp": {
+                  "input": [
+                    "warpId"
+                  ]
+                },
+                "class": "outgoingRange",
+                "local": {
+                  "input": [
+                    "nodeId"
+                  ]
+                }
+              }
+            ]
           },
           "jedit.text@2.closure": {
             "targetIntrinsic": "echo.dpo@2.closure-read",
@@ -466,7 +535,27 @@
             "writeClass": "ensure",
             "footprintObligation": "jedit.text@2.replaceRangeFootprint",
             "costObligation": "jedit.text@2.replaceRangeBudget",
-            "failureMappings": {}
+            "failureMappings": {},
+            "keyTemplates": [
+              {
+                "mode": "write",
+                "warp": {
+                  "input": [
+                    "warpId"
+                  ]
+                },
+                "class": "node"
+              },
+              {
+                "mode": "write",
+                "warp": {
+                  "input": [
+                    "warpId"
+                  ]
+                },
+                "class": "nodeAttachment"
+              }
+            ]
           },
           "jedit.text@2.ensureEdge": {
             "targetIntrinsic": "echo.dpo@2.ensure-edge",
@@ -476,7 +565,36 @@
             "writeClass": "ensure",
             "footprintObligation": "jedit.text@2.replaceRangeFootprint",
             "costObligation": "jedit.text@2.replaceRangeBudget",
-            "failureMappings": {}
+            "failureMappings": {},
+            "keyTemplates": [
+              {
+                "mode": "read",
+                "warp": {
+                  "input": [
+                    "warpId"
+                  ]
+                },
+                "class": "node"
+              },
+              {
+                "mode": "write",
+                "warp": {
+                  "input": [
+                    "warpId"
+                  ]
+                },
+                "class": "edge"
+              },
+              {
+                "mode": "write",
+                "warp": {
+                  "input": [
+                    "warpId"
+                  ]
+                },
+                "class": "outgoingRange"
+              }
+            ]
           },
           "jedit.text@2.replaceAtom": {
             "targetIntrinsic": "echo.dpo@2.replace-atom",
@@ -486,7 +604,37 @@
             "writeClass": "replace",
             "footprintObligation": "jedit.text@2.replaceRangeFootprint",
             "costObligation": "jedit.text@2.replaceRangeBudget",
-            "failureMappings": {}
+            "failureMappings": {},
+            "keyTemplates": [
+              {
+                "mode": "read",
+                "warp": {
+                  "input": [
+                    "warpId"
+                  ]
+                },
+                "class": "node",
+                "local": {
+                  "input": [
+                    "nodeId"
+                  ]
+                }
+              },
+              {
+                "mode": "write",
+                "warp": {
+                  "input": [
+                    "warpId"
+                  ]
+                },
+                "class": "nodeAttachment",
+                "local": {
+                  "input": [
+                    "nodeId"
+                  ]
+                }
+              }
+            ]
           },
           "jedit.text@2.replaceEdge": {
             "targetIntrinsic": "echo.dpo@2.replace-edge",
@@ -496,7 +644,36 @@
             "writeClass": "replace",
             "footprintObligation": "jedit.text@2.replaceRangeFootprint",
             "costObligation": "jedit.text@2.replaceRangeBudget",
-            "failureMappings": {}
+            "failureMappings": {},
+            "keyTemplates": [
+              {
+                "mode": "read",
+                "warp": {
+                  "input": [
+                    "warpId"
+                  ]
+                },
+                "class": "node"
+              },
+              {
+                "mode": "write",
+                "warp": {
+                  "input": [
+                    "warpId"
+                  ]
+                },
+                "class": "edge"
+              },
+              {
+                "mode": "write",
+                "warp": {
+                  "input": [
+                    "warpId"
+                  ]
+                },
+                "class": "outgoingRange"
+              }
+            ]
           }
         },
         "budgets": {
