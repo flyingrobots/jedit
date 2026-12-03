@@ -11,14 +11,22 @@
 //! `tick_once`.
 //!
 //! Two claims are kept apart. Receipt and history agreement shows Echo is
-//! internally consistent. Agreement with the fixture's `expected` nodes shows
-//! the edit result is correct. Neither shows tariff conformance.
+//! internally consistent. Agreement of the text read back from the committed
+//! rope with a reference model (a byte splice of the fixture's before text)
+//! shows the edit result is correct. Neither shows tariff conformance.
+//!
+//! Costs: `CHARGE <case>/<cold|warm> <tariff> units <n>` is the runtime
+//! charge Echo's receipt records. A cold edit runs on a fresh host; a warm
+//! edit is a second valid edit against the new canonical head on the same
+//! host, with the package already prepared.
 //!
 //! Each phase is timed separately and printed as `PHASE <case> <name> <µs>`.
-//! Host time is wall time; nothing here measures allocation or tariff units.
+//! Host time is wall time; it measures no allocation.
 //!
-//! WAL recovery is blocked by echo#1227: echo#1267 refuses effect Actions
-//! on a WAL host. `recovery_*` are written to run once it lands.
+//! Recovery (echo#1279): a child process accepts the edit on a filesystem
+//! WAL and aborts after acceptance or after the Tick; a fresh host on that
+//! WAL must reach the receipt, state root and text of an uninterrupted run,
+//! and apply nothing more on its next Tick.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -41,9 +49,9 @@ use warp_core::{
     edict_pure::EvaluationLimits, make_head_id, make_type_id, AtomPayload, AttachmentValue,
     EchoOperationActionOutcomeV1, EchoOperationAdmissionPolicy, EchoOperationApplicationBasisV1,
     EchoOperationBudgetV1, EchoOperationEffectHostPolicyV1, EchoOperationInvocationAdmissionPolicy,
-    EdgeId, EdgeRecord, EngineBuilder, GraphStore, InboxPolicy, IngressTarget,
-    InstalledEchoOperation, NodeId, NodeRecord, PlaybackMode, TrustedRuntimeHost, TypeId, WarpId,
-    WorldlineId, WorldlineRuntime, WorldlineState, WriterHead, WriterHeadKey,
+    EdgeId, EdgeRecord, EngineBuilder, GraphStore, InboxPolicy, IngressTarget, NodeId, NodeRecord,
+    PlaybackMode, TrustedRuntimeHost, TypeId, WarpId, WorldlineId, WorldlineRuntime,
+    WorldlineState, WriterHead, WriterHeadKey,
 };
 
 type Hash = [u8; 32];
@@ -236,38 +244,113 @@ impl Case {
         NodeId(id(&self.case["invocation"]["bufferId"]))
     }
 
-    /// Jim's schedule and the invocation input, each phase timed.
-    fn input(&self, graph: &GraphStore) -> Vec<u8> {
+    /// The fixture's own edit.
+    fn edit(&self) -> Edit {
         let inv = &self.case["invocation"];
-        let replacement = hex::decode(inv["replacementHex"].as_str().unwrap()).unwrap();
+        Edit {
+            basis_head: NodeId(id(&inv["basisHeadId"])),
+            start: inv["startByte"].as_str().unwrap().parse().unwrap(),
+            end: inv["endByte"].as_str().unwrap().parse().unwrap(),
+            replacement: hex::decode(inv["replacementHex"].as_str().unwrap()).unwrap(),
+        }
+    }
+
+    fn text(&self, key: &str) -> Vec<u8> {
+        hex::decode(self.case["text"][key].as_str().unwrap()).unwrap()
+    }
+
+    /// Jim's schedule and the invocation input for `edit`, each phase timed.
+    fn input(&self, label: &str, graph: &GraphStore, edit: &Edit) -> Vec<u8> {
         let edit = ScheduleEdit {
             buffer_id: self.buffer(),
-            basis_head_id: NodeId(id(&inv["basisHeadId"])),
-            start_byte: inv["startByte"].as_str().unwrap().parse().unwrap(),
-            end_byte: inv["endByte"].as_str().unwrap().parse().unwrap(),
-            replacement: &replacement,
+            basis_head_id: edit.basis_head,
+            start_byte: edit.start,
+            end_byte: edit.end,
+            replacement: &edit.replacement,
         };
-        let schedule = time(&self.name, "schedule-build", || {
+        let schedule = time(label, "schedule-build", || {
             edit_schedule(graph, self.schedule_types(), &edit).expect("schedule")
         });
-        let input = time(&self.name, "input-encoding", || {
+        let input = time(label, "input-encoding", || {
             encode_input(graph.warp_id(), &edit, &schedule)
         });
-        println!("INPUT {} {} bytes", self.name, input.len());
+        println!("INPUT {label} {} bytes", input.len());
         input
+    }
+
+    /// The single target of `from`'s edge of type `kind`, if any.
+    fn out(&self, store: &GraphStore, from: NodeId, kind: &str) -> Option<NodeId> {
+        let ty = self.ty("edgeTypes", kind);
+        let mut targets = store.edges_from(&from).filter(|e| e.ty == ty);
+        let target = targets.next().map(|e| e.to);
+        assert!(targets.next().is_none(), "{kind}: more than one edge");
+        target
+    }
+
+    fn canonical_head(&self, store: &GraphStore) -> NodeId {
+        self.out(store, self.buffer(), "canonicalHead")
+            .expect("the buffer has a canonical head")
+    }
+
+    /// The buffer's text, read back from the rope its canonical head names:
+    /// the in-order concatenation of its leaves' bytes.
+    fn rope_text(&self, store: &GraphStore) -> Vec<u8> {
+        let mut text = Vec::new();
+        if let Some(root) = self.out(store, self.canonical_head(store), "root") {
+            self.walk(store, root, &mut text);
+        }
+        text
+    }
+
+    fn walk(&self, store: &GraphStore, node: NodeId, text: &mut Vec<u8>) {
+        let ty = store.node(&node).expect("rope node").ty;
+        if ty == self.ty("nodeTypes", "Leaf") {
+            let Some(AttachmentValue::Atom(atom)) = store.node_attachment(&node) else {
+                panic!("leaf without an atom");
+            };
+            let atom = decode(&atom.bytes).unwrap();
+            let V::Bytes(bytes) = field(&atom, "bytes") else {
+                panic!("leaf bytes");
+            };
+            text.extend_from_slice(bytes);
+        } else if ty == self.ty("nodeTypes", "Branch") {
+            self.walk(store, self.out(store, node, "left").expect("left"), text);
+            self.walk(store, self.out(store, node, "right").expect("right"), text);
+        } else {
+            panic!("rope node of an unexpected type");
+        }
+    }
+}
+
+/// One ReplaceRange edit against a basis head.
+struct Edit {
+    basis_head: NodeId,
+    start: u64,
+    end: u64,
+    replacement: Vec<u8>,
+}
+
+impl Edit {
+    /// The reference model: `text` with `[start, end)` replaced.
+    fn apply(&self, text: &[u8]) -> Vec<u8> {
+        let start = usize::try_from(self.start).unwrap();
+        let end = usize::try_from(self.end).unwrap();
+        [&text[..start], &self.replacement[..], &text[end..]].concat()
     }
 }
 
 struct Proof {
     host: TrustedRuntimeHost,
     head: WriterHeadKey,
-    installed: InstalledEchoOperation,
     declared: Declared,
+    wal: bool,
 }
 
-/// A host whose worldline holds the case's rope, with the package admitted
-/// and installed. With `wal`, the filesystem WAL at that path is opened first.
-fn open(case: &Case, wal: Option<&std::path::Path>) -> Proof {
+/// A host whose worldline holds the case's rope. With `wal`, the filesystem
+/// WAL at that path is opened (and recovered) first. With `install`, the
+/// package is admitted and installed; a recovering host leaves that to the
+/// WAL.
+fn open(case: &Case, wal: Option<&std::path::Path>, install: bool) -> Proof {
     let store = case.store();
     let root = case.buffer();
     let head = WriterHeadKey {
@@ -300,47 +383,67 @@ fn open(case: &Case, wal: Option<&std::path::Path>) -> Proof {
             .expect("WAL");
     }
     let declared = declared();
-    let installed = time(&case.name, "admission-preparation-cold", || {
-        let policy = EchoOperationAdmissionPolicy::exact(
-            declared.identity,
-            &declared.coordinate,
-            declared.authority,
-            declared.budget,
-        )
-        .with_effect_host_policy(EchoOperationEffectHostPolicyV1::new(
-            MAX_RANGE_EDGES,
-            make_type_id("jim.replace-range.absent"),
-            limits(),
-        ));
-        let admitted = host
-            .admit_echo_operation_package(&policy, PACKAGE.to_vec())
-            .unwrap_or_else(|e| panic!("FIRST FAILURE admission: {e:?}"));
-        host.install_admitted_echo_operation_package(admitted)
-            .unwrap_or_else(|e| panic!("FIRST FAILURE installation: {e:?}"))
-    });
+    if install {
+        time(&case.name, "admission-preparation-cold", || {
+            let policy = EchoOperationAdmissionPolicy::exact(
+                declared.identity,
+                &declared.coordinate,
+                declared.authority,
+                declared.budget,
+            )
+            .with_effect_host_policy(EchoOperationEffectHostPolicyV1::new(
+                MAX_RANGE_EDGES,
+                make_type_id("jim.replace-range.absent"),
+                limits(),
+            ));
+            let admitted = host
+                .admit_echo_operation_package(&policy, PACKAGE.to_vec())
+                .unwrap_or_else(|e| panic!("FIRST FAILURE admission: {e:?}"));
+            host.install_admitted_echo_operation_package(admitted)
+                .unwrap_or_else(|e| panic!("FIRST FAILURE installation: {e:?}"))
+        });
+    }
     host.install_echo_operation_action_admission_policy_v1(
         EchoOperationInvocationAdmissionPolicy::new(declared.authority, GRANT, declared.budget),
     );
     Proof {
         host,
         head,
-        installed,
         declared,
+        wal: wal.is_some(),
     }
 }
 
+/// What a fresh process sees of a worldline: state root, commit id and tick.
+type Basis = (Hash, Hash, u64);
+
 impl Proof {
-    fn invocation(&self, input: &[u8]) -> Vec<u8> {
-        let application = EchoOperationApplicationBasisV1::new(
+    fn application(input: &[u8]) -> EchoOperationApplicationBasisV1 {
+        EchoOperationApplicationBasisV1::new(
             hash(
                 b"echo:operation-profile:v1\0",
                 b"echo.operation.basis.edict-effect/v1",
             ),
             hash(b"echo:operation-edict-effect-basis:v1\0", input),
-        );
+        )
+    }
+
+    fn basis(&self) -> Basis {
         let basis = self
             .host
-            .echo_operation_evaluation_basis_v1(self.head, application)
+            .echo_operation_evaluation_basis_v1(self.head, Self::application(b""))
+            .expect("basis");
+        (
+            basis.state_root(),
+            basis.commit_id(),
+            basis.worldline_tick().as_u64(),
+        )
+    }
+
+    fn invocation(&self, input: &[u8]) -> Vec<u8> {
+        let basis = self
+            .host
+            .echo_operation_evaluation_basis_v1(self.head, Self::application(input))
             .expect("basis");
         let app = basis.application_basis();
         let budget = self.declared.budget;
@@ -350,11 +453,8 @@ impl Proof {
         let mut fields = vec![
             ("schema", t("echo.operation-invocation/v1")),
             ("kind", t("edict-effect-program/v1")),
-            ("package_id", b(self.installed.package_identity())),
-            (
-                "operation_coordinate",
-                t(self.installed.operation_coordinate()),
-            ),
+            ("package_id", b(self.declared.identity)),
+            ("operation_coordinate", t(&self.declared.coordinate)),
             ("authority_grant_identity", b(GRANT)),
             (
                 "delegated_budget",
@@ -374,7 +474,12 @@ impl Proof {
                         "worldline_tick",
                         V::Integer(basis.worldline_tick().as_u64().into()),
                     ),
-                    ("commit_global_tick", V::Null),
+                    (
+                        "commit_global_tick",
+                        basis
+                            .commit_global_tick()
+                            .map_or(V::Null, |tick| V::Integer(tick.as_u64().into())),
+                    ),
                     ("state_root", b(basis.state_root())),
                     ("commit_id", b(basis.commit_id())),
                     (
@@ -397,7 +502,9 @@ impl Proof {
         encode(&map(fields)).unwrap()
     }
 
-    fn submit(&mut self, case: &Case, input: &[u8]) -> Hash {
+    /// Submit the edit as an Action; on a WAL host, acceptance is durable
+    /// when this returns.
+    fn accept(&mut self, label: &str, input: &[u8]) -> Hash {
         let bytes = self.invocation(input);
         if let Err(error) = self.host.admit_echo_operation_invocation(
             &EchoOperationInvocationAdmissionPolicy::new(
@@ -407,81 +514,75 @@ impl Proof {
             ),
             &bytes,
         ) {
-            println!("INVOCATION-ADMISSION {} {error:?}", case.name);
+            println!("INVOCATION-ADMISSION {label} {error:?}");
         }
         let envelope = warp_core::echo_operation_action_envelope_v1(
             IngressTarget::ExactHead { key: self.head },
             bytes,
         )
         .expect("Action envelope");
-        let id = time(&case.name, "submission", || {
-            self.host
-                .app()
-                .submit_intent(envelope)
-                .expect("submitted")
-                .submission_id
-        });
-        time(&case.name, "tick-evaluation-settlement", || {
+        time(label, "submission", || {
+            if self.wal {
+                self.host
+                    .app()
+                    .submit_intent_with_runtime_wal_ack(envelope)
+                    .expect("durably submitted")
+                    .submission_id
+            } else {
+                self.host
+                    .app()
+                    .submit_intent(envelope)
+                    .expect("submitted")
+                    .submission_id
+            }
+        })
+    }
+
+    fn tick(&mut self, label: &str) {
+        time(label, "tick-evaluation-settlement", || {
             self.host.tick_once().expect("tick_once")
         });
+    }
+
+    fn submit(&mut self, label: &str, input: &[u8]) -> Hash {
+        let id = self.accept(label, input);
+        self.tick(label);
         id
     }
 
     fn store(&self) -> GraphStore {
-        self.host
+        let state = self
+            .host
             .runtime()
             .worldlines()
             .get(&self.head.worldline_id)
             .unwrap()
-            .state()
-            .store(&self.host_warp())
-            .unwrap()
-            .clone()
+            .state();
+        state.store(&state.root().warp_id).unwrap().clone()
     }
 
-    fn host_warp(&self) -> WarpId {
-        self.host
-            .runtime()
-            .worldlines()
-            .get(&self.head.worldline_id)
-            .unwrap()
-            .state()
-            .root()
-            .warp_id
-    }
-
-    /// Committed, receipt agrees with the history tip (internal
-    /// consistency), and every node the fixture expects was created with its
-    /// atom (result correctness).
-    fn assert_committed(&self, case: &Case, submission: &Hash) {
+    /// Internal consistency only: the Action committed, and its receipt's
+    /// commit id is Echo's history tip. Says nothing about the text.
+    fn assert_receipt(&self, label: &str, submission: &Hash) -> EchoOperationActionOutcomeV1 {
         let outcome = self.host.echo_operation_action_outcome_v1(submission);
-        let Some(EchoOperationActionOutcomeV1::Effect(result)) = outcome else {
+        let Some(EchoOperationActionOutcomeV1::Effect(result)) = &outcome else {
             panic!(
-                "FIRST FAILURE {} tick: outcome {outcome:?}, admission obstruction {:?}, intent {:?}",
-                case.name,
+                "FIRST FAILURE {label} tick: outcome {outcome:?}, admission obstruction {:?}, intent {:?}",
                 self.host.echo_operation_action_admission_obstruction_v1(submission),
                 self.host.runtime().observe_intent_outcome(submission),
             );
         };
         println!(
-            "CHARGE {} {} units {}",
-            case.name,
+            "CHARGE {label} {} units {}",
             result.charge().tariff(),
             result.charge().units()
         );
         let warp_core::EchoOperationEffectArmV1::Committed { .. } = result.arm() else {
-            panic!(
-                "FIRST FAILURE {} tick: effect arm {:?}",
-                case.name,
-                result.arm()
-            );
+            panic!("FIRST FAILURE {label} tick: effect arm {:?}", result.arm());
         };
         let Some(warp_core::EchoOperationActionCoordinateV1::Commit(decided)) = result.coordinate()
         else {
-            panic!(
-                "{}: committed effect without a commit coordinate",
-                case.name
-            );
+            panic!("{label}: committed effect without a commit coordinate");
         };
         let tip = self
             .host
@@ -492,87 +593,268 @@ impl Proof {
         assert_eq!(
             decided.commit_id(),
             tip.commit_hash,
-            "receipt commit id is the history tip"
+            "{label}: receipt commit id is the history tip"
         );
-        let store = self.store();
-        for node in case.case["expected"]["createdNodes"].as_array().unwrap() {
-            let node_id = NodeId(id(&node["id"]));
-            let Some(AttachmentValue::Atom(atom)) = store.node_attachment(&node_id) else {
-                panic!("{}: expected node {} missing", case.name, node["id"]);
-            };
-            assert_eq!(
-                hex::encode(&atom.bytes),
-                node["atomHex"].as_str().unwrap(),
-                "node {}",
-                node["id"]
-            );
-        }
+        outcome.cloned().unwrap()
     }
 }
 
-fn prove(name: &str) {
+/// Result correctness: the text read back from the committed rope is the
+/// reference model's, and every node the fixture expects exists with its
+/// atom.
+fn assert_result(case: &Case, store: &GraphStore, expected: &[u8]) {
+    assert_eq!(
+        String::from_utf8_lossy(&case.rope_text(store)),
+        String::from_utf8_lossy(expected),
+        "{}: committed rope text is the reference model's",
+        case.name
+    );
+}
+
+fn assert_created_nodes(case: &Case, store: &GraphStore) {
+    for node in case.case["expected"]["createdNodes"].as_array().unwrap() {
+        let node_id = NodeId(id(&node["id"]));
+        let Some(AttachmentValue::Atom(atom)) = store.node_attachment(&node_id) else {
+            panic!("{}: expected node {} missing", case.name, node["id"]);
+        };
+        assert_eq!(
+            hex::encode(&atom.bytes),
+            node["atomHex"].as_str().unwrap(),
+            "node {}",
+            node["id"]
+        );
+    }
+}
+
+/// The fixture's edit, cold: a fresh host, the package admitted and
+/// prepared, one Tick.
+fn cold(name: &str) -> (Case, Proof, Hash) {
     let case = case(name);
     let total = Instant::now();
-    let mut proof = open(&case, None);
-    let input = case.input(&case.store());
-    let submission = proof.submit(&case, &input);
-    proof.assert_committed(&case, &submission);
-    println!("PHASE {name} total-cold {}", total.elapsed().as_micros());
+    let mut proof = open(&case, None, true);
+    let basis = case.store();
+    assert_eq!(
+        case.rope_text(&basis),
+        case.text("beforeHex"),
+        "the seeded rope holds the fixture's text"
+    );
+    let input = case.input(&format!("{name}/cold"), &basis, &case.edit());
+    let submission = proof.submit(&format!("{name}/cold"), &input);
+    println!("PHASE {name}/cold total {}", total.elapsed().as_micros());
+    (case, proof, submission)
 }
 
 /// Item 3: an edit inside one leaf.
 #[test]
 fn one_leaf_edit_commits_through_tick_once() {
-    prove("middle-ascii-insert");
+    let (_, proof, submission) = cold("middle-ascii-insert");
+    proof.assert_receipt("middle-ascii-insert/cold", &submission);
 }
 
 /// Item 4: an edit that crosses a leaf boundary and rebalances.
 #[test]
 fn boundary_edit_commits_through_tick_once() {
-    prove("cross-leaf-rebalance");
+    let (_, proof, submission) = cold("cross-leaf-rebalance");
+    proof.assert_receipt("cross-leaf-rebalance/cold", &submission);
 }
 
-/// Recovery after a WAL boundary, exactly once. Blocked by echo#1227:
-/// echo#1267 refuses effect Actions on a WAL host.
-#[test]
-#[ignore = "blocked by echo#1227: echo#1267 refuses effect Actions on a WAL host"]
-fn recovery_one_leaf_edit_applies_exactly_once() {
-    recover("middle-ascii-insert");
-}
-
-#[test]
-#[ignore = "blocked by echo#1227: echo#1267 refuses effect Actions on a WAL host"]
-fn recovery_boundary_edit_applies_exactly_once() {
-    recover("cross-leaf-rebalance");
-}
-
-fn recover(name: &str) {
-    let case = case(name);
-    let dir = tempfile::tempdir().unwrap();
-    let (submission, tip) = {
-        let mut proof = open(&case, Some(dir.path()));
-        let input = case.input(&case.store());
-        let submission = proof.submit(&case, &input);
-        proof.assert_committed(&case, &submission);
-        let tip = proof
-            .host
-            .provenance()
-            .tip_ref(proof.head.worldline_id)
-            .unwrap()
-            .unwrap();
-        (submission, tip.commit_hash)
-    };
-    let mut reopened = open(&case, Some(dir.path()));
-    reopened.host.tick_once().expect("idle tick after recovery");
-    reopened.assert_committed(&case, &submission);
-    let after = reopened
-        .host
-        .provenance()
-        .tip_ref(reopened.head.worldline_id)
-        .unwrap()
-        .unwrap();
+fn result_is_reference(name: &str) {
+    let (case, proof, _) = cold(name);
+    let store = proof.store();
+    // Oracle: the splice of the fixture's before text, checked against the
+    // fixture's specified after text.
+    let expected = case.edit().apply(&case.text("beforeHex"));
     assert_eq!(
-        after.commit_hash, tip,
-        "recovery applies the edit exactly once"
+        expected,
+        case.text("afterHex"),
+        "reference model and fixture agree"
     );
+    assert_result(&case, &store, &expected);
+    assert_created_nodes(&case, &store);
+}
+
+#[test]
+fn one_leaf_edit_text_is_the_reference_model() {
+    result_is_reference("middle-ascii-insert");
+}
+
+#[test]
+fn boundary_edit_text_is_the_reference_model() {
+    result_is_reference("cross-leaf-rebalance");
+}
+
+/// A warm edit: after the cold edit commits, a second valid edit (one
+/// byte inserted at byte 3) against the new canonical head, on the same
+/// host with the package already prepared.
+fn warm(name: &str) {
+    let (case, mut proof, _) = cold(name);
+    let store = proof.store();
+    let before = case.rope_text(&store);
+    println!("DOC {name} {} bytes", before.len());
+    let edit = Edit {
+        basis_head: case.canonical_head(&store),
+        start: 3,
+        end: 3,
+        replacement: b"Q".to_vec(),
+    };
+    let label = format!("{name}/warm");
+    let total = Instant::now();
+    let input = case.input(&label, &store, &edit);
+    let submission = proof.submit(&label, &input);
+    println!("PHASE {label} total {}", total.elapsed().as_micros());
+    proof.assert_receipt(&label, &submission);
+    assert_result(&case, &proof.store(), &edit.apply(&before));
+}
+
+/// Small document: 6 bytes after the cold edit.
+#[test]
+fn warm_edit_on_a_small_document_commits_with_the_reference_text() {
+    warm("middle-ascii-insert");
+}
+
+/// Larger document within the envelope: 8,192 bytes after the cold edit.
+#[test]
+fn warm_edit_on_a_larger_document_commits_with_the_reference_text() {
+    warm("cross-leaf-rebalance");
+}
+
+// Recovery. A child process (this test binary, re-run on
+// `wal_writer_child`) opens a filesystem WAL, durably accepts the edit and
+// aborts at a WAL boundary: after acceptance before the Tick, or after the
+// Tick. This process then opens a fresh host on that WAL.
+
+const ENV_CASE: &str = "JIM_436_CASE";
+const ENV_WAL: &str = "JIM_436_WAL";
+const ENV_KILL: &str = "JIM_436_KILL";
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Kill {
+    AfterAcceptance,
+    AfterTick,
+}
+
+impl Kill {
+    fn as_str(self) -> &'static str {
+        match self {
+            Kill::AfterAcceptance => "after-acceptance",
+            Kill::AfterTick => "after-tick",
+        }
+    }
+}
+
+/// The writer of `recovery_*`; does nothing unless its parent set the
+/// environment.
+#[test]
+#[ignore = "the child process of recovery_*; runs only under JIM_436_WAL"]
+fn wal_writer_child() {
+    let (Some(name), Some(dir), Some(kill)) = (
+        std::env::var_os(ENV_CASE),
+        std::env::var_os(ENV_WAL),
+        std::env::var_os(ENV_KILL),
+    ) else {
+        return;
+    };
+    let case = case(name.to_str().unwrap());
+    let mut proof = open(&case, Some(std::path::Path::new(&dir)), true);
+    let label = format!("{}/writer", case.name);
+    let input = case.input(&label, &case.store(), &case.edit());
+    proof.accept(&label, &input);
+    if kill != Kill::AfterAcceptance.as_str() {
+        proof.tick(&label);
+    }
+    println!("KILLED {}", kill.to_str().unwrap());
+    std::process::abort();
+}
+
+fn kill_writer(case: &Case, dir: &std::path::Path, kill: Kill) {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "wal_writer_child",
+            "--exact",
+            "--ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(ENV_CASE, &case.name)
+        .env(ENV_WAL, dir)
+        .env(ENV_KILL, kill.as_str())
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        !output.status.success() && stdout.contains(&format!("KILLED {}", kill.as_str())),
+        "the writer is killed at {kill:?}: {:?}\n{stdout}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// Recovery at a WAL boundary, exactly once: a fresh process recovers the
+/// edit to the receipt, state root and text of an uninterrupted run, and a
+/// further Tick applies nothing.
+fn recover(name: &str, kill: Kill) {
+    let case = case(name);
+    let label = format!("{name}/{}", kill.as_str());
+    let (submission, reference, reference_basis) = {
+        let dir = tempfile::tempdir().unwrap();
+        let mut proof = open(&case, Some(dir.path()), true);
+        let input = case.input(&format!("{name}/reference"), &case.store(), &case.edit());
+        let submission = proof.submit(&format!("{name}/reference"), &input);
+        let outcome = proof.assert_receipt(&format!("{name}/reference"), &submission);
+        (submission, outcome, proof.basis())
+    };
+    let expected = case.edit().apply(&case.text("beforeHex"));
+
+    let dir = tempfile::tempdir().unwrap();
+    kill_writer(&case, dir.path(), kill);
+    let mut fresh = time(&label, "recovery", || open(&case, Some(dir.path()), false));
+    if kill == Kill::AfterAcceptance {
+        assert!(
+            fresh
+                .host
+                .echo_operation_action_outcome_v1(&submission)
+                .is_none(),
+            "{label}: accepted, not yet decided"
+        );
+        fresh.tick(&label);
+    }
+    let outcome = fresh.assert_receipt(&label, &submission);
+    assert_eq!(
+        outcome, reference,
+        "{label}: receipt of an uninterrupted run"
+    );
+    assert_eq!(
+        fresh.basis(),
+        reference_basis,
+        "{label}: state root, commit and tick of an uninterrupted run"
+    );
+    assert_result(&case, &fresh.store(), &expected);
+
+    fresh.host.tick_once().expect("an idle Tick");
+    assert_eq!(
+        fresh.basis(),
+        reference_basis,
+        "{label}: never applied twice"
+    );
+    assert_result(&case, &fresh.store(), &expected);
+}
+
+#[test]
+fn recovery_one_leaf_edit_after_acceptance_applies_exactly_once() {
+    recover("middle-ascii-insert", Kill::AfterAcceptance);
+}
+
+#[test]
+fn recovery_one_leaf_edit_after_tick_applies_exactly_once() {
+    recover("middle-ascii-insert", Kill::AfterTick);
+}
+
+#[test]
+fn recovery_boundary_edit_after_acceptance_applies_exactly_once() {
+    recover("cross-leaf-rebalance", Kill::AfterAcceptance);
+}
+
+#[test]
+fn recovery_boundary_edit_after_tick_applies_exactly_once() {
+    recover("cross-leaf-rebalance", Kill::AfterTick);
 }

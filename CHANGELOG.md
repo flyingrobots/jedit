@@ -7,9 +7,13 @@
   in Echo's graph store, builds the schedule with `rope::edit_schedule`,
   admits the compiler-produced ReplaceRange package under the echo#1123
   ceilings and submits a one-leaf and a boundary edit as effect Actions
-  through `tick_once`. Today both stop at Action admission: the package
-  carries no effect profile (`EffectProfileMetadataMissing`). Recovery tests
-  are written and ignored until echo#1227.
+  through `tick_once`. On Echo candidate `candidate/jedit-436-3` both commit.
+  The receipt/history check and the result check are separate: the result
+  check reads the text back from the committed rope and compares it with a
+  byte-splice reference model. A warm second edit on the new basis commits
+  too. The `recovery_*` tests kill a child writer on a filesystem WAL after
+  acceptance and after the Tick; a fresh host recovers the receipt, state
+  root and text of an uninterrupted run, and its next Tick applies nothing.
 
 - ReplaceRange's lawpack now carries its C019 key templates (amblicit#439),
   and its `outgoing` read names the edge types it reads, canonicalHead and
