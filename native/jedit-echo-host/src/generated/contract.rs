@@ -7,7 +7,7 @@ pub const REGISTRY_VERSION: u32 = 1u32;
 pub const WESLEY_GENERATOR_VERSION: &str = "echo-wesley-gen/0.1.0";
 pub const CONTRACT_HOST_HELPER_API_VERSION: u32 = 1;
 pub const GENERATED_RUST_ARTIFACT_HASH: &str =
-    "ff555f96950974cc02ff6853483b88e2a69fe04e0a176d2062a0e45b26941f29";
+    "d38393e6f4c1dee1e6c726e1129da3fc14e2e9014adb5247526113aa13f4241f";
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BufferWorldline {
     pub bufferId: String,
@@ -697,7 +697,7 @@ pub mod __echo_wesley_generated {
     pub const OP_TEXT_WINDOW_OBSERVER_PLAN_ID_LABEL: &str = "observer:query/20bbc7b704437f29e1f97e6a6cac44d12f888c0f5155298bbdbfe8d83c98362a/2414231278/textWindow";
     /// Stable artifact hash for this generated query observer helper.
     pub const OP_TEXT_WINDOW_OBSERVER_ARTIFACT_HASH: &str =
-        "82c64fcf784bd31335de6cf36151a44efb5b5a9af2028460e85b019fefe4dc47";
+        "ad43dfe6f8e0314e09aec7596577647f0c2a539c756ae1258bd5c9d7317d290c";
     /// Build the authored observer plan stamped onto readings emitted
     /// by this generated query observer.
     pub fn text_window_observer_plan() -> warp_core::AuthoredObserverPlan {
@@ -708,9 +708,9 @@ pub mod __echo_wesley_generated {
                 249u8, 105u8, 202u8, 137u8, 16u8, 126u8, 58u8,
             ]),
             artifact_hash: [
-                130u8, 198u8, 79u8, 207u8, 120u8, 75u8, 211u8, 19u8, 53u8, 222u8, 108u8, 243u8,
-                97u8, 81u8, 164u8, 78u8, 251u8, 91u8, 90u8, 154u8, 242u8, 2u8, 132u8, 96u8, 232u8,
-                91u8, 1u8, 159u8, 239u8, 228u8, 220u8, 71u8,
+                173u8, 67u8, 223u8, 230u8, 248u8, 224u8, 49u8, 78u8, 9u8, 174u8, 199u8, 89u8,
+                101u8, 119u8, 100u8, 127u8, 12u8, 42u8, 83u8, 156u8, 117u8, 106u8, 225u8, 37u8,
+                139u8, 213u8, 201u8, 215u8, 49u8, 125u8, 41u8, 12u8,
             ],
             schema_hash: [
                 32u8, 187u8, 199u8, 183u8, 4u8, 67u8, 127u8, 41u8, 225u8, 249u8, 126u8, 106u8,
@@ -718,19 +718,19 @@ pub mod __echo_wesley_generated {
                 189u8, 191u8, 232u8, 216u8, 60u8, 152u8, 54u8, 42u8,
             ],
             state_schema_hash: [
-                74u8, 54u8, 234u8, 84u8, 111u8, 29u8, 218u8, 34u8, 117u8, 152u8, 59u8, 209u8, 85u8,
-                178u8, 246u8, 87u8, 170u8, 127u8, 245u8, 194u8, 26u8, 22u8, 154u8, 192u8, 149u8,
-                128u8, 138u8, 30u8, 41u8, 250u8, 103u8, 221u8,
+                116u8, 196u8, 202u8, 174u8, 210u8, 100u8, 96u8, 225u8, 166u8, 254u8, 97u8, 139u8,
+                155u8, 127u8, 88u8, 152u8, 106u8, 132u8, 228u8, 73u8, 150u8, 83u8, 213u8, 32u8,
+                187u8, 199u8, 144u8, 64u8, 6u8, 184u8, 179u8, 253u8,
             ],
             update_law_hash: [
-                80u8, 202u8, 189u8, 3u8, 53u8, 169u8, 151u8, 248u8, 119u8, 252u8, 100u8, 221u8,
-                89u8, 22u8, 255u8, 32u8, 102u8, 95u8, 86u8, 213u8, 55u8, 180u8, 251u8, 141u8,
-                252u8, 109u8, 226u8, 139u8, 61u8, 45u8, 34u8, 217u8,
+                2u8, 120u8, 85u8, 87u8, 137u8, 63u8, 74u8, 44u8, 11u8, 118u8, 187u8, 95u8, 207u8,
+                252u8, 24u8, 45u8, 10u8, 11u8, 146u8, 38u8, 255u8, 63u8, 143u8, 233u8, 228u8, 83u8,
+                15u8, 198u8, 161u8, 120u8, 80u8, 230u8,
             ],
             emission_law_hash: [
-                162u8, 133u8, 33u8, 220u8, 223u8, 253u8, 106u8, 1u8, 204u8, 164u8, 246u8, 14u8,
-                83u8, 235u8, 23u8, 35u8, 36u8, 106u8, 188u8, 100u8, 229u8, 80u8, 177u8, 213u8,
-                189u8, 189u8, 8u8, 196u8, 120u8, 254u8, 126u8, 186u8,
+                118u8, 150u8, 190u8, 79u8, 101u8, 190u8, 213u8, 244u8, 226u8, 74u8, 79u8, 55u8,
+                250u8, 109u8, 189u8, 174u8, 16u8, 189u8, 53u8, 174u8, 151u8, 250u8, 124u8, 95u8,
+                179u8, 164u8, 67u8, 70u8, 69u8, 142u8, 43u8, 98u8,
             ],
         }
     }

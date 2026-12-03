@@ -1,4 +1,4 @@
-import { extname } from 'node:path';
+import { posixExtname } from '../../adapters/web/posix-path.js';
 
 const MARKDOWN_EXTENSIONS: ReadonlySet<string> = new Set([
   '.md',
@@ -6,5 +6,5 @@ const MARKDOWN_EXTENSIONS: ReadonlySet<string> = new Set([
 ] as const);
 
 export function isMarkdownFile(path: string): boolean {
-  return MARKDOWN_EXTENSIONS.has(extname(path).toLowerCase());
+  return MARKDOWN_EXTENSIONS.has(posixExtname(path).toLowerCase());
 }

@@ -59,7 +59,7 @@ precedence, and can see that none of it was computed by the code it judges.
 
 - The retained oracle
   `contracts/jedit/lawpacks/replace-range-v1/replace-range-v1.oracle.json`
-  (sha256 `c818acab…`, pinned by its sidecar) has 40 cases: 6 committable and 34
+  (sha256 `be7d874c…`, pinned by its sidecar) has 40 cases: 6 committable and 34
   obstructed. Its physical expectations are schema-1 only.
 - DL-0159 at `5f8c44b0` maps those 40 ids to 28 `carry` and 12 `counterpart`
   obligations, all unproved, and owns their decisions.
@@ -238,7 +238,12 @@ Option C, with all profile choices recorded above and in the artifact.
   observations never satisfy a persistent row.
 - [x] Ids and atoms recompute from their preimages; hashing matches Echo's
   frozen vectors and the BLAKE3 reference crate.
-- [x] The schema-1 oracle bytes are unchanged.
+- [x] The schema-1 case corpus is unchanged: the 40 retained cases hash to the same
+      SHA-256 as at the schema-1 merge. The oracle file's bytes were rebaselined once, by an
+      authorized relock (flyingrobots/jedit#417): `sourceSet.digestHex` changed because the
+      host's Cargo files belong to the oracle's source set and gained a dependency. Nothing
+      else in the file changed. The artifact and its gate pin the new file digest; the frozen
+      invariant is the case corpus.
 
 ## Acceptance Criteria
 

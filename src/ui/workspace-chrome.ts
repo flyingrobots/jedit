@@ -1,6 +1,8 @@
+import { renderFooterLayout, type FooterPresentation } from './workspace-footer-presentation.js';
+import { LEADER_SETTINGS_COPY } from '../app/leader-settings-row.js';
 import { createSurface, type Surface } from '@flyingrobots/bijou';
 import { clipToWidth } from '@flyingrobots/bijou-tui';
-import { basename } from 'node:path';
+import { posixBasename as basename } from '../adapters/web/posix-path.js';
 import { FileEntryKinds, type FileEntry } from '../ports/file-system.js';
 import type { I18nPort } from '../ports/i18n.js';
 import type { JeditStyleToken } from './jedit-theme.js';
@@ -84,7 +86,7 @@ const FooterHintKeys = Object.freeze({
   EscCancel: 'esc_cancel',
 });
 
-const LEADER_CAPTURE_FOOTER_KEY = 'settings.rows.leader.capture';
+const LEADER_CAPTURE_FOOTER_KEY = LEADER_SETTINGS_COPY.Capture;
 
 type FooterHintTranslator = (key: string) => string;
 
@@ -96,6 +98,7 @@ export interface WorkspaceTitleState {
 }
 
 export interface WorkspaceFooterState {
+  readonly footerPresentation?: FooterPresentation;
   readonly leaderCaptureActive?: boolean;
   readonly i18n: I18nPort;
   readonly focusPane: FocusPane;
@@ -150,6 +153,12 @@ export function centerLine(text: string, width: number): string {
 }
 
 export function renderWorkspaceFooter(state: WorkspaceFooterState, width: number, background: JeditStyleToken): Surface {
+  if (state.footerPresentation != null) return renderFooterLayout({
+    presentation: state.footerPresentation, width, background,
+    command: state.commandLine?.active ? {
+      i18n: state.i18n, commandLine: state.commandLine, contextLine: commandLineHints(state.i18n), commandLineError: state.commandLineError,
+    } : undefined,
+  });
   const surface = createSurface(width, FOOTER_ROWS);
   fillFooterSurface(surface, background);
   if (width <= FOOTER_ORIGIN) {
@@ -444,3 +453,5 @@ function footerHints(parts: ReadonlyArray<string | undefined>): string {
 function chordFooterHints(chord: string, suggestions: readonly string[]): string {
   return `${chord} [${suggestions.join(' · ')}]`;
 }
+
+export { workspaceFooterPresentation } from './workspace-footer-presentation.js';

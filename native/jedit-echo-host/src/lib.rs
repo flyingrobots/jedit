@@ -1,5 +1,8 @@
+pub mod atom_write;
+pub mod bounded_read;
 pub mod contract;
 pub mod error;
+pub mod frame;
 pub mod generated;
 pub mod host;
 pub mod identity;
