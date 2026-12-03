@@ -20,19 +20,21 @@ type Outgoing = { edgeType: Id, to: Id };
 
 // A fresh node's atom.
 fn leafBytes(c: closure.Closure, pieces: Pieces, n: rope.Node) -> Bytes<max=12905> {
-  let row = closure.rowOf(c, n.source);
-  let stored = codec.leafFact(row.atomBytes).fact.bytes;
-  let piece = if n.source == 0u64 then pieces.replacement else pieces.rewritten;
-  return if n.row && n.from <= n.to && n.to <= len(stored) then slice(stored, n.from, n.to)
-    else if !n.row && n.from <= n.to && n.to <= len(piece) then slice(piece, n.from, n.to)
-    else b"";
+  return if n.row then storedSlice(codec.leafFact(closure.rowOf(c, n.source).atomBytes).fact.bytes, n)
+    else pieceSlice(if n.source == 0u64 then pieces.replacement else pieces.rewritten, n);
+}
+// source[from, to) of a stored leaf, decoded only for a row-backed node.
+fn storedSlice(stored: Bytes<max=4352>, n: rope.Node) -> Bytes<max=4352> {
+  return if n.from <= n.to && n.to <= len(stored) then slice(stored, n.from, n.to) else b"";
+}
+fn pieceSlice(piece: Bytes<max=12905>, n: rope.Node) -> Bytes<max=12905> {
+  return if n.from <= n.to && n.to <= len(piece) then slice(piece, n.from, n.to) else b"";
 }
 // Slicing never narrows a byte bound, so a fresh atom keeps the bound of the
 // largest piece; Echo's ensure-node admits that bound.
 type FreshAtom = Bytes<max=12941>;
 fn atomOf(c: closure.Closure, pieces: Pieces, n: rope.Node) -> FreshAtom {
-  let bytes = leafBytes(c, pieces, n);
-  return if n.leaf then codec.pieceAtom(bytes, n.lineBreaks)
+  return if n.leaf then codec.pieceAtom(leafBytes(c, pieces, n), n.lineBreaks)
     else codec.branchAtom({ byteLength: n.byteLength, lineBreaks: n.lineBreaks, height: n.height });
 }
 

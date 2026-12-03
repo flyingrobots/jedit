@@ -57,10 +57,12 @@ fn fb1(arena: rope.Arena, bytes: Replacement, from: U64, to: U64) -> rope.Built 
 }
 fn fb2(arena: rope.Arena, bytes: Replacement, from: U64, to: U64) -> rope.Built {
   let mid = middle(bytes, from, to);
+  return if small(from, to) then leafOf(arena, bytes, from, to) else halves(arena, bytes, from, mid, to);
+}
+fn halves(arena: rope.Arena, bytes: Replacement, from: U64, mid: U64, to: U64) -> rope.Built {
   let left = fb1(arena, bytes, from, mid);
   let right = fb1(left.arena, bytes, mid, to);
-  return if small(from, to) then leafOf(arena, bytes, from, to)
-    else if left.fault == rope.ok() then rope.branchOn(right, left.root, right.root) else left;
+  return if left.fault == rope.ok() then rope.branchOn(right, left.root, right.root) else left;
 }
 
 // fromBytes(replacement): empty is the empty rope; at most 4,201 bytes need
@@ -174,22 +176,25 @@ fn compareStep(s: Compare) -> Compare { return if s.fault != rope.ok() || !(s.po
 fn compareStepLive(s: Compare) -> Compare {
   let found = rope.find(s.arena, s.root, s.pos, true);
   let n = rope.node(s.arena, found.leaf);
-  let leaf = rowBytes(s.closure, n.source);
   return if s.fault != rope.ok() || !(s.pos < s.end) || !s.equal then s
     else if found.fault != rope.ok() || !n.stored
       then { arena: s.arena, closure: s.closure, bytes: s.bytes, root: s.root, start: s.start, pos: s.end, end: s.end,
         equal: false, fault: max(found.fault, rope.closureFault()) }
-    else compareChunk(s, leaf, found.local);
+    else compareChunk(s, rowBytes(s.closure, n.source), found.local);
 }
 
 type NoOp = { equal: Bool, fault: U64 };
 
-// Whether the replacement equals the bytes it replaces. A range longer than
-// 64 stored leaves is a closure fault.
+// Whether the replacement equals the bytes it replaces. A range that stays
+// equal past 64 stored leaves is a closure fault.
 fn sameBytes(arena: rope.Arena, c: closure.Closure, root: U64, start: U64, end: U64, bytes: Replacement) -> NoOp {
   let initial: Compare = { arena, closure: c, bytes, root, start, pos: start, end, equal: true, fault: rope.ok() };
   let final = fold(initial, compareStep, 64u64);
   return if start <= end && end - start == len(bytes)
-    then (if start == end then { equal: true, fault: rope.ok() } else { equal: final.equal && final.pos == end, fault: if final.pos == end then final.fault else rope.closureFault() })
+    then (if start == end then { equal: true, fault: rope.ok() }
+      // A comparison that found a difference stops there; only one that
+      // stayed equal and still fell short of the end lacked closure.
+      else { equal: final.equal && final.pos == end,
+        fault: if !final.equal || final.pos == end then final.fault else rope.closureFault() })
     else { equal: false, fault: rope.ok() };
 }

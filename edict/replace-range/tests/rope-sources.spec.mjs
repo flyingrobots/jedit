@@ -131,6 +131,29 @@ test('the closure selector decodes only the fact of the candidate\'s own kind', 
   assert.doesNotMatch(leafClaim, /codec\.branchFact|branchClaim/);
 });
 
+test('a helper builds only the alternative its if selects', () => {
+  // An evaluator runs every let, and a static charge sums them: computing both
+  // alternatives before choosing one charged both.
+  const plan = checkedIn('Plan.edict').match(/fn construct\(.*?\n\}/s)[0];
+  assert.doesNotMatch(plan, /let (rewrite|fresh) =/);
+  const leafBytes = checkedIn('Proposal.edict').match(/fn leafBytes\(.*?\n\}/s)[0];
+  assert.doesNotMatch(leafBytes, /let (stored|piece) =/);
+  const atomOf = checkedIn('Proposal.edict').match(/fn atomOf\(.*?\n\}/s)[0];
+  assert.doesNotMatch(atomOf, /let bytes =/);
+  const flat = checkedIn('Flat.edict');
+  assert.doesNotMatch(flat.match(/fn joinDownStep\(.*?\n\}/s)[0], /let base =/);
+  assert.doesNotMatch(flat.match(/fn joinUpStep\(.*?\n\}/s)[0], /let (result|rebuilt) =/);
+  const build = checkedIn('Build.edict');
+  assert.doesNotMatch(build.match(/fn compareStepLive\(.*?\n\}/s)[0], /let leaf =/);
+  assert.doesNotMatch(build.match(/fn fb2\(.*?\n\}/s)[0], /let (left|right) =/);
+});
+
+test('a comparison that finds a difference is never a closure fault', () => {
+  // jedit#430: the comparison stops at the first difference, short of the end.
+  const sameBytes = checkedIn('Build.edict').match(/fn sameBytes\(.*?\n\}/s)[0];
+  assert.match(sameBytes, /if !final\.equal \|\| final\.pos == end then final\.fault else rope\.closureFault\(\)/);
+});
+
 test('every rope module targets the echo.dpo@2 profile the lawpack adapter pins', () => {
   const pins = JSON.parse(readFileSync(path.join(ropeSourceRoot, '..', 'echo-dpo-2-profile.json'), 'utf8'));
   for (const { file } of ropeModules) {

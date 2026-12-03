@@ -11624,6 +11624,425 @@
       }
     },
     {
+      "id": "equal-length-differs-in-first-leaf",
+      "mapping": "addition",
+      "obligation": "Equal-length replacement over two leaves that differs in the first: the no-op check stops early and the edit commits",
+      "retainedSemanticCode": null,
+      "decision": null,
+      "movedObligations": [],
+      "status": "unexecuted",
+      "target": "persistent-rope",
+      "basis": {
+        "buffers": [
+          {
+            "key": "equal-length-differs-in-first-leaf",
+            "bufferId": "fd4f5467ca1f49c75f79f14e4c0f191dc4cf45fb9b22d67ff180d5574b8af5e1",
+            "canonicalHead": "093d7c3cc3a9c56b04ab5b379883a569ec47c55c643f06e32f14c55acccf8c55",
+            "otherHeads": []
+          }
+        ],
+        "nodes": [
+          {
+            "id": "043a476faa61e30edf8bddfaae22959587024210eab5afc17a789a4674f69a0c",
+            "type": "HostBasis",
+            "atomHex": "a46865766964656e63655820860834761265024f2ff8196c951bc9cb9f80c76ac7f4b2e25d02d82f56aa27326a67656e65726174696f6e006a686f737444696765737458207bf52afd1d2eb936aaa7e54e67ae18b8fb24efb51e7edea259e6571b85614c966e66696c65436f6f7264696e617465782a666978747572653a657175616c2d6c656e6774682d646966666572732d696e2d66697273742d6c656166",
+            "fact": {
+              "fileCoordinate": "fixture:equal-length-differs-in-first-leaf",
+              "hostDigest": "7bf52afd1d2eb936aaa7e54e67ae18b8fb24efb51e7edea259e6571b85614c96",
+              "evidence": "860834761265024f2ff8196c951bc9cb9f80c76ac7f4b2e25d02d82f56aa2732",
+              "generation": "0"
+            },
+            "admission": "bridge-admissible"
+          },
+          {
+            "id": "0459e52d253422219570553b26368c4ff44008dd7ce04760de34dda0b64a2eb9",
+            "type": "Leaf",
+            "atomHex": "a265627974657344414141416a6c696e65427265616b7300",
+            "fact": {
+              "bytes": "41414141",
+              "lineBreaks": "0"
+            },
+            "admission": "bridge-admissible"
+          },
+          {
+            "id": "093d7c3cc3a9c56b04ab5b379883a569ec47c55c643f06e32f14c55acccf8c55",
+            "type": "Head",
+            "atomHex": "a36873657175656e636500696c696e65436f756e74016a627974654c656e67746808",
+            "fact": {
+              "byteLength": "8",
+              "lineCount": "1",
+              "sequence": "0"
+            },
+            "admission": "bridge-admissible"
+          },
+          {
+            "id": "438f64744c872cd9dea53fe960cb0609532751563975ad65f756ee423de9ebd1",
+            "type": "Branch",
+            "atomHex": "a366686569676874026a627974654c656e677468086a6c696e65427265616b7300",
+            "fact": {
+              "byteLength": "8",
+              "lineBreaks": "0",
+              "height": "2"
+            },
+            "admission": "bridge-admissible"
+          },
+          {
+            "id": "7d1bfee5771bba30a14b0fb23e55f0ef2dcb2e6e1ebc4746c7f0145c96c92c8e",
+            "type": "Leaf",
+            "atomHex": "a265627974657344424242426a6c696e65427265616b7300",
+            "fact": {
+              "bytes": "42424242",
+              "lineBreaks": "0"
+            },
+            "admission": "bridge-admissible"
+          },
+          {
+            "id": "d9b98ddf91c909a9cb404b9f9e108b91989c766c6bc1142c40542631a818bb77",
+            "type": "Import",
+            "atomHex": "a36a686f737444696765737458207bf52afd1d2eb936aaa7e54e67ae18b8fb24efb51e7edea259e6571b85614c966b6f62736572766174696f6e5820860834761265024f2ff8196c951bc9cb9f80c76ac7f4b2e25d02d82f56aa27326e66696c65436f6f7264696e617465782a666978747572653a657175616c2d6c656e6774682d646966666572732d696e2d66697273742d6c656166",
+            "fact": {
+              "fileCoordinate": "fixture:equal-length-differs-in-first-leaf",
+              "hostDigest": "7bf52afd1d2eb936aaa7e54e67ae18b8fb24efb51e7edea259e6571b85614c96",
+              "observation": "860834761265024f2ff8196c951bc9cb9f80c76ac7f4b2e25d02d82f56aa2732"
+            },
+            "admission": "bridge-admissible"
+          },
+          {
+            "id": "fd4f5467ca1f49c75f79f14e4c0f191dc4cf45fb9b22d67ff180d5574b8af5e1",
+            "type": "Buffer",
+            "atomHex": "a26776657273696f6e00696275666665724b65797822657175616c2d6c656e6774682d646966666572732d696e2d66697273742d6c656166",
+            "fact": {
+              "bufferKey": "equal-length-differs-in-first-leaf",
+              "version": "0"
+            },
+            "admission": "bridge-admissible"
+          }
+        ],
+        "edges": [
+          {
+            "id": "67cad8c2f92e1bdff0e190c3994f6b7a3965d93b2cdce31a2a538888c1d9fbac",
+            "from": "fd4f5467ca1f49c75f79f14e4c0f191dc4cf45fb9b22d67ff180d5574b8af5e1",
+            "type": "acceptedHostBasis",
+            "to": "043a476faa61e30edf8bddfaae22959587024210eab5afc17a789a4674f69a0c"
+          },
+          {
+            "id": "6ff424e0ea95825fe170623c551915a7b87d4fc15ffa770c3f455b1b3250ca44",
+            "from": "093d7c3cc3a9c56b04ab5b379883a569ec47c55c643f06e32f14c55acccf8c55",
+            "type": "anchor",
+            "to": "d9b98ddf91c909a9cb404b9f9e108b91989c766c6bc1142c40542631a818bb77"
+          },
+          {
+            "id": "7f36d3a2235df73565dd51b72d3553eb2c6c8b235303405936748e9594cd09a8",
+            "from": "fd4f5467ca1f49c75f79f14e4c0f191dc4cf45fb9b22d67ff180d5574b8af5e1",
+            "type": "canonicalHead",
+            "to": "093d7c3cc3a9c56b04ab5b379883a569ec47c55c643f06e32f14c55acccf8c55"
+          },
+          {
+            "id": "d1dc32bbd2631db4c6eea198bb93dfc9d8b0eda9db352686310a29ec91c67ac3",
+            "from": "093d7c3cc3a9c56b04ab5b379883a569ec47c55c643f06e32f14c55acccf8c55",
+            "type": "root",
+            "to": "438f64744c872cd9dea53fe960cb0609532751563975ad65f756ee423de9ebd1"
+          },
+          {
+            "id": "d1e24f4f3a25b4f12e1c58bb1b6b7626f3d3286196408dfb1c883be9e62c36e4",
+            "from": "438f64744c872cd9dea53fe960cb0609532751563975ad65f756ee423de9ebd1",
+            "type": "left",
+            "to": "0459e52d253422219570553b26368c4ff44008dd7ce04760de34dda0b64a2eb9"
+          },
+          {
+            "id": "d4bc139bd5b929dfcc7c1c2ff90128e2e8af274ed299c0e02b7662d4fddc434d",
+            "from": "438f64744c872cd9dea53fe960cb0609532751563975ad65f756ee423de9ebd1",
+            "type": "right",
+            "to": "7d1bfee5771bba30a14b0fb23e55f0ef2dcb2e6e1ebc4746c7f0145c96c92c8e"
+          }
+        ]
+      },
+      "admissionWitnesses": [],
+      "invocation": {
+        "bufferId": "fd4f5467ca1f49c75f79f14e4c0f191dc4cf45fb9b22d67ff180d5574b8af5e1",
+        "basisHeadId": "093d7c3cc3a9c56b04ab5b379883a569ec47c55c643f06e32f14c55acccf8c55",
+        "startByte": "0",
+        "endByte": "8",
+        "replacementHex": "5841414142424242"
+      },
+      "text": {
+        "beforeHex": "4141414142424242",
+        "afterHex": "5841414142424242",
+        "mustShareHex": [],
+        "leafSizes": [
+          8
+        ]
+      },
+      "expected": {
+        "posture": "committed",
+        "headAfter": {
+          "id": "651857a24a4af693467a546bebe32794a0c09310ae8040431d032530fbcb09b4",
+          "fact": {
+            "byteLength": "8",
+            "lineCount": "1",
+            "sequence": "1"
+          }
+        },
+        "bufferAfter": {
+          "bufferKey": "equal-length-differs-in-first-leaf",
+          "version": "1"
+        },
+        "createdNodes": [
+          {
+            "id": "651857a24a4af693467a546bebe32794a0c09310ae8040431d032530fbcb09b4",
+            "type": "Head",
+            "atomHex": "a36873657175656e636501696c696e65436f756e74016a627974654c656e67746808",
+            "fact": {
+              "byteLength": "8",
+              "lineCount": "1",
+              "sequence": "1"
+            },
+            "edges": [
+              {
+                "id": "9ea2f0ce5d20ab084d60bec2b6265ef478e7f40078ad43fec6da16fb37e3e691",
+                "type": "root",
+                "to": "dd0b01a9fff3828c7eb79e6bbb5eedd15d7d5187bdb1d198cd64bbb292bef3be"
+              },
+              {
+                "id": "4d07528289ee2b1d33e2a28f24854d98cfc91636db99e391a89983af7b0b0690",
+                "type": "anchor",
+                "to": "d9b98ddf91c909a9cb404b9f9e108b91989c766c6bc1142c40542631a818bb77"
+              }
+            ],
+            "alreadyInBasis": false
+          },
+          {
+            "id": "dd0b01a9fff3828c7eb79e6bbb5eedd15d7d5187bdb1d198cd64bbb292bef3be",
+            "type": "Leaf",
+            "atomHex": "a26562797465734858414141424242426a6c696e65427265616b7300",
+            "fact": {
+              "bytes": "5841414142424242",
+              "lineBreaks": "0"
+            },
+            "edges": [],
+            "alreadyInBasis": false
+          }
+        ],
+        "effects": [
+          {
+            "kind": "EnsureNode",
+            "node": "651857a24a4af693467a546bebe32794a0c09310ae8040431d032530fbcb09b4",
+            "nodeType": "651659f3e2b556e0fb11892df540c6a22cd0427c11237c0b74b6a783bfcf6105",
+            "atomType": "40613c7ac9f397ed4cb8894fc008cdc3fb1f8e1135587a240b13a26b69858d9d",
+            "atomHex": "a36873657175656e636501696c696e65436f756e74016a627974654c656e67746808"
+          },
+          {
+            "kind": "EnsureNode",
+            "node": "dd0b01a9fff3828c7eb79e6bbb5eedd15d7d5187bdb1d198cd64bbb292bef3be",
+            "nodeType": "44c3a6684e69720b3d72d161261ad7f18f9b590e5c0288727116e80f7e47ce4d",
+            "atomType": "88a303feca830b5a394aa72d561c76a469ead99866297207bb196af47a70d134",
+            "atomHex": "a26562797465734858414141424242426a6c696e65427265616b7300"
+          },
+          {
+            "kind": "ReplaceAtom",
+            "node": "fd4f5467ca1f49c75f79f14e4c0f191dc4cf45fb9b22d67ff180d5574b8af5e1",
+            "expectedAtomDigest": "c7b7327cd71184fe8deea45f117d839b3b43bb40113a73a1e5a4b335530eed69",
+            "atomType": "127bc59cb62ae814080c3d6864c911f7b954470e3fc2e55a51925c32046f5412",
+            "atomHex": "a26776657273696f6e01696275666665724b65797822657175616c2d6c656e6774682d646966666572732d696e2d66697273742d6c656166"
+          },
+          {
+            "kind": "EnsureEdge",
+            "edge": "4d07528289ee2b1d33e2a28f24854d98cfc91636db99e391a89983af7b0b0690",
+            "from": "651857a24a4af693467a546bebe32794a0c09310ae8040431d032530fbcb09b4",
+            "edgeType": "02443815798ab1c21df3b8970d6c0fd13f5fd8b49cffc7accb7674db4644686e",
+            "to": "d9b98ddf91c909a9cb404b9f9e108b91989c766c6bc1142c40542631a818bb77"
+          },
+          {
+            "kind": "ReplaceEdge",
+            "edge": "7f36d3a2235df73565dd51b72d3553eb2c6c8b235303405936748e9594cd09a8",
+            "expectedTo": "093d7c3cc3a9c56b04ab5b379883a569ec47c55c643f06e32f14c55acccf8c55",
+            "to": "651857a24a4af693467a546bebe32794a0c09310ae8040431d032530fbcb09b4"
+          },
+          {
+            "kind": "EnsureEdge",
+            "edge": "9ea2f0ce5d20ab084d60bec2b6265ef478e7f40078ad43fec6da16fb37e3e691",
+            "from": "651857a24a4af693467a546bebe32794a0c09310ae8040431d032530fbcb09b4",
+            "edgeType": "86cfcaf44347f037488b936a6548880bcfe4f53f86e2ce81b29ee5adda576698",
+            "to": "dd0b01a9fff3828c7eb79e6bbb5eedd15d7d5187bdb1d198cd64bbb292bef3be"
+          }
+        ],
+        "readSet": {
+          "nodes": [
+            "0459e52d253422219570553b26368c4ff44008dd7ce04760de34dda0b64a2eb9",
+            "093d7c3cc3a9c56b04ab5b379883a569ec47c55c643f06e32f14c55acccf8c55",
+            "438f64744c872cd9dea53fe960cb0609532751563975ad65f756ee423de9ebd1",
+            "7d1bfee5771bba30a14b0fb23e55f0ef2dcb2e6e1ebc4746c7f0145c96c92c8e",
+            "fd4f5467ca1f49c75f79f14e4c0f191dc4cf45fb9b22d67ff180d5574b8af5e1"
+          ],
+          "edgeRanges": [
+            {
+              "from": "0459e52d253422219570553b26368c4ff44008dd7ce04760de34dda0b64a2eb9",
+              "type": "acceptedHostBasis"
+            },
+            {
+              "from": "0459e52d253422219570553b26368c4ff44008dd7ce04760de34dda0b64a2eb9",
+              "type": "anchor"
+            },
+            {
+              "from": "0459e52d253422219570553b26368c4ff44008dd7ce04760de34dda0b64a2eb9",
+              "type": "canonicalHead"
+            },
+            {
+              "from": "0459e52d253422219570553b26368c4ff44008dd7ce04760de34dda0b64a2eb9",
+              "type": "left"
+            },
+            {
+              "from": "0459e52d253422219570553b26368c4ff44008dd7ce04760de34dda0b64a2eb9",
+              "type": "right"
+            },
+            {
+              "from": "0459e52d253422219570553b26368c4ff44008dd7ce04760de34dda0b64a2eb9",
+              "type": "root"
+            },
+            {
+              "from": "093d7c3cc3a9c56b04ab5b379883a569ec47c55c643f06e32f14c55acccf8c55",
+              "type": "acceptedHostBasis"
+            },
+            {
+              "from": "093d7c3cc3a9c56b04ab5b379883a569ec47c55c643f06e32f14c55acccf8c55",
+              "type": "anchor"
+            },
+            {
+              "from": "093d7c3cc3a9c56b04ab5b379883a569ec47c55c643f06e32f14c55acccf8c55",
+              "type": "canonicalHead"
+            },
+            {
+              "from": "093d7c3cc3a9c56b04ab5b379883a569ec47c55c643f06e32f14c55acccf8c55",
+              "type": "left"
+            },
+            {
+              "from": "093d7c3cc3a9c56b04ab5b379883a569ec47c55c643f06e32f14c55acccf8c55",
+              "type": "right"
+            },
+            {
+              "from": "093d7c3cc3a9c56b04ab5b379883a569ec47c55c643f06e32f14c55acccf8c55",
+              "type": "root"
+            },
+            {
+              "from": "438f64744c872cd9dea53fe960cb0609532751563975ad65f756ee423de9ebd1",
+              "type": "acceptedHostBasis"
+            },
+            {
+              "from": "438f64744c872cd9dea53fe960cb0609532751563975ad65f756ee423de9ebd1",
+              "type": "anchor"
+            },
+            {
+              "from": "438f64744c872cd9dea53fe960cb0609532751563975ad65f756ee423de9ebd1",
+              "type": "canonicalHead"
+            },
+            {
+              "from": "438f64744c872cd9dea53fe960cb0609532751563975ad65f756ee423de9ebd1",
+              "type": "left"
+            },
+            {
+              "from": "438f64744c872cd9dea53fe960cb0609532751563975ad65f756ee423de9ebd1",
+              "type": "right"
+            },
+            {
+              "from": "438f64744c872cd9dea53fe960cb0609532751563975ad65f756ee423de9ebd1",
+              "type": "root"
+            },
+            {
+              "from": "7d1bfee5771bba30a14b0fb23e55f0ef2dcb2e6e1ebc4746c7f0145c96c92c8e",
+              "type": "acceptedHostBasis"
+            },
+            {
+              "from": "7d1bfee5771bba30a14b0fb23e55f0ef2dcb2e6e1ebc4746c7f0145c96c92c8e",
+              "type": "anchor"
+            },
+            {
+              "from": "7d1bfee5771bba30a14b0fb23e55f0ef2dcb2e6e1ebc4746c7f0145c96c92c8e",
+              "type": "canonicalHead"
+            },
+            {
+              "from": "7d1bfee5771bba30a14b0fb23e55f0ef2dcb2e6e1ebc4746c7f0145c96c92c8e",
+              "type": "left"
+            },
+            {
+              "from": "7d1bfee5771bba30a14b0fb23e55f0ef2dcb2e6e1ebc4746c7f0145c96c92c8e",
+              "type": "right"
+            },
+            {
+              "from": "7d1bfee5771bba30a14b0fb23e55f0ef2dcb2e6e1ebc4746c7f0145c96c92c8e",
+              "type": "root"
+            },
+            {
+              "from": "fd4f5467ca1f49c75f79f14e4c0f191dc4cf45fb9b22d67ff180d5574b8af5e1",
+              "type": "canonicalHead"
+            }
+          ]
+        },
+        "writeSet": {
+          "nodes": [
+            "651857a24a4af693467a546bebe32794a0c09310ae8040431d032530fbcb09b4",
+            "dd0b01a9fff3828c7eb79e6bbb5eedd15d7d5187bdb1d198cd64bbb292bef3be"
+          ],
+          "atoms": [
+            "651857a24a4af693467a546bebe32794a0c09310ae8040431d032530fbcb09b4",
+            "dd0b01a9fff3828c7eb79e6bbb5eedd15d7d5187bdb1d198cd64bbb292bef3be",
+            "fd4f5467ca1f49c75f79f14e4c0f191dc4cf45fb9b22d67ff180d5574b8af5e1"
+          ],
+          "edges": [
+            "4d07528289ee2b1d33e2a28f24854d98cfc91636db99e391a89983af7b0b0690",
+            "7f36d3a2235df73565dd51b72d3553eb2c6c8b235303405936748e9594cd09a8",
+            "9ea2f0ce5d20ab084d60bec2b6265ef478e7f40078ad43fec6da16fb37e3e691"
+          ],
+          "edgeRanges": [
+            {
+              "from": "651857a24a4af693467a546bebe32794a0c09310ae8040431d032530fbcb09b4",
+              "type": "anchor"
+            },
+            {
+              "from": "651857a24a4af693467a546bebe32794a0c09310ae8040431d032530fbcb09b4",
+              "type": "root"
+            },
+            {
+              "from": "fd4f5467ca1f49c75f79f14e4c0f191dc4cf45fb9b22d67ff180d5574b8af5e1",
+              "type": "canonicalHead"
+            }
+          ]
+        },
+        "reachability": {
+          "root": "worldline root to Buffer layout pending echo#927; sets below start at the Buffer",
+          "fromBufferAfter": [
+            "043a476faa61e30edf8bddfaae22959587024210eab5afc17a789a4674f69a0c",
+            "651857a24a4af693467a546bebe32794a0c09310ae8040431d032530fbcb09b4",
+            "d9b98ddf91c909a9cb404b9f9e108b91989c766c6bc1142c40542631a818bb77",
+            "dd0b01a9fff3828c7eb79e6bbb5eedd15d7d5187bdb1d198cd64bbb292bef3be",
+            "fd4f5467ca1f49c75f79f14e4c0f191dc4cf45fb9b22d67ff180d5574b8af5e1"
+          ],
+          "sharedWithBasisHead": [
+            "d9b98ddf91c909a9cb404b9f9e108b91989c766c6bc1142c40542631a818bb77"
+          ],
+          "supersededFromBasisHead": [
+            "0459e52d253422219570553b26368c4ff44008dd7ce04760de34dda0b64a2eb9",
+            "093d7c3cc3a9c56b04ab5b379883a569ec47c55c643f06e32f14c55acccf8c55",
+            "438f64744c872cd9dea53fe960cb0609532751563975ad65f756ee423de9ebd1",
+            "7d1bfee5771bba30a14b0fb23e55f0ef2dcb2e6e1ebc4746c7f0145c96c92c8e"
+          ],
+          "otherBuffersUnchanged": []
+        },
+        "resourceDomain": {
+          "replacementBytes": 8,
+          "createdNodes": 2,
+          "effects": 6,
+          "patchOperations": 8,
+          "readNodes": 5,
+          "membership": "unmeasured: outside the measured v1 envelope is a gap, never a pass"
+        },
+        "evidence": [
+          "admission receipt with committed posture naming exactly these effects",
+          "WAL entry for the Tick carrying the derived patch",
+          "restart recovers a reachable state equal to the expected post-state"
+        ]
+      }
+    },
+    {
       "id": "equal-content-new-leaves",
       "mapping": "addition",
       "obligation": "Two equal new leaves: the proposal ensures one node, and both text positions remain",
