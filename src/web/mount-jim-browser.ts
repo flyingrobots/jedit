@@ -1,3 +1,4 @@
+import { QUIT } from '@flyingrobots/bijou-tui';
 import {
   createCanvas2dPresenter,
   mountBijouCanvas,
@@ -51,7 +52,15 @@ function buildWorkspaceApp(
   const runtime = createWorkspaceRuntime(deps);
   return {
     init: () => runtime.init(),
-    update: (msg: Parameters<typeof runtime.update>[0], model: WorkspaceModel) => runtime.update(msg, model),
+    update: (msg: Parameters<typeof runtime.update>[0], model: WorkspaceModel): ReturnType<typeof runtime.update> => {
+      const [nextModel, nextCmds] = runtime.update(msg, model);
+      return [
+        nextModel.quitConfirmOpen ? { ...nextModel, quitConfirmOpen: false } : nextModel,
+        nextCmds.map((cmd) => (emit: Parameters<typeof cmd>[0], caps: Parameters<typeof cmd>[1]) =>
+          Promise.resolve(cmd(emit, caps)).then((out) => (out === QUIT ? undefined : out)),
+        ),
+      ];
+    },
     view: (model: WorkspaceModel) => runtime.view(model),
   };
 }
