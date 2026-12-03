@@ -115,6 +115,20 @@ function literalEnd(source, index, javascript) {
     const close = source.indexOf(`"${raw[1]}`, index + raw[0].length);
     return close === -1 ? source.length : close + 1 + raw[1].length;
   }
+  if (javascript && source[index] === '/' && regexMayStart(source, index)) {
+    // A regex literal: `/` in a character class or after a backslash does not close it.
+    let cursor = index + 1;
+    let inClass = false;
+    while (cursor < source.length && source[cursor] !== '\n') {
+      const character = source[cursor];
+      if (character === '\\') cursor += 1;
+      else if (character === '[') inClass = true;
+      else if (character === ']') inClass = false;
+      else if (character === '/' && !inClass) return cursor + 1;
+      cursor += 1;
+    }
+    return index;
+  }
   const quote = source[index];
   if (quote === '"' || quote === '`' || (javascript && quote === '\'')) {
     let cursor = index + 1;
@@ -126,6 +140,17 @@ function literalEnd(source, index, javascript) {
     if (char !== null) return index + char[0].length;
   }
   return index;
+}
+
+// A `/` starts a regex, not a division, after an operator, an opening
+// bracket, the start of input, or a keyword that takes an expression.
+const REGEX_KEYWORD = /(?:^|[^A-Za-z0-9_$])(?:return|typeof|instanceof|in|of|new|delete|void|throw|case|do|else|yield|await)$/;
+function regexMayStart(source, index) {
+  let cursor = index - 1;
+  while (cursor >= 0 && /\s/.test(source[cursor])) cursor -= 1;
+  if (cursor < 0) return true;
+  if ('(,=:[!&|?{};+-*%<>~^'.includes(source[cursor])) return true;
+  return REGEX_KEYWORD.test(source.slice(Math.max(0, cursor - 11), cursor + 1));
 }
 
 /** Forbidden names in one file's production text: [{ line, name, text }]. */

@@ -128,3 +128,10 @@ test('a cfg(test) item ends at its own semicolon, not one inside brackets', () =
 test('JavaScript block comments do not nest', () => {
   assert.deepEqual(forbiddenNames('/* a /* b */\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
 });
+
+test('a comment opener inside a JavaScript regex literal does not hide code', () => {
+  assert.deepEqual(forbiddenNames('const punctuation = /[/*]/;\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+  assert.deepEqual(forbiddenNames('const p = /\\/\\*/g;\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+  // Division is not a regex: `a / b / rope` still reports rope.
+  assert.deepEqual(forbiddenNames('const q = a / b / rope;\n', 'x.ts').map((hit) => hit.name), ['rope']);
+});
