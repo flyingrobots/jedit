@@ -122,6 +122,13 @@ test('the closure selector decodes only the fact of the candidate\'s own kind', 
   assert.doesNotMatch(claim, /codec\.(branchFact|leafFact)/);
   assert.match(claim, /then branchClaim\(row\)/);
   assert.match(claim, /then leafClaim\(row\)/);
+  // Each kind's claim decodes its own fact and never the other's.
+  const branchClaim = source.match(/fn branchClaim\(row: NodeRow\) -> Claim \{.*?\n\}/s)[0];
+  const leafClaim = source.match(/fn leafClaim\(row: NodeRow\) -> Claim \{.*?\n\}/s)[0];
+  assert.match(branchClaim, /codec\.branchFact/);
+  assert.doesNotMatch(branchClaim, /codec\.leafFact|leafClaim/);
+  assert.match(leafClaim, /codec\.leafFact/);
+  assert.doesNotMatch(leafClaim, /codec\.branchFact|branchClaim/);
 });
 
 test('every rope module targets the echo.dpo@2 profile the lawpack adapter pins', () => {
