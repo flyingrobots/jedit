@@ -110,7 +110,10 @@ fn a_writer_killed_after_acceptance_is_committed_once_by_a_fresh_process() {
         "one commit, as if never interrupted"
     );
 
-    let (_, reports) = run(&["recover", wal(dir.path()), &accepted.submission_id]);
+    let (ok, reports) = run(&["recover", wal(dir.path()), &accepted.submission_id]);
+    assert!(ok, "the further process exits cleanly");
+    let stages: Vec<&str> = reports.iter().map(|(stage, _)| stage.as_str()).collect();
+    assert_eq!(stages, ["recovered", "ticked"]);
     for (_, again) in reports {
         assert_eq!(again, ticked, "a further process applies nothing more");
     }
