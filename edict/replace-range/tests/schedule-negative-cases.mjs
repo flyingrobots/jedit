@@ -74,11 +74,12 @@ export const NEGATIVES = Object.freeze([
     n.occurrences[0].node = n.nodes.length - 1;
   }), 'ContentIdentityMismatch'],
   // The leaves inside an equal-length edit's range are left out (#432 F-2).
-  // With the witness the edit needs only the boundary paths; without it the
-  // comparison needs the range and refuses.
+  // The edit needs only the boundary paths. Without the witness the
+  // comparison finds the difference in the first boundary leaf and stops
+  // (#430), so it commits too; both give the full schedule's effects.
   ['range-dropped-with-witness', 'equal-length-spans-interior-branches', (s) => s, 'Committed', { expandRange: false }],
   ['range-dropped-without-witness', 'equal-length-spans-interior-branches',
-    (s) => ({ ...clone(s), witness: { given: false, offset: 0n } }), 'ClosureInsufficient', { expandRange: false }],
+    (s) => ({ ...clone(s), witness: { given: false, offset: 0n } }), 'Committed', { expandRange: false }],
   // Witnesses: none, out of range, on an equal byte. Each falls back to the comparison.
   ['differs-without-witness', 'equal-length-differs-in-first-leaf', (s) => ({ ...clone(s), witness: { given: false, offset: 0n } }),
     'Committed'],

@@ -22,6 +22,8 @@ use module jedit.text.rope@1 digest "sha256:f7fcda669b53e2d3461c8b0bb3086ab34570
 //   ids, and every leaf row by content address over its whole atom;
 // - every expanded occurrence's children: their parent and slot, and that
 //   each child row's id is the parent's stated left or right id;
+// - that every occurrence names the row of its edge, and that occurrence 0
+//   names the basis Head's row (in the plan);
 // - that every edge row is the root or a child of an expanded occurrence,
 //   and that every listed occurrence is used;
 // - length, line-break and height consistency and the AVL balance condition
@@ -78,6 +80,10 @@ fn edgeAt(c: Closure, e: U64) -> EdgeRow {
 fn isOccurrence(c: Closure, p: U64, k: U64) -> Bool {
   return k < listLen(c.occurrences) && listAt(c.occurrences, k).edge == p && 1u64 <= k;
 }
+// Whether occurrence k names row `source`, the row of its edge.
+fn occurrenceNames(c: Closure, k: U64, source: U64) -> Bool {
+  return k < listLen(c.occurrences) && listAt(c.occurrences, k).node == source;
+}
 
 fn stored(leaf: Bool, byteLength: U64, lineBreaks: U64, height: U64, children: Bool, k: U64, source: U64) -> rope.Stored {
   let left = if children && 1u64 <= k && k <= 1000u64 then default(checkedAdd(k, k - 1u64), 4294967295u64) else rope.absent();
@@ -111,7 +117,7 @@ fn branchNode(s: Load, r: NodeRow, source: U64, expanded: Bool) -> Load {
   let linked = rowOf(s.closure, left.node).nodeId == r.left && rowOf(s.closure, right.node).nodeId == r.right;
   let fault = if !parsed.ok || r.atomType != ids.branchAtomType() then rope.factFault()
     else if id != r.nodeId then rope.identityFault()
-    else if expanded && !shaped then rope.closureFault()
+    else if expanded && (!shaped || !occurrenceNames(s.closure, k, source)) then rope.closureFault()
     else if expanded && !linked then rope.identityFault()
     else rope.ok();
   let f = parsed.fact;
