@@ -107,13 +107,16 @@ flat-text source above. They are not yet part of the locked package chain.
   walk that needs a row the schedule did not expand is a closure fault
   (ClosureInsufficient), and an unknown version refuses the same way. The
   schedule builder is `tests/support/replace-range-schema-2/edit-schedule.mts`.
-  It expands what the retired closure selector did: the boundary paths, both
-  outer spines of each sibling off them, and the range of an equal-length
-  edit, unless its first differing byte (the witness) lies in a boundary
-  leaf, the leaf holding start or end - 1 (#432 item 2). Then the intent
-  reads the witness from a boundary path, and the range rows, which it
-  never reaches, stay out of the schedule. A witness in an interior leaf
-  still needs the range.
+  It expands exactly the branch occurrences the plan opens (#440,
+  `consumed-nodes.mts`): `build.locate` and the leaf rewrite, or `rope.find`
+  at both ends with the prefix and suffix cuts and joins; the `splits`
+  finds; the witness find, or at most 64 `sameBytes` chunks up to the first
+  difference. It decides per occurrence (the slot path from the root), so a
+  repeated subtree is expanded only where the plan reaches it. If a node on
+  those paths is malformed (its claims do not decode or do not agree with
+  its children's), it keeps the retired closure selector's expansion, so
+  malformed inputs see the same rows as before. The intent and its
+  validation scope are unchanged: it checks every scheduled row.
   Jim's own builder is `rope::edit_schedule` in `native/jedit-echo-host`.
   It walks the rope rows in Echo's graph store and writes the same
   canonical input. `tests/replace_range_edit_schedule.rs` holds it to the
