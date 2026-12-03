@@ -185,8 +185,8 @@ fn compareStepLive(s: Compare) -> Compare {
 
 type NoOp = { equal: Bool, fault: U64 };
 
-// Whether the replacement equals the bytes it replaces. A range longer than
-// 64 stored leaves is a closure fault.
+// Whether the replacement equals the bytes it replaces. A range that stays
+// equal past 64 stored leaves is a closure fault.
 fn sameBytes(arena: rope.Arena, c: closure.Closure, root: U64, start: U64, end: U64, bytes: Replacement) -> NoOp {
   let initial: Compare = { arena, closure: c, bytes, root, start, pos: start, end, equal: true, fault: rope.ok() };
   let final = fold(initial, compareStep, 64u64);

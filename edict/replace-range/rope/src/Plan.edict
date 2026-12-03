@@ -5,7 +5,7 @@ use module jedit.text.codec@1 digest "sha256:31bb25521604d0642c6acb8bae97dd9d130
 use module jedit.text.identity@1 digest "sha256:5a9c36eddade979810be7c2806bbf5eae43c69b7a8eda598152309e4c6b54011" as ids;
 use module jedit.text.rope@1 digest "sha256:f7fcda669b53e2d3461c8b0bb3086ab34570b1f1d7b6e3252af5ede1b990010e" as rope;
 use module jedit.text.flat@1 digest "sha256:4342d22ed8796987b8da3136d1967a5377dc7bb8c92afb82883252e095581ae9" as flat;
-use module jedit.text.build@1 digest "sha256:b9d33b8946c334d3f8c10cfc8992015f7cbb2f605873dea3413d32548de7a155" as build;
+use module jedit.text.build@1 digest "sha256:df776b20c0344d943814fe4cec51595951bd38b277a535c364d797c3cceb3957" as build;
 use module jedit.text.closure@1 digest "sha256:3cfadcd102f44428e7a07c53dcefd31a64431df3d9d16cc713eb3ef6458c8032" as closure;
 use module jedit.text.proposal@1 digest "sha256:cf88624c283b54c071bb7041d96beaa6f799b29653680681e562f60c2b7e837e" as proposal;
 
