@@ -7,13 +7,13 @@
       "path": "manifest.cbor",
       "kind": "manifest",
       "coordinate": "edict.lawpack/v1",
-      "digest": "sha256:079dfa165795fee8029565e8b46c4c52a8b0ef64bfd8b9d6b41d62163befb398"
+      "digest": "sha256:b872ba90f2f31340afaaf1cf39c3c4e9d12b484c54d8b13a41939d41fba71122"
     },
     {
       "path": "manifest.sha256",
       "kind": "manifestDigest",
       "coordinate": "edict.lawpack/v1",
-      "digest": "sha256:079dfa165795fee8029565e8b46c4c52a8b0ef64bfd8b9d6b41d62163befb398"
+      "digest": "sha256:b872ba90f2f31340afaaf1cf39c3c4e9d12b484c54d8b13a41939d41fba71122"
     },
     {
       "path": "exports.cbor",
@@ -43,13 +43,13 @@
       "path": "echo-operation-configuration.cbor",
       "kind": "localResource",
       "coordinate": "echo.operation-lowering-configuration/v1",
-      "digest": "sha256:480ddb21ada3ae923ca45384ba7bc8c445ae1a631ad48002ea6b0ec9f6999e1c"
+      "digest": "sha256:477a2201bd83b2dc5bc1c6fd47793277841688f1791a808095100cfcc3aa4c4f"
     },
     {
       "path": "echo-operation-configuration.sha256",
       "kind": "localResourceDigest",
       "coordinate": "echo.operation-lowering-configuration/v1",
-      "digest": "sha256:480ddb21ada3ae923ca45384ba7bc8c445ae1a631ad48002ea6b0ec9f6999e1c"
+      "digest": "sha256:477a2201bd83b2dc5bc1c6fd47793277841688f1791a808095100cfcc3aa4c4f"
     },
     {
       "path": "fixtures.cbor",
@@ -79,13 +79,13 @@
       "path": "adapter.cbor",
       "kind": "adapter",
       "coordinate": "jedit.text.echo-adapter/v2",
-      "digest": "sha256:8f0e1417edb81be8fe4a8fb14633b40d56a855ee35447c6909d4fb0f9f67c8a7"
+      "digest": "sha256:94d18596ef78097edbc88b0d7932da8b7725ca494f3665981e3d5aac5ef3bd24"
     },
     {
       "path": "adapter.sha256",
       "kind": "adapterDigest",
       "coordinate": "jedit.text.echo-adapter/v2",
-      "digest": "sha256:8f0e1417edb81be8fe4a8fb14633b40d56a855ee35447c6909d4fb0f9f67c8a7"
+      "digest": "sha256:94d18596ef78097edbc88b0d7932da8b7725ca494f3665981e3d5aac5ef3bd24"
     }
   ]
 }
