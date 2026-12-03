@@ -79,3 +79,25 @@ test('the fresh nodes of an edit form a tree the 257-round walk covers', () => {
   }
   assert.ok(widest > 1, 'the edits built fresh branches');
 });
+
+// At the envelope height (14), the widest walk any edit needs: 47 rounds of 257.
+test('edits of height-14 ropes stay far inside the 257-round walk', () => {
+  const builder = new RopeBuilder(null);
+  let widest = 0;
+  for (const leaves of [4096, 5000, 6500, 8191]) {
+    let root = null;
+    for (let i = 0; i < leaves; i += 1) root = builder.join(root, new NewLeaf(Uint8Array.of(0x61 + (i % 3))));
+    assert.ok(root.height <= 14n, `height ${root.height}`);
+    const stored = collect(root, new Set());
+    const length = Number(root.byteLength);
+    for (let edit = 0; edit < 40; edit += 1) {
+      const start = (edit * 104729 + leaves) % length;
+      const end = start + ((edit * 31 + 17) % (length - start + 1));
+      const replacement = edit % 2 ? new Uint8Array(4201).fill(0x7a) : new Uint8Array();
+      const result = builder.join(builder.join(builder.prefix(root, BigInt(start)), fromBytes(replacement)),
+        builder.suffix(root, BigInt(end)));
+      if (result !== null) widest = Math.max(widest, walk(result, stored).rounds);
+    }
+  }
+  assert.ok(widest > 1 && widest <= WALK_ROUNDS, `widest walk ${widest}`);
+});
