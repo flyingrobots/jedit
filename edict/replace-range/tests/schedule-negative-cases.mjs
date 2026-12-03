@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runtimeCase } from './runtime-cases.mjs';
+import { decodeFact, encodeFact } from '../../../tests/support/replace-range-schema-2/schema-2-facts.mts';
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'contracts', 'jedit',
   'acceptance', 'replace-range-schema-2', 'replace-range-schema-2.fixtures.json');
@@ -32,7 +33,9 @@ export const NEGATIVES = Object.freeze([
   // A wrong length: the root branch claims one more byte than it addresses.
   ['wrong-branch-length', 'cross-leaf-rebalance', (s) => withRows(s, (n) => {
     const root = n.nodes[n.edges[0].node];
-    root.atomHex = flip(root.atomHex, root.atomHex.length / 2 - 2);
+    const fields = new Map(decodeFact('Branch', Buffer.from(root.atomHex, 'hex')));
+    fields.set('byteLength', fields.get('byteLength') + 1n);
+    root.atomHex = Buffer.from(encodeFact(fields)).toString('hex');
   }), 'ContentIdentityMismatch'],
   // A wrong child slot: the root's left and right edge rows trade slots.
   ['swapped-child-slots', 'cross-leaf-rebalance', (s) => withRows(s, (n) => {
