@@ -110,7 +110,7 @@ test('emission checks a repeated id against the kept ids of one kind, never 144 
   order.forEach((bound, k) => assert.ok(bound >= Math.min((k + 1) * EMIT_SEGMENT, envelope.maxCreatedBranches),
     `segment ${k + 1} scans ${bound}`));
   for (let k = 1; k * EMIT_SEGMENT <= envelope.maxCreatedBranches; k += 1) {
-    assert.match(source, new RegExp(`fn emit${k * EMIT_SEGMENT}\\(s: Emit\\)[^}]*seenStep, ${k * EMIT_SEGMENT}u64\\)`));
+    assert.match(source, new RegExp(`fn emit${k * EMIT_SEGMENT}Live\\(s: Emit\\)[^}]*seenStep, ${k * EMIT_SEGMENT}u64\\)`));
   }
 });
 
@@ -231,5 +231,25 @@ test('the footprint law reads every fixture basis node and edge type and writes 
     assert.ok(!hexSet(law.get('write_node_types')).has(profile.nodeTypes.Import.id), `${file} may write Import`);
     assert.ok(!writes.has(profile.edgeTypes.acceptedHostBasis.id), `${file} may write acceptedHostBasis`);
     assert.ok(!hexSet(law.get('write_node_types')).has(profile.nodeTypes.HostBasis.id), `${file} may write HostBasis`);
+  }
+});
+
+// A fold has no early exit (EDICT-LANG-FOLD-001), but the evaluator charges
+// only the path a round takes. Each hot step returns an idle round's state
+// before any other work, so the runtime charge follows the edit's real size.
+test('every hot fold step returns an idle round before doing work', () => {
+  const steps = {
+    'Proposal.edict': ['leafIdStep', 'branchIdStep', 'seenStep', 'leafSeenStep',
+      ...[16, 32, 48, 64, 80, 96, 112, 128].map((k) => `emit${k}`)],
+    'Build.edict': ['compareStep', 'locateStep'],
+    'Rope.edict': ['findStep', 'walkStep'],
+    'Closure.edict': ['loadStep', 'checkStep'],
+  };
+  for (const [file, names] of Object.entries(steps)) {
+    const source = checkedIn(file);
+    for (const name of names) {
+      assert.match(source, new RegExp(`fn ${name}\\(s: (\\w+)\\) -> \\1 \\{ return if [^;]* then s else ${name}Live\\(s\\); \\}`),
+        `${file} ${name} works before its idle check`);
+    }
   }
 });
