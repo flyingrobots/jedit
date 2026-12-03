@@ -101,6 +101,10 @@ test('emission checks a repeated id against the kept ids of one kind, never 144 
   // Nine segments of EMIT_SEGMENT walk positions cover every emitted node.
   const segments = [...source.matchAll(new RegExp(`, emit\\d+, ${EMIT_SEGMENT}u64\\)`, 'g'))];
   assert.equal(segments.length * EMIT_SEGMENT, envelope.maxEmittedNodes);
+  // In rising order: segment k must scan at least the 16k ids kept before it.
+  const order = [...source.matchAll(new RegExp(`, (emit\\d+), ${EMIT_SEGMENT}u64\\)`, 'g'))].map((m) => Number(m[1].slice(4)));
+  order.forEach((bound, k) => assert.ok(bound >= Math.min((k + 1) * EMIT_SEGMENT, envelope.maxCreatedBranches),
+    `segment ${k + 1} scans ${bound}`));
   for (let k = 1; k * EMIT_SEGMENT <= envelope.maxCreatedBranches; k += 1) {
     assert.match(source, new RegExp(`fn emit${k * EMIT_SEGMENT}\\(s: Emit\\)[^}]*seenStep, ${k * EMIT_SEGMENT}u64\\)`));
   }
