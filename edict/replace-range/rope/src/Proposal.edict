@@ -4,7 +4,7 @@ use target echo.dpo@2 digest "sha256:7cadb97e7e2d3f586f3e16ebfe5b357346a33a4e27f
 use module jedit.text.codec@1 digest "sha256:31bb25521604d0642c6acb8bae97dd9d130f330f9910fad82aeee96c1c65cefd" as codec;
 use module jedit.text.identity@1 digest "sha256:5a9c36eddade979810be7c2806bbf5eae43c69b7a8eda598152309e4c6b54011" as ids;
 use module jedit.text.rope@1 digest "sha256:f7fcda669b53e2d3461c8b0bb3086ab34570b1f1d7b6e3252af5ede1b990010e" as rope;
-use module jedit.text.closure@1 digest "sha256:3cfadcd102f44428e7a07c53dcefd31a64431df3d9d16cc713eb3ef6458c8032" as closure;
+use module jedit.text.closure@1 digest "sha256:793b6404b525a5d3ec358b09fa6bfe9ac16a35e8a29e1344f3a03c8359389f49" as closure;
 
 // ContentAddressV1 ids for the fresh nodes, and the normalized proposal of
 // the reachable fresh nodes and their edges.

@@ -1,0 +1,251 @@
+// The checked edit schedule Jim sends with a ReplaceRange invocation
+// (jedit#432, rope-pains §6d Q2), schedule version 1.
+//
+// The schedule names every node row the authored intent may visit, so the
+// intent reads no tree. This builder walks the basis graph from the basis
+// Head with the same expansion rule the retired closure selector used
+// (boundary paths, both outer spines of each sibling hanging off a boundary
+// path, and every branch inside [start, end] of an equal-length edit), in
+// breadth-first order: arena position p is edge row p, occurrence 0 is the
+// Head, and the k-th expanded branch's children are edge rows 2k - 1 and 2k.
+// Rows are unique values; a row that occurs twice is one row with two
+// occurrences. For an equal-length edit it also names a witness: the first
+// offset in [start, end) whose basis byte differs from the replacement.
+//
+// It decides nothing. A malformed graph gives the schedule the graph has,
+// and the intent's checks decide the outcome.
+import { bytesField, decodeFact, uintField, U64_MAX } from './schema-2-facts.mts';
+
+export const SCHEDULE_VERSION = 1n;
+const MAX_NODES = 256;
+const MAX_EDGES = 256;
+const MAX_OCCURRENCES = 128;
+const ABSENT_ID = '00'.repeat(32);
+
+const BOUNDARY = 0n;
+const LEFT_SPINE = 1n;
+const RIGHT_SPINE = 2n;
+const SIBLING = 3n;
+const RANGE = 4n;
+const LEFT_SLOT = 1n;
+const RIGHT_SLOT = 2n;
+
+export interface CaseNode { id: string; nodeType: string; atomType: string; atomHex: string }
+export interface CaseEdge { id: string; from: string; to: string; edgeType: string }
+export interface CaseGraph { warpId: string; nodes: CaseNode[]; edges: CaseEdge[] }
+export interface Ids { leaf: string; branch: string; root: string; left: string; right: string }
+export interface Invocation { basisHeadId: string; startByte: string; endByte: string; replacementHex: string }
+
+export interface ScheduleRow { atomHex: string; atomType: string; nodeId: string; nodeType: string; left: string; right: string }
+export interface ScheduleEdge { from: number; node: number; slot: number }
+export interface ScheduleOccurrence { edge: number; node: number }
+export interface Schedule {
+  version: bigint;
+  nodes: ScheduleRow[];
+  edges: ScheduleEdge[];
+  occurrences: ScheduleOccurrence[];
+  witness: { given: boolean; offset: bigint };
+}
+
+interface Guide { lo: bigint; hi: bigint; mode: bigint; start: bigint; end: bigint; range: boolean }
+interface Claim { length: bigint; branch: boolean; ok: boolean }
+
+const unhex = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text, 'hex'));
+
+class View {
+  readonly nodes: Map<string, CaseNode>;
+  readonly out: Map<string, CaseEdge[]>;
+  readonly ids: Ids;
+  constructor(graph: CaseGraph, ids: Ids) {
+    this.ids = ids;
+    this.nodes = new Map(graph.nodes.map((node) => [node.id, node]));
+    this.out = new Map();
+    for (const edge of graph.edges) this.out.set(edge.from, [...(this.out.get(edge.from) ?? []), edge]);
+  }
+
+  child(from: string, edgeType: string): string | undefined {
+    const found = (this.out.get(from) ?? []).filter((edge) => edge.edgeType === edgeType);
+    return found.length === 1 ? found[0]!.to : undefined;
+  }
+
+  claim(id: string): Claim {
+    const node = this.nodes.get(id);
+    try {
+      if (node?.nodeType === this.ids.branch) {
+        return { length: uintField(decodeFact('Branch', unhex(node.atomHex)), 'byteLength'), branch: true, ok: true };
+      }
+      if (node?.nodeType === this.ids.leaf) {
+        return { length: BigInt(bytesField(decodeFact('Leaf', unhex(node.atomHex)), 'bytes').length), branch: false, ok: true };
+      }
+    } catch {
+      // A row that does not decode claims nothing, as in the codec.
+    }
+    return { length: 0n, branch: false, ok: false };
+  }
+
+  // The basis text of the subtree at id, or undefined when it is malformed.
+  text(id: string | undefined, depth = 0): Uint8Array | undefined {
+    if (id === undefined || depth > 64) return undefined;
+    const node = this.nodes.get(id);
+    try {
+      if (node?.nodeType === this.ids.leaf) return bytesField(decodeFact('Leaf', unhex(node.atomHex)), 'bytes');
+    } catch {
+      return undefined;
+    }
+    if (node?.nodeType !== this.ids.branch) return undefined;
+    const left = this.text(this.child(id, this.ids.left), depth + 1);
+    const right = this.text(this.child(id, this.ids.right), depth + 1);
+    return left && right ? Uint8Array.from([...left, ...right]) : undefined;
+  }
+}
+
+const holds = (lo: bigint, hi: bigint, offset: bigint): boolean => lo <= offset && offset <= hi;
+
+function childMode(g: Guide, slot: bigint, lo: bigint, hi: bigint): bigint {
+  if (g.mode === LEFT_SPINE || g.mode === RIGHT_SPINE || g.mode === RANGE) return g.mode;
+  if (g.mode === SIBLING) return slot === LEFT_SLOT ? LEFT_SPINE : RIGHT_SPINE;
+  if (holds(lo, hi, g.start) || holds(lo, hi, g.end)) return BOUNDARY;
+  if (g.range && g.start <= lo && hi <= g.end) return RANGE;
+  return SIBLING;
+}
+
+const wanted = (mode: bigint, slot: bigint): boolean =>
+  !(mode === LEFT_SPINE && slot === RIGHT_SLOT) && !(mode === RIGHT_SPINE && slot === LEFT_SLOT);
+
+// The retired selector's decision for a child in a slot under its parent's guide.
+function select(g: Guide, slot: bigint, child: Claim): { expand: boolean; guide: Guide } {
+  const span = g.lo <= g.hi ? g.hi - g.lo : 0n;
+  const fits = child.ok && g.lo <= g.hi && child.length <= span;
+  const lo = slot !== RIGHT_SLOT ? g.lo : child.length <= g.hi ? g.hi - child.length : 0n;
+  const sum = g.lo + child.length;
+  const hi = slot !== RIGHT_SLOT ? (sum <= U64_MAX ? sum : g.hi) : g.hi;
+  const mode = childMode(g, slot, lo, hi);
+  const parentMode = g.mode === LEFT_SPINE || g.mode === RIGHT_SPINE ? g.mode : BOUNDARY;
+  return { expand: fits && child.branch && wanted(parentMode, slot), guide: { ...g, lo, hi, mode } };
+}
+
+/** The version-1 schedule for one invocation over one basis graph. */
+export function editSchedule(graph: CaseGraph, ids: Ids, invocation: Invocation): Schedule {
+  const view = new View(graph, ids);
+  const start = BigInt(invocation.startByte);
+  const end = BigInt(invocation.endByte);
+  const replacement = unhex(invocation.replacementHex);
+  const range = start <= end && end - start === BigInt(replacement.length);
+  const nodes: ScheduleRow[] = [];
+  const index = new Map<string, number>();
+  const rowOf = (id: string): number => {
+    const known = index.get(id);
+    if (known !== undefined) return known;
+    const node = view.nodes.get(id);
+    const branch = node?.nodeType === ids.branch;
+    nodes.push({
+      atomHex: node?.atomHex ?? '', atomType: node?.atomType ?? ABSENT_ID, nodeId: id, nodeType: node?.nodeType ?? ABSENT_ID,
+      left: (branch ? view.child(id, ids.left) : undefined) ?? ABSENT_ID,
+      right: (branch ? view.child(id, ids.right) : undefined) ?? ABSENT_ID,
+    });
+    index.set(id, nodes.length - 1);
+    return nodes.length - 1;
+  };
+
+  const head = invocation.basisHeadId;
+  const occurrences: ScheduleOccurrence[] = [{ edge: 0, node: rowOf(head) }];
+  const edges: ScheduleEdge[] = [];
+  // Positions waiting to be decided, each with the guide the selector gave it.
+  const queue: { id: string; guide: Guide; expand: boolean }[] = [];
+  const root = view.child(head, ids.root);
+  if (root !== undefined) {
+    const headGuide: Guide = { lo: 0n, hi: U64_MAX, mode: BOUNDARY, start, end, range };
+    const decided = select(headGuide, 0n, view.claim(root));
+    edges.push({ from: 0, node: rowOf(root), slot: 0 });
+    queue.push({ id: root, ...decided });
+  }
+  for (let p = 0; p < queue.length && edges.length < MAX_EDGES; p += 1) {
+    const { id, guide, expand } = queue[p]!;
+    if (!expand || occurrences.length >= MAX_OCCURRENCES) continue;
+    const k = occurrences.length;
+    occurrences.push({ edge: p, node: rowOf(id) });
+    for (const [slot, edgeType] of [[LEFT_SLOT, ids.left], [RIGHT_SLOT, ids.right]] as const) {
+      const child = view.child(id, edgeType);
+      if (child === undefined) continue;
+      edges.push({ from: k, node: rowOf(child), slot: Number(slot) });
+      queue.push({ id: child, ...select(guide, slot, view.claim(child)) });
+    }
+  }
+  if (nodes.length > MAX_NODES) throw new Error(`schedule names ${nodes.length} rows, more than ${MAX_NODES}`);
+
+  let witness = { given: false, offset: 0n };
+  if (range && start < end) {
+    const text = view.text(root);
+    if (text !== undefined && end <= BigInt(text.length)) {
+      for (let offset = start; offset < end; offset += 1n) {
+        if (text[Number(offset)] !== replacement[Number(offset - start)]) {
+          witness = { given: true, offset };
+          break;
+        }
+      }
+    }
+  }
+  return { version: SCHEDULE_VERSION, nodes, edges, occurrences, witness };
+}
+
+// ---- the canonical input ----
+//
+// Edict's canonical CBOR: records are maps with text keys sorted by their
+// encoded bytes, lists are arrays, Bool is a simple value and U64 an
+// unsigned integer.
+
+type Value = bigint | boolean | Uint8Array | Value[] | { [key: string]: Value };
+
+function head(major: number, argument: bigint): number[] {
+  if (argument < 24n) return [(major << 5) | Number(argument)];
+  for (const [size, info] of [[1, 24], [2, 25], [4, 26], [8, 27]] as const) {
+    if (argument < 1n << BigInt(8 * size)) {
+      const out = [(major << 5) | info];
+      for (let i = size - 1; i >= 0; i -= 1) out.push(Number((argument >> BigInt(8 * i)) & 0xffn));
+      return out;
+    }
+  }
+  throw new Error('argument exceeds u64');
+}
+
+function compare(left: number[], right: number[]): number {
+  for (let i = 0; i < Math.min(left.length, right.length); i += 1) if (left[i] !== right[i]) return left[i]! - right[i]!;
+  return left.length - right.length;
+}
+
+function encode(value: Value): number[] {
+  if (typeof value === 'bigint') return head(0, value);
+  if (typeof value === 'boolean') return [value ? 0xf5 : 0xf4];
+  if (value instanceof Uint8Array) return [...head(2, BigInt(value.length)), ...value];
+  if (Array.isArray(value)) return [...head(4, BigInt(value.length)), ...value.flatMap(encode)];
+  const pairs = Object.entries(value).map(([key, entry]) => {
+    const text = [...new TextEncoder().encode(key)];
+    return [[...head(3, BigInt(text.length)), ...text], encode(entry)] as const;
+  });
+  pairs.sort(([left], [right]) => compare(left, right));
+  return [...head(5, BigInt(pairs.length)), ...pairs.flatMap(([key, entry]) => [...key, ...entry])];
+}
+
+function scheduleValue(schedule: Schedule): Value {
+  return {
+    version: schedule.version,
+    rows: {
+      nodes: schedule.nodes.map((row) => ({
+        atomBytes: unhex(row.atomHex), atomType: unhex(row.atomType), nodeId: unhex(row.nodeId),
+        nodeType: unhex(row.nodeType), left: unhex(row.left), right: unhex(row.right),
+      })),
+      edges: schedule.edges.map((edge) => ({ from: BigInt(edge.from), node: BigInt(edge.node), slot: BigInt(edge.slot) })),
+      occurrences: schedule.occurrences.map((occ) => ({ edge: BigInt(occ.edge), node: BigInt(occ.node) })),
+    },
+    witness: { given: schedule.witness.given, offset: schedule.witness.offset },
+  };
+}
+
+/** The canonical CBOR invocation input, schedule included, as hex. */
+export function encodeInput(warpId: string, invocation: Invocation & { bufferId: string }, schedule: Schedule): string {
+  return Buffer.from(encode({
+    warpId: unhex(warpId), bufferId: unhex(invocation.bufferId), basisHeadId: unhex(invocation.basisHeadId),
+    startByte: BigInt(invocation.startByte), endByte: BigInt(invocation.endByte),
+    replacement: unhex(invocation.replacementHex), schedule: scheduleValue(schedule),
+  })).toString('hex');
+}

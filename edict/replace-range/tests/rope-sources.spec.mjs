@@ -114,21 +114,30 @@ test('emission checks a repeated id against the kept ids of one kind, never 144 
   }
 });
 
-test('the closure selector decodes only the fact of the candidate\'s own kind', () => {
-  // A static charge sums let bindings and takes the larger arm of an if: decoding
-  // both facts for every candidate charged a leaf decode on every branch (67.6M steps).
+test('the edit schedule is verified row by row, with no closure read and no discovery (#432)', () => {
+  const intent = checkedIn('ReplaceRange.edict');
+  assert.doesNotMatch(intent, /text\.closure\(/);
+  assert.match(intent, /require input\.schedule\.version == closure\.scheduleVersion\(\) else text\.ClosureInsufficient;/);
   const source = checkedIn('Closure.edict');
-  const claim = source.match(/fn claim\(row: NodeRow\) -> Claim \{[^}]*\}/s)[0];
-  assert.doesNotMatch(claim, /codec\.(branchFact|leafFact)/);
-  assert.match(claim, /then branchClaim\(row\)/);
-  assert.match(claim, /then leafClaim\(row\)/);
-  // Each kind's claim decodes its own fact and never the other's.
-  const branchClaim = source.match(/fn branchClaim\(row: NodeRow\) -> Claim \{.*?\n\}/s)[0];
-  const leafClaim = source.match(/fn leafClaim\(row: NodeRow\) -> Claim \{.*?\n\}/s)[0];
-  assert.match(branchClaim, /codec\.branchFact/);
-  assert.doesNotMatch(branchClaim, /codec\.leafFact|leafClaim/);
-  assert.match(leafClaim, /codec\.leafFact/);
-  assert.doesNotMatch(leafClaim, /codec\.branchFact|branchClaim/);
+  // Every branch row is authenticated over its stated child ids, expanded or not.
+  const branch = source.match(/fn branchNode\(.*?\n\}/s)[0];
+  assert.match(branch, /to: r\.left \}, \{ edgeType: ids\.rightEdge\(\), to: r\.right \}/);
+  assert.match(branch, /else if id != r\.nodeId then rope\.identityFault\(\)\n/);
+  assert.match(branch, /rowOf\(s\.closure, left\.node\)\.nodeId == r\.left && rowOf\(s\.closure, right\.node\)\.nodeId == r\.right/);
+  // Every edge row is the root or a child of an expanded occurrence, and every occurrence is used.
+  assert.match(source, /listLen\(c\.edges\) == edges && loaded\.k == max\(listLen\(c\.occurrences\), 1u64\)/);
+});
+
+test('each schedule loop is bounded by the list it walks (#432)', () => {
+  const source = checkedIn('Closure.edict');
+  const max = (name) => Number(source.match(new RegExp(`${name}: List<\\w+(?:\\.\\w+)?, max=(\\d+)>`))[1]);
+  // verifyStep consumes one edge row per round, so it covers the whole edge list.
+  assert.equal(Number(source.match(/fold\(initial, verifyStep, (\d+)u64\)/)[1]), max('edges'));
+  // checkStep visits one arena position per round, and positions are edge rows.
+  assert.equal(Number(source.match(/fold\(\{ arena, next: 0u64, fault: shapeFault \}, checkStep, (\d+)u64\)/)[1]), max('edges'));
+  assert.equal(max('stored'), max('edges'));
+  // Each expanded occurrence after the Head owns two edge rows and the root owns one.
+  assert.ok(2 * (max('occurrences') - 1) + 1 <= max('edges'));
 });
 
 test('a helper builds only the alternative its if selects', () => {
@@ -283,7 +292,7 @@ test('every hot fold step returns an idle round before doing work', () => {
       ...[16, 32, 48, 64, 80, 96, 112, 128].map((k) => `emit${k}`)],
     'Build.edict': ['compareStep', 'locateStep'],
     'Rope.edict': ['findStep', 'walkStep'],
-    'Closure.edict': ['loadStep', 'checkStep'],
+    'Closure.edict': ['verifyStep', 'checkStep'],
   };
   for (const [file, names] of Object.entries(steps)) {
     const source = checkedIn(file);

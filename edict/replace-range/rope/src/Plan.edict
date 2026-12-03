@@ -5,11 +5,11 @@ use module jedit.text.codec@1 digest "sha256:31bb25521604d0642c6acb8bae97dd9d130
 use module jedit.text.identity@1 digest "sha256:5a9c36eddade979810be7c2806bbf5eae43c69b7a8eda598152309e4c6b54011" as ids;
 use module jedit.text.rope@1 digest "sha256:f7fcda669b53e2d3461c8b0bb3086ab34570b1f1d7b6e3252af5ede1b990010e" as rope;
 use module jedit.text.flat@1 digest "sha256:4342d22ed8796987b8da3136d1967a5377dc7bb8c92afb82883252e095581ae9" as flat;
-use module jedit.text.build@1 digest "sha256:df776b20c0344d943814fe4cec51595951bd38b277a535c364d797c3cceb3957" as build;
-use module jedit.text.closure@1 digest "sha256:3cfadcd102f44428e7a07c53dcefd31a64431df3d9d16cc713eb3ef6458c8032" as closure;
-use module jedit.text.proposal@1 digest "sha256:cf88624c283b54c071bb7041d96beaa6f799b29653680681e562f60c2b7e837e" as proposal;
+use module jedit.text.build@1 digest "sha256:f45e48fae08d83fb576e3a1946c25c8be01bf0289d84a6ae795c0055790b1b7b" as build;
+use module jedit.text.closure@1 digest "sha256:793b6404b525a5d3ec358b09fa6bfe9ac16a35e8a29e1344f3a03c8359389f49" as closure;
+use module jedit.text.proposal@1 digest "sha256:ffef2080776801eac4532c2e86460fd5bcd4d616597cb54e2cb8b6b45e4660e8" as proposal;
 
-// The pure ReplaceRange plan over one closure read: Head checks, the
+// The pure ReplaceRange plan over one checked edit schedule: Head checks, the
 // validated arena, construction, character boundaries, the no-op check,
 // counters and the normalized proposal. Its `code` names the first failing
 // check in the documented precedence; the intent maps each code to its
@@ -17,7 +17,11 @@ use module jedit.text.proposal@1 digest "sha256:cf88624c283b54c071bb7041d96beaa6
 
 type Id = Bytes<exact=32>;
 // `anchors` counts the basis Head's anchor edges; exactly one is lawful.
-type Request = { warp: Id, basis: Id, anchor: Id, anchors: U64, start: U64, end: U64, replacement: build.Replacement };
+// `witness` is the schedule's equal-length non-no-op witness.
+type Request = {
+  warp: Id, basis: Id, anchor: Id, anchors: U64, start: U64, end: U64, replacement: build.Replacement,
+  witness: closure.Witness,
+};
 
 // Outcome codes, in check precedence.
 fn committed() -> U64 { return 0u64; }
@@ -96,6 +100,33 @@ fn splits(arena: rope.Arena, c: closure.Closure, offset: U64) -> Bool {
   return rope.present(arena, 0u64) && !build.leafBoundary(bytesAt(c, arena, found.leaf), found.local);
 }
 
+// ---- the equal-length witness ----
+//
+// A witness offset in [start, end) whose basis byte, read from a scheduled
+// leaf, differs from the replacement's byte there proves the edit is not a
+// no-op, so the comparison is skipped. A missing, out-of-range or equal-byte
+// witness proves nothing: the bounded comparison decides instead, and only it
+// can report a no-op.
+fn witnessDiffers(arena: rope.Arena, c: closure.Closure, q: Request) -> Bool {
+  let offset = q.witness.offset;
+  let relative = if q.start <= offset then offset - q.start else len(q.replacement);
+  let inRange = q.witness.given && q.start <= offset && offset < q.end && relative < len(q.replacement);
+  let found = rope.find(arena, 0u64, if inRange then offset else 0u64, true);
+  let n = rope.node(arena, found.leaf);
+  let leaf = bytesAt(c, arena, found.leaf);
+  let theirs = if found.local < len(leaf) then at(leaf, found.local) else 0u8;
+  let ours = if relative < len(q.replacement) then at(q.replacement, relative) else 0u8;
+  return inRange && rope.present(arena, 0u64) && found.fault == rope.ok() && n.stored && n.leaf
+    && found.local < len(leaf) && theirs != ours;
+}
+
+fn noOpCheck(arena: rope.Arena, c: closure.Closure, q: Request) -> build.NoOp {
+  let width = if q.start <= q.end then q.end - q.start else 0u64;
+  let equalLength = q.start < q.end && width == len(q.replacement);
+  return if equalLength && witnessDiffers(arena, c, q) then { equal: false, fault: rope.ok() }
+    else build.sameBytes(arena, c, 0u64, q.start, q.end, q.replacement);
+}
+
 // ---- the plan ----
 
 fn headId(q: Request, atom: codec.Atom, rooted: Bool, root: Id) -> Id {
@@ -115,7 +146,7 @@ fn plan(c: closure.Closure, q: Request) -> Plan {
       && isSome(checkedAdd(root.lineBreaks, 1u64)) && default(checkedAdd(root.lineBreaks, 1u64), 0u64) == head.fact.lineCount
     else head.fact.byteLength == 0u64 && head.fact.lineCount == 1u64;
   let built = construct(loaded.arena, c, q);
-  let same = build.sameBytes(loaded.arena, c, 0u64, q.start, q.end, q.replacement);
+  let same = noOpCheck(loaded.arena, c, q);
   let tree = built.tree;
   let top = rope.node(tree.arena, tree.root);
   let lineCount = checkedAdd(if rope.present(tree.arena, tree.root) then top.lineBreaks else 0u64, 1u64);
