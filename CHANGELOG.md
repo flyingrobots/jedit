@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Jim builds the ReplaceRange edit schedule itself (#432, R5):
+  `rope::edit_schedule` in the native host walks the schema-2 rope rows in
+  Echo's graph store and writes the canonical invocation input. On all 61
+  fixture cases it writes exactly the reference TS builder's bytes, checked
+  against the new committed vectors `edit-schedule-v1.vectors.json`. The
+  host's own edits still run on its schema-1 rope; nothing calls the builder
+  in production yet.
+
 - ReplaceRange checks an edit schedule that Jim sends in the input instead
   of reading a closure (#432, schedule version 1). Every named branch row is
   authenticated over its stated child ids, every leaf over its whole atom,
