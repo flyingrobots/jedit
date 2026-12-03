@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Relocked the compiler from Ambyte `fe87531d` to `bdf320bb` (design/ambyte-language with amblicit#440, #441 and the 4 MiB application-artifact limit); the Echo pin is unchanged. The `jedit.text@1` lawpack, the build and subject locks and the oracle source-set digest move with it. The relock now also moves the schema-2 row runner's Echo pin (`edict/replace-range/rope/runtime`, from `0d1f74a0`) and its lockfile.
+- Relocked the compiler from Ambyte `fe87531d` to `bdf320bb` (design/ambyte-language with amblicit#440, #441 and the 4 MiB application-artifact limit); the host's Echo pin is unchanged. The `jedit.text@1` lawpack, the build and subject locks and the oracle source-set digest move with it. The relock now also moves the schema-2 row runner's Echo pin (`edict/replace-range/rope/runtime`, from `0d1f74a0`) and its lockfile.
 
 - ReplaceRange's lawpack now carries its C019 key templates (amblicit#439),
   and its `outgoing` read names the edge types it reads, canonicalHead and
@@ -102,7 +102,7 @@
   the envelope, so a proposal that ensured a node twice would fail them.
 
 - Started the authored schema-2 persistent-rope `ReplaceRange` (#296).
-  `edict/replace-range/src/rope/` adds generated octet tables and a
+  `edict/replace-range/rope/src/` adds generated octet tables and a
   canonical-CBOR atom codec with exact decoding, the schema-2 identity
   module, and the arena join law (branch, rotations, joinRight/joinLeft
   folds), prefix/suffix cut, reachable fresh nodes, fromBytes, the leaf
