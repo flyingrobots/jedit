@@ -1,5 +1,3 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { type Surface } from '@flyingrobots/bijou';
 
 import { type RGB } from './averaging-braille-canvas.js';
@@ -193,11 +191,20 @@ function isOutsideSurface(position: number, limit: number): boolean {
 }
 
 function readFlyingRobotsLogoSource(): string {
-  const distUrl = new URL(FLYINGROBOTS_LOGO_FILE_NAME, import.meta.url);
-  if (existsSync(distUrl)) {
-    return readFileSync(distUrl, UTF8_ENCODING);
+  try {
+    if (typeof process !== 'undefined' && typeof process.getBuiltinModule === 'function') {
+      const fs = process.getBuiltinModule('node:fs');
+      const path = process.getBuiltinModule('node:path');
+      const distUrl = new URL(FLYINGROBOTS_LOGO_FILE_NAME, import.meta.url);
+      if (fs.existsSync(distUrl)) {
+        return fs.readFileSync(distUrl, UTF8_ENCODING);
+      }
+      return fs.readFileSync(path.join(process.cwd(), SOURCE_ASSET_DIR, SOURCE_ASSET_UI_DIR, FLYINGROBOTS_LOGO_FILE_NAME), UTF8_ENCODING);
+    }
+  } catch {
+    // Browser runtimes have no filesystem; fall back to minimal text banner.
   }
-  return readFileSync(join(process.cwd(), SOURCE_ASSET_DIR, SOURCE_ASSET_UI_DIR, FLYINGROBOTS_LOGO_FILE_NAME), UTF8_ENCODING);
+  return 'FLYINGROBOTS\n';
 }
 
 function parseFlyingRobotsLogo(source: string): readonly (readonly string[])[] {
