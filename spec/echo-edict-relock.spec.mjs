@@ -8,6 +8,8 @@ import { encode } from 'cbor-x';
 
 import { git } from './git-fixture-helpers.mjs';
 import {
+  ECHO_PINNED_MANIFESTS,
+  MANAGED_PATHS,
   adapterTargets,
   lawpackManifestDigest,
   providerPins,
@@ -239,4 +241,22 @@ test('restoringOnFailure keeps a successful run and refuses dirty managed paths 
   writeFileSync(path.join(repo, 'outside.txt'), 'edited\n');
   git(repo, 'checkout', '--', 'managed');
   assert.doesNotThrow(() => restoringOnFailure(repo, ['managed'], () => {}));
+});
+
+test('the relock restores the W9 low-U lock and vendored patch on failure', () => {
+  for (const managed of ['mutation.lock.json', 'low-u-guard-unpriced.patch']) {
+    assert.ok(MANAGED_PATHS.includes(`edict/bounded-read/low-u/${managed}`), managed);
+  }
+});
+
+test('the relock moves every tracked Cargo manifest that pins Echo, with its lockfile', () => {
+  const projectRoot = path.resolve(import.meta.dirname, '..');
+  const pinning = git(projectRoot, 'ls-files', '*Cargo.toml').split('\n').filter(Boolean)
+    .filter((manifest) => readFileSync(path.join(projectRoot, manifest), 'utf8').includes(`git = "${ECHO_GIT}"`))
+    .sort();
+  assert.deepEqual([...ECHO_PINNED_MANIFESTS].sort(), pinning);
+  for (const manifest of ECHO_PINNED_MANIFESTS) {
+    assert.ok(MANAGED_PATHS.includes(manifest), `${manifest} must be restored on failure`);
+    assert.ok(MANAGED_PATHS.includes(manifest.replace(/toml$/, 'lock')), `${manifest} lockfile must be managed`);
+  }
 });

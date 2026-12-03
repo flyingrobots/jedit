@@ -1,6 +1,7 @@
 // Moves Jedit to the Echo and Edict commits checked out in two clean
-// checkouts, regenerates everything that derives from them, and proves the
-// result with the ReplaceRange package chain.
+// checkouts (every Cargo manifest in ECHO_PINNED_MANIFESTS included),
+// regenerates everything that derives from them, and proves the result with
+// the ReplaceRange package chain.
 //
 //   node scripts/deps/echo-edict-relock.mjs --echo-repo DIR --edict-repo DIR
 //
@@ -15,6 +16,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decode } from 'cbor-x';
+import { relockMutationLock } from './low-u-mutation-relock.mjs';
 import { buildCompiler } from '../../edict/replace-range/tests/compiler.mjs';
 
 const ECHO_GIT = 'https://github.com/flyingrobots/echo';
@@ -26,7 +28,15 @@ const ORACLE_PATH = path.join(
   PROJECT_ROOT, 'contracts', 'jedit', 'lawpacks', 'replace-range-v1', 'replace-range-v1.oracle.json',
 );
 const PROVIDER_PACKAGE = path.join('schemas', 'edict-provider', 'package', 'v1');
-const MANAGED_PATHS = Object.freeze([
+const LOW_U_DIRECTORY = path.join(PROJECT_ROOT, 'edict', 'bounded-read', 'low-u');
+const LOW_U_PACKAGE_MANIFEST = 'edict/bounded-read/low-u/package/Cargo.toml';
+/** Every Cargo manifest that pins Echo by revision; the relock moves each one. */
+export const ECHO_PINNED_MANIFESTS = Object.freeze([
+  'native/jedit-echo-host/Cargo.toml',
+  'edict/replace-range/tests/runtime/Cargo.toml',
+  LOW_U_PACKAGE_MANIFEST,
+]);
+export const MANAGED_PATHS = Object.freeze([
   'native/jedit-echo-host/Cargo.toml',
   'native/jedit-echo-host/Cargo.lock',
   'native/jedit-echo-host/src/generated',
@@ -39,6 +49,10 @@ const MANAGED_PATHS = Object.freeze([
   'edict/replace-range/vendor',
   'edict/replace-range/tests/runtime/Cargo.toml',
   'edict/replace-range/tests/runtime/Cargo.lock',
+  LOW_U_PACKAGE_MANIFEST,
+  'edict/bounded-read/low-u/package/Cargo.lock',
+  'edict/bounded-read/low-u/mutation.lock.json',
+  'edict/bounded-read/low-u/low-u-guard-unpriced.patch',
 ]);
 const PROVIDER_COMPONENTS = Object.freeze([
   ['lowerer', 'lowerer.echo-dpo', 'lowerer.echo-dpo.component.wasm'],
@@ -281,8 +295,13 @@ function relock({ echoRepository, edictRepository, echoCommit, edictCommit }) {
   const lockPath = path.join(APPLICATION_ROOT, 'edict.toolchain-lock.json');
   const toolchain = readJson(lockPath).rust.toolchain;
 
-  moveCargoPins(path.join(HOST_ROOT, 'Cargo.toml'), echoCommit);
-  moveCargoPins(path.join(APPLICATION_ROOT, 'tests', 'runtime', 'Cargo.toml'), echoCommit);
+  for (const manifest of ECHO_PINNED_MANIFESTS) {
+    moveCargoPins(path.join(PROJECT_ROOT, manifest), echoCommit);
+  }
+  // The W9 low-U package rewriter is built only by its mutation run; its lock
+  // is moved here, with the two Echo crates it takes.
+  run('cargo', [`+${toolchain}`, 'update', '--manifest-path', path.join(PROJECT_ROOT, LOW_U_PACKAGE_MANIFEST),
+    '-p', 'echo-edict-canonical', '-p', 'echo-edict-semantic-bound'], { cwd: PROJECT_ROOT });
   regenerateHostBindings(echoRepository);
   run('npm', ['run', '-s', 'lawpack:replace-range:update'], { cwd: PROJECT_ROOT });
 
@@ -294,6 +313,8 @@ function relock({ echoRepository, edictRepository, echoCommit, edictCommit }) {
   writeJson(lawpackPath, withAdapterTargets(withOracle, adapterTargets(path.join(echoRepository, PROVIDER_PACKAGE))));
   const cliVersion = republishApplication({ echoRepository, edictRepository, toolchain });
   relockToolchain(lockPath, { echoRepository, echoCommit, edictCommit, cliVersion });
+  // The W9 low-U mutation run's lock and vendored patch move with the Echo pin.
+  relockMutationLock({ lowUDirectory: LOW_U_DIRECTORY, echoRepository, echoCommit });
   run(process.execPath, [path.join(APPLICATION_ROOT, 'tests', 'assert-build-output.mjs'),
     path.join(APPLICATION_ROOT, '.build', 'application'), '--write-locks'], { cwd: APPLICATION_ROOT });
   run(path.join(APPLICATION_ROOT, 'tests', 'build.sh'), [], {
@@ -301,6 +322,14 @@ function relock({ echoRepository, edictRepository, echoCommit, edictCommit }) {
     stdio: 'inherit',
     env: { ...process.env, ECHO_REPO: echoRepository, EDICT_REPO: edictRepository },
   });
+  // The required W9 low-U steps must still pass at the new pins.
+  for (const script of ['mutation.sh', 'calibration.sh']) {
+    run(path.join(LOW_U_DIRECTORY, script), [], {
+      cwd: PROJECT_ROOT,
+      stdio: 'inherit',
+      env: { ...process.env, ECHO_REPO: echoRepository, EDICT_REPO: edictRepository },
+    });
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

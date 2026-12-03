@@ -1,3 +1,5 @@
+import { updateFileExplorerPointer } from './file-explorer-pointer.js';
+import type { DirectoryExpansionContext } from './directory-change-failure.js';
 import type { Cmd, MouseMsg } from '@flyingrobots/bijou-tui';
 import {
   mouseScrollDeltaRows,
@@ -11,40 +13,19 @@ import { editorViewport } from './editor-session.js';
 import { settingsRows } from './settings.js';
 import type { SourceHighlighter } from '../../ports/source-highlighter.js';
 import { ViewModes } from './view-mode.js';
-import { resolveWorkspaceLayout } from '../../ui/drawer-layout.js';
-import {
-  DRAWER_INNER_PAD,
-  listScrollOffset,
-  workspaceBodyHeight,
-  WORKSPACE_BODY_TOP_OFFSET,
-  FILE_SEARCH_ROW,
-  FILE_SEARCH_LIST_TOP,
-  fileSearchListHeight,
-} from './viewport.js';
 import { FocusPanes } from '../../ui/panel-focus.js';
 import { beginWorkspaceSourceHighlightRefresh } from './workspace-source-highlight.js';
-import { fileSearchEntries, fileSearchState, scrollFileSearchSelection } from './file-search.js';
-import { fileSearchCursorAtColumn } from '../../ui/file-search-input.js';
-import { fileSearchInputOptions } from './file-explorer-view.js';
+import { scrollFileSearchSelection } from './file-search.js';
 
-const DRAWER_PAD_MULTIPLIER = 2;
-const MOUSE_PRESS = 'press';
-const MOUSE_MOVE = 'move';
-const MOUSE_BUTTON_LEFT = 'left';
 
 export function updateFromMouse(
   msg: MouseMsg,
   model: WorkspaceModel,
   sourceHighlighter: SourceHighlighter,
+  directoryContext?: DirectoryExpansionContext,
 ): [WorkspaceModel, Cmd<WorkspaceMsg>[]] {
-  const hover = updateFileDrawerHover(msg, model);
-  if (hover != null) return [hover, []];
-  const input = updateFileSearchFromClick(msg, model);
-  if (input != null) return [input, []];
-  const clicked = updateFileDrawerFromClick(msg, model);
-  if (clicked != null) {
-    return [clicked, []];
-  }
+  const pointer = updateFileExplorerPointer(msg, model, directoryContext);
+  if (pointer != null) return pointer;
   const deltaRows = mouseScrollDeltaRows(msg);
   if (deltaRows === 0) {
     return [model, []];
@@ -60,61 +41,6 @@ export function updateFromMouse(
 // (layout.fileDrawer.x, WORKSPACE_BODY_TOP_OFFSET) and its content is inset by
 // DRAWER_INNER_PAD. Filtered positions map through the scroll offset back to
 // original entry indexes.
-function updateFileDrawerFromClick(
-  msg: MouseMsg,
-  model: WorkspaceModel,
-): WorkspaceModel | undefined {
-  if (msg.action !== MOUSE_PRESS || msg.button !== MOUSE_BUTTON_LEFT) {
-    return undefined;
-  }
-  const index = fileDrawerEntryIndexAt(msg, model);
-  return index == null
-    ? undefined
-    : { ...model, focusPane: FocusPanes.Files, selectedIndex: index, fileSearchEditing: false };
-}
-
-function fileDrawerEntryIndexAt(
-  msg: MouseMsg,
-  model: WorkspaceModel,
-): number | undefined {
-  if (!fileDrawerPointerEnabled(model)) {
-    return undefined;
-  }
-  const drawer = resolveWorkspaceLayout(
-    model.columns,
-    model.fileDrawerProgress,
-    model.graftDrawerProgress,
-  ).fileDrawer;
-  const withinDrawer = drawer.width > 0
-    && msg.col >= drawer.x + DRAWER_INNER_PAD
-    && msg.col < (drawer.x + drawer.width) - DRAWER_INNER_PAD;
-  if (!withinDrawer) {
-    return undefined;
-  }
-  const row = msg.row - WORKSPACE_BODY_TOP_OFFSET - FILE_SEARCH_LIST_TOP;
-  const listHeight = fileSearchListHeight(workspaceBodyHeight({
-    rows: model.rows,
-    footerVisible: model.footerVisible,
-  }));
-  if (row < 0 || row >= listHeight) {
-    return undefined;
-  }
-  const entries = fileSearchEntries(model);
-  const position = entries.findIndex(({ index }) => index === model.selectedIndex);
-  const index = row + listScrollOffset(
-    position,
-    entries.length,
-    listHeight,
-  );
-  return entries[index]?.index;
-}
-
-function updateFileDrawerHover(msg: MouseMsg, model: WorkspaceModel): WorkspaceModel | undefined {
-  if (msg.action !== MOUSE_MOVE) return undefined;
-  const index = fileDrawerEntryIndexAt(msg, model);
-  return model.fileHoveredIndex === index ? model : { ...model, fileHoveredIndex: index };
-}
-
 function updateScrollableDrawerFromMouse(model: WorkspaceModel, deltaRows: number): WorkspaceModel | undefined {
   if (model.settingsOpen) {
     // Capture saves the next key to the Leader row, so focus must stay on it.
@@ -134,27 +60,6 @@ function updateScrollableDrawerFromMouse(model: WorkspaceModel, deltaRows: numbe
     };
   }
   return undefined;
-}
-
-function fileDrawerPointerEnabled(model: WorkspaceModel): boolean {
-  return model.fileDrawerOpen && !model.settingsOpen && !model.quitConfirmOpen &&
-    !model.startupFileModalOpen && !model.commandLine?.active;
-}
-
-function updateFileSearchFromClick(msg: MouseMsg, model: WorkspaceModel): WorkspaceModel | undefined {
-  if (msg.action !== MOUSE_PRESS || msg.button !== MOUSE_BUTTON_LEFT || !fileDrawerPointerEnabled(model)) return undefined;
-  if (msg.row !== WORKSPACE_BODY_TOP_OFFSET + FILE_SEARCH_ROW) return undefined;
-  const layout = resolveWorkspaceLayout(model.columns, model.fileDrawerProgress, model.graftDrawerProgress).fileDrawer;
-  const innerWidth = layout.width - DRAWER_INNER_PAD * DRAWER_PAD_MULTIPLIER;
-  const column = msg.col - layout.x - DRAWER_INNER_PAD;
-  if (column < 0 || column >= innerWidth) return undefined;
-  return {
-    ...model, focusPane: FocusPanes.Files, fileSearchEditing: true,
-    fileSearch: {
-      ...fileSearchState(model),
-      cursorIndex: fileSearchCursorAtColumn(fileSearchInputOptions(model, innerWidth), column),
-    },
-  };
 }
 
 function updateEditorFromMouse(

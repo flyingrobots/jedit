@@ -78,6 +78,69 @@
   Core and Target IR at Amblicit `7dbcbc23`. Execution waits on Echo's
   checked-integer provider and on Amblicit's 64 KiB provider-response cap.
 
+- Jim changes one atom through Echo's `tick_once`. `native/jedit-echo-host`
+  gains `atom_write` and the `jim-atom-write` binary: Echo's fixed
+  compare-and-set operation is submitted as a WAL-acknowledged Action,
+  committed by one tick, read back, and its receipt's commit, state roots and
+  tick are checked against Echo's history. `tests/atom_write_recovery.rs`
+  kills the writer after the acceptance record and after the tick record; a
+  fresh process recovers each, commits exactly once, and reproduces the
+  uninterrupted receipt bytes. `npm run echo:atom-write:prove` runs it. This is
+  not an authored effect (flyingrobots/echo#1226, flyingrobots/echo#1227).
+
+- Added the W9 low-`U` mutation run (flyingrobots/echo#1085 option 3) to Jim's
+  CI as its own labelled step, and its calibration. It applies a vendored copy
+  of Echo's `low-u-guard-unpriced.patch` (source path, Echo commit and SHA-256 in
+  `edict/bounded-read/low-u/mutation.lock.json`, checked against Echo's object)
+  to a scratch copy of the pinned Echo, so `U' = M + 7`; builds Jim's host and
+  a package rewriter against it in a scratch target directory; produces the
+  consistent low-bound package from Jim's own source; and drives the read
+  through the host and the TypeScript adapter. It requires
+  `ChargeExceedsBound { charge: M + 8, bound: M + 7 }`, equal to the oracle's,
+  with no observation and no commit. The host now publishes that violation as
+  `charge-exceeds-bound` with `charge` and `bound` (it was `other-violation`
+  without a bound); `bound` is absent for other violations. A patch that leaves
+  the price intact must fail the run, and only on an explicit `M + 8`: a missing
+  or malformed calculation marker is a hard failure. The adapter now rejects a
+  `charge-exceeds-bound` without a bound or with `charge <= bound`, and any
+  other violation carrying a bound; a session-level check shows the violation
+  retained nothing and a lookup returns it again (an ignored test the ordinary
+  chain skips). The relock now moves the mutation lock's Echo commit, re-vendors
+  the patch from it and checks its SHA-256 against Echo's, and runs both steps.
+
+- Jim's bounded read now runs through Jim's product host and Echo's public
+  `tick_once`, as the Jim part of Ambyte witness W9. `native/jedit-echo-host`
+  gains `bounded-read-open`, `bounded-read-submit`, `bounded-read-tick`,
+  `bounded-read-outcome` and `bounded-read-close` on its JSON-lines protocol, with a TypeScript port and adapter. The package
+  Jim compiles from its own source carries the compiler's `semantic_bound`
+  (`ambyte-tariff/2`, `U = 1,048,584`) and equals Echo's retained eleven-field
+  package byte for byte (SHA-256 `a38f1b66...`). Driven through the adapter and
+  asserted against the Ambyte specification's vectors: five bytes (T1, charge 13,
+  and the same commit and observation after a restart over the WAL), empty (T2,
+  8), missing slot (T3, 5), wrong type and non-atom (T4, 5), too large (T5, 5),
+  `B = U` and `B = U - 1` (`SemanticBudgetExceeded`), no `ReadAtoms`
+  (`CapabilityNotGranted`, charge 0), a stale read beside a committing peer
+  (`RefusedStale`) and a read outside the aperture (`ReadOutsideAperture`). The
+  low-`U` mutation run is the first entry of this section. A batch is validated whole before any
+  write, bounded to Echo's 64-read admission window, and a request line, a
+  session key, package, facts and open sessions have stated host ceilings
+  (`limits.rs`); pending work is queryable, recovered after a reopen, and a tick advances it;
+  `requestId` must be the first field of every request. The compiler pin moved to `fe87531d`
+  (flyingrobots/amblicit#401) and the Echo pin to `1aac89b8`; the relock also
+  moved the ReplaceRange pins (package identity `sha256:fb2aaaf1...`). This
+  supersedes the frontier test of jedit#416.
+
+- Restored Jim's authored bounded read (`edict/bounded-read/`, the
+  `jedit.text.replace_range@1` atom read) and added it to the required package
+  chain. The pinned compiler and Echo provider build it to Echo's retained
+  bounded-read package byte for byte (SHA-256 `afd93170…`, since superseded by the eleven-field package `a38f1b66…`). The chain fails
+  on any change to the source bytes, on a lawpack configuration change that
+  alters the published lawpack closure, and on an application manifest that
+  differs from Echo's fixture manifest (so the source, lawpack files and
+  provider it selects cannot be redirected). The `quality` job checks that the
+  chain step is wired into the required `check` aggregate. The ReplaceRange
+  locks were regenerated only for the changed CI workflow bytes.
+
 - Relocked Jedit to Echo main `d527f47176d506deae30d3ee4bbf36b924e7bb30` and
   Amblicit main `7dbcbc23d72705c5e224fc994a6c767881958912`, which carry the
   public rope prerequisites (ContentAddressV1 identity, typed-edge and guided

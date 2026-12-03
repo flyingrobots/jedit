@@ -1,0 +1,16 @@
+CALIBRATION, not a mutation: changes the source of the guard's price without
+changing the price (TARIFF_2_REQUIRE + 0), so the bound stays U = M + 8. The
+W9 low-U mutation run given this patch must FAIL, which proves that it
+detects whether the mutation took effect (see low-u-calibration.sh).
+
+--- a/crates/echo-edict-semantic-bound/src/lib.rs
++++ b/crates/echo-edict-semantic-bound/src/lib.rs
+@@ -260,7 +260,7 @@
+         },
+     ),
+     (ChargedEvent::Comparison, Price::Fixed(TARIFF_2_CMP)),
+-    (ChargedEvent::Guard, Price::Fixed(TARIFF_2_REQUIRE)),
++    (ChargedEvent::Guard, Price::Fixed(TARIFF_2_REQUIRE + 0)),
+ ];
+ 
+ /// The events of a domain program, in the order D6 fixes.

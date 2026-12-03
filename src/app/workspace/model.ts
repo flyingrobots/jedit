@@ -1,3 +1,6 @@
+import type { FileTreeNode } from './file-tree-expansion.js';
+import type { FilepathStyle } from '../../ports/filepath-style.js';
+import type { FooterLayout } from '../../ports/footer-preferences.js';
 import type { NotificationState } from "@flyingrobots/bijou-tui";
 import type { FileEntry } from "../../ports/file-system.js";
 import type { GraftDiagnosticsReport } from "../../ports/graft-diagnostics.js";
@@ -35,6 +38,7 @@ export interface WorkspaceModel
   readonly cwd: string;
   readonly entries: readonly FileEntry[];
   readonly selectedIndex: number;
+  readonly fileTree?: Readonly<Record<string, FileTreeNode>>;
   readonly fileSearch: FileSearchState;
   readonly fileSearchEditing: boolean;
   readonly fileHoveredIndex?: number;
@@ -57,6 +61,9 @@ export interface WorkspaceModel
   readonly quitConfirmOpen: boolean;
   readonly quitAfterSaveRequestId?: number;
   readonly footerVisible: boolean;
+  readonly footerLayout: FooterLayout;
+  readonly filepathStyle: FilepathStyle;
+  readonly gitRoot?: string;
   readonly lineNumberMode: SourceLineNumberMode;
   readonly gutterDimmed: boolean;
   readonly causalGutterBasis: WorkspaceCausalGutterBasis;

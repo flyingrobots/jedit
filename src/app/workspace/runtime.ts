@@ -88,7 +88,7 @@ function updateWorkspaceRuntime(
 ): WorkspaceRuntimeResult {
   return synchronizeFileExplorerPreview(syncWorkspaceRuntimeResult(
     rebaseFrameClock(deps, model, updateWorkspaceRuntimeState(deps, msg, model)),
-  ), deps.filePreviewSource);
+  ), deps.filePreviewSource, deps.previewHighlighter);
 }
 
 // While the workspace is idle the tick handler returns the model untouched, so
@@ -403,6 +403,7 @@ function updateWorkspaceInputMessage(
       msg,
       model,
       deps.sourceHighlighter,
+      { fileSystem: deps.fileSystem, nowMs: deps.nowMs },
     );
   }
   return msg.type === WorkspaceInputMessageTypes.Key
@@ -418,6 +419,7 @@ function workspaceKeyDeps(deps: WorkspaceRuntimeDependencies) {
       deps.createStartupFileDrawerAnimationCmd,
     createNotificationTickCmd: deps.createNotificationTickCmd,
     deps: {
+      footerPreferences: deps.footerPreferences,
       jimSettings: deps.jimSettings,
       fileSystem: deps.fileSystem,
       editorFile: deps.editorFile,
