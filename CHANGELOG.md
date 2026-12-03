@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- ReplaceRange through Echo's Tick (#436, draft against pinned candidates):
+  `native/jedit-echo-host/tests/replace_range_tick.rs` seeds a schema-2 rope
+  in Echo's graph store, builds the schedule with `rope::edit_schedule`,
+  admits the compiler-produced ReplaceRange package under the echo#1123
+  ceilings and submits a one-leaf and a boundary edit as effect Actions
+  through `tick_once`. Today both stop at Action admission: the package
+  carries no effect profile (`EffectProfileMetadataMissing`). Recovery tests
+  are written and ignored until echo#1227.
+
 - Jim builds the ReplaceRange edit schedule itself (#432, R5):
   `rope::edit_schedule` in the native host walks the schema-2 rope rows in
   Echo's graph store and writes the canonical invocation input. On all 62
