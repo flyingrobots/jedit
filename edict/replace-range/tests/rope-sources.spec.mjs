@@ -171,3 +171,29 @@ test('both lawpacks keep their footprint laws within Echo\'s ceilings', async ()
     }
   }
 });
+
+// Echo's derivation checks every edge it reads at a touched node against the
+// package's graph schema, so a Buffer's acceptedHostBasis edge must be
+// declared, or every committed edit ends in SchemaViolation.
+test('the graph schema declares every node and edge type of every fixture basis', async () => {
+  const { Decoder } = await import('cbor-x');
+  const decoder = new Decoder({ mapsAsObjects: false });
+  const artifact = JSON.parse(readFileSync(FIXTURES, 'utf8'));
+  const { profile } = artifact;
+  for (const file of ['edict.lawpack.json', 'basis-read.lawpack.json']) {
+    const { lawpack } = JSON.parse(readFileSync(path.join(ropeSourceRoot, '..', file), 'utf8'));
+    const config = lawpack.localResources.find((item) => item.name === 'echo-config').value;
+    const schema = decoder.decode(Buffer.from(config.graphSchema.$edictBytes, 'hex'));
+    const hexKeys = (map) => new Set([...map.keys()].map((key) => Buffer.from(key).toString('hex')));
+    const nodeTypes = hexKeys(schema.get('node_types'));
+    const edgeTypes = hexKeys(schema.get('edge_types'));
+    for (const row of [...artifact.rows, ...artifact.additions]) {
+      for (const node of row.basis.nodes) {
+        assert.ok(nodeTypes.has(profile.nodeTypes[node.type].id), `${file}: ${row.id} node type ${node.type}`);
+      }
+      for (const edge of row.basis.edges) {
+        assert.ok(edgeTypes.has(profile.edgeTypes[edge.type].id), `${file}: ${row.id} edge type ${edge.type}`);
+      }
+    }
+  }
+});
