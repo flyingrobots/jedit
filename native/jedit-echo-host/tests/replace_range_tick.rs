@@ -18,7 +18,8 @@
 //! Costs: `CHARGE <case>/<cold|warm> <tariff> units <n>` is the runtime
 //! charge Echo's receipt records. A cold edit runs on a fresh host; a warm
 //! edit is a second valid edit against the new canonical head on the same
-//! host, with the package already prepared.
+//! host, with the package already prepared. Each charge must equal its pin
+//! and stay at most the declared bound U (jedit#458).
 //!
 //! Each phase is timed separately and printed as `PHASE <case> <name> <µs>`.
 //! Host time is wall time; it measures no allocation.
