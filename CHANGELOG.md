@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- ReplaceRange through Echo's Tick (#436):
+  `native/jedit-echo-host/tests/replace_range_tick.rs` seeds a schema-2 rope
+  in Echo's graph store, builds the schedule with `rope::edit_schedule`,
+  admits the compiler-produced ReplaceRange package under the echo#1123
+  ceilings and submits a one-leaf and a boundary edit as effect Actions
+  through `tick_once`. Pinned to Echo main `2801f9d9` and Ambyte `bdf320bb`,
+  both commit. The receipt/history check and the result check are separate:
+  the result check reads the text back from the committed rope and compares
+  it with a byte-splice reference model. A warm second edit on the new basis
+  commits too. The `recovery_*` tests kill a child writer on a filesystem WAL
+  after acceptance and after the Tick; a fresh host recovers the receipt,
+  state root and text of an uninterrupted run, and its next Tick applies
+  nothing.
+
 - The `echo / no text intrinsic` gate now scans every Echo Rust file outside
   a crate root's own `tests/`, `benches/` and `examples/` directories, so
   `build.rs`, nested crates, `xtask/` and test-named files or folders under
