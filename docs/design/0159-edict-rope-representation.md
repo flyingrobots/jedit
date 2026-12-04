@@ -911,7 +911,8 @@ means every Rust file outside a crate root's own `tests/`, `benches/` or
 `examples/` target directory (so `build.rs`, nested crates, `xtask/` and module
 folders under `src` count), and `packages/*/src/**` minus test paths
 (`__tests__/`, `*.spec|test.*` and the like). Harness crates nested under
-Echo's top-level `tests/` are test tooling and excluded. Any other Rust file is
+Echo's top-level `tests/` are test tooling and excluded; a target-directory
+file that production code names in `#[path]` or `include!` is scanned. Any other Rust file is
 skipped only when its parent module declares it and every declaration is
 `#[cfg(test)]` or sits in a test-only parent, and no `#[path]` or `include!`
 names it; a file loaded by an ungated `mod` is scanned (#455). The check is

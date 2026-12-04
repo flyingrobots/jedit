@@ -7,7 +7,8 @@
   `build.rs`, nested crates, `xtask/` and test-named files or folders under
   `src` are covered (#455). A module is skipped only when every `mod` loading
   it is `#[cfg(test)]` or sits in a test-only parent. Harness crates under
-  Echo's top-level `tests/` stay excluded as test tooling.
+  Echo's top-level `tests/` stay excluded as test tooling, unless production
+  code pulls a file in with `#[path]` or `include!`.
   Its step is renamed to "Check the listed text names are absent from pinned
   Echo production sources", and the toolchain lock, build lock and Edict
   source-closure digest move with `ci.yml`. The pin `1aac89b8` stays clean

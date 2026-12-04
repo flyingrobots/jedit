@@ -192,21 +192,37 @@ export function forbiddenNames(source, file = 'x.rs') {
 }
 
 /**
+ * The files a production file `namer` may pull in with `#[path]` or
+ * `include!`: every `.rs` string literal in its production `text`, resolved
+ * against the namer's directory and against its module directory.
+ */
+export function pathTargets(namer, text) {
+  const dir = path.posix.dirname(namer);
+  const stem = path.posix.basename(namer, '.rs');
+  const targets = new Set();
+  for (const match of text.matchAll(/"([^"\\\n]*\.rs)"/g)) {
+    targets.add(path.posix.normalize(path.posix.join(dir, match[1])));
+    if (!['mod', 'lib', 'main'].includes(stem)) targets.add(path.posix.normalize(path.posix.join(dir, stem, match[1])));
+  }
+  return targets;
+}
+
+/**
  * True when the Rust module file `file` is loaded only under `#[cfg(test)]`.
  * `read(path)` returns a file's text or null. Some parent module file must
  * declare `mod <name>;`, and each declaring parent must either gate every
  * declaration with `#[cfg(test)]` or itself be test-only. A parent whose
  * production text names the file (`include!`, `#[path]`), or any match in
- * `pathText` (the production text of every Rust file that uses `path` or
+ * membership of `named` (files production code pulls in by `#[path]` or
  * `include!`), leaves it unproven, so it is scanned. Crate roots have no
  * parent and are never test-only.
  */
-export function testOnlyModule(file, read, pathText = '', memo = new Map()) {
+export function testOnlyModule(file, read, named = new Set(), memo = new Map()) {
   if (memo.has(file)) return memo.get(file);
   memo.set(file, false);
   const parts = file.split('/');
   const leaf = parts.pop();
-  if (new RegExp(`["/\\\\]${leaf.replace('.', '\\.')}"`).test(pathText)) return false;
+  if (named.has(file)) return false;
   const name = leaf === 'mod.rs' ? parts.pop() : leaf.slice(0, -3);
   if (name === undefined || ['lib', 'main', 'build'].includes(name)) return false;
   const dir = parts.join('/');
@@ -223,7 +239,7 @@ export function testOnlyModule(file, read, pathText = '', memo = new Map()) {
     declared = true;
     const production = productionText(source);
     if (production.includes(`${name}.rs`) || production.includes(`${name}/`)) return false;
-    if (declaration.test(production) && !testOnlyModule(candidate, read, pathText, memo)) return false;
+    if (declaration.test(production) && !testOnlyModule(candidate, read, named, memo)) return false;
   }
   memo.set(file, declared);
   return declared;
@@ -241,11 +257,25 @@ export function scanEchoRevision(echoRepository, revision) {
     if (!sources.has(file)) sources.set(file, run('show', `${revision}:${file}`));
     return sources.get(file);
   };
-  const pathText = tree.filter((file) => file.endsWith('.rs')).map(read)
-    .filter((source) => /\bpath\b|include!/.test(source)).map(productionText).join('\n');
-  const memo = new Map();
-  const files = tree.filter((file) => isProductionSource(file, (dir) => crateRoots.has(dir))
-    && !testOnlyModule(file, read, pathText, memo));
+  const byPath = (file) => isProductionSource(file, (dir) => crateRoots.has(dir));
+  const namers = tree.filter((file) => file.endsWith('.rs') && /\bpath\b|include!/.test(read(file) ?? ''));
+  // Only production code can pull a file into production, so `named` holds
+  // the targets of the production files that use `path` or `include!`. Being
+  // named can make more files production, so repeat until nothing changes.
+  let named = new Set();
+  let files;
+  for (;;) {
+    const memo = new Map();
+    const current = named;
+    // A target-directory file that production code pulls in by `#[path]` or
+    // `include!` is production too; `testOnlyModule` then leaves it unproven.
+    files = tree.filter((file) => (byPath(file) || current.has(file)) && !testOnlyModule(file, read, current, memo));
+    const scanned = new Set(files);
+    const next = new Set(namers.filter((file) => scanned.has(file))
+      .flatMap((file) => [...pathTargets(file, productionText(read(file)))]));
+    if (next.size === named.size && [...next].every((file) => named.has(file))) break;
+    named = next;
+  }
   const hits = [];
   for (const file of files) {
     for (const hit of forbiddenNames(read(file), file)) hits.push({ file, ...hit });

@@ -165,6 +165,21 @@ test('folder modules are skipped only when gated, transitively', () => {
   assert.deepEqual(hits.map((hit) => hit.file).sort(), ['crates/x/src/helper/loose_tests.rs', 'crates/x/src/tests/mod.rs']);
 });
 
+// #455 review round 2: a target-directory file pulled into production by
+// `#[path]` or `include!` is production.
+test('a tests/ file named by a production path attribute or include is scanned', () => {
+  const { echo, revision } = fixture({
+    'crates/x/Cargo.toml': '',
+    'crates/x/src/lib.rs': `${GENERIC}#[path = "../tests/fixtures/corpus.rs"]\nmod corpus;\nfn f() { include!("../examples/inc.rs"); }\n`,
+    'crates/x/tests/fixtures/corpus.rs': 'pub fn rope() {}\n',
+    'crates/x/examples/inc.rs': 'let _ = "rope";\n',
+    'crates/x/tests/other.rs': 'pub fn rope() {}\n',
+  });
+  const { files, hits } = scanEchoRevision(echo, revision);
+  assert.equal(files, 3);
+  assert.deepEqual(hits.map((hit) => hit.file).sort(), ['crates/x/examples/inc.rs', 'crates/x/tests/fixtures/corpus.rs']);
+});
+
 test('build scripts and xtask are scanned', () => {
   const { echo, revision } = fixture({
     'crates/x/build.rs': 'fn main() { let _ = "rope"; }\n',
