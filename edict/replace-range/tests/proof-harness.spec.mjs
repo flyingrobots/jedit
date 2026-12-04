@@ -275,7 +275,7 @@ test("freshly_compiled_package_must_execute_in_echo", { timeout: 120_000 }, asyn
   }
 });
 
-test("repeated_public_builds_preserve_core_and_package_bytes", { timeout: 300_000 }, async () => {
+test("repeated_public_builds_preserve_core_and_package_bytes", { timeout: 120_000 }, async () => {
   requireToolchainEnvironment();
   const subject = await fixture();
   try {
