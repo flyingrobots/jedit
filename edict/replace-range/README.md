@@ -105,7 +105,8 @@ flat-text source above. They are not yet part of the locked package chain.
   per expanded occurrence, or that lists an unused occurrence. It also
   refuses a row that is not named (#473): row 0 is the Head's, named by
   occurrence 0, and every later row must first be named by an edge row, in
-  arena order, so no listed row escapes validation. `checkStep`
+  arena order, so no listed row escapes validation (the decision is in
+  `docs/design/0159-edict-rope-representation.md`, *Edit schedule version 1*). `checkStep`
   then checks extents, line breaks, heights and balance on every expanded
   branch. Nothing outside the named rows is checked or searched for: a
   walk that needs a row the schedule did not expand is a closure fault

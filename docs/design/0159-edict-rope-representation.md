@@ -481,6 +481,30 @@ Generic capabilities the representation gate needs:
 | Byte primitives (`at`, `count`, `isUtf8`) | edict#266 |
 | Bounded effect-emitting loops lowered to Target IR | edict#267 |
 
+### Edit schedule version 1: row naming (#432, #473)
+
+Jim sends ReplaceRange a checked edit schedule; the intent reads no tree
+(`edict/replace-range/rope/src/Closure.edict` states the full validation
+scope). Since #473 the schedule's rows must also be named in order: row 0 is
+the Head's and occurrence 0 names it; every later row is first named by an
+edge row, in arena order. A schedule with a row no edge row names, or with
+rows named out of that order, is refused as `ClosureInsufficient` at
+`closure-validation`.
+
+Decision (#473, ruled without counsel; codex re-review queued): enforce this
+canonical order rather than validate every listed row independently. The
+version-1 contract already said every named row is validated, but the
+verification fold reached only rows edges name, so an unreferenced row
+escaped. Canonical order closes that with one comparison per edge row and a
+count check; a second fold over all rows would add a content-address pass per
+row. Both builders (`native/jedit-echo-host/src/rope/edit_schedule.rs`,
+`tests/support/replace-range-schema-2/edit-schedule.mts`) already emit this
+order, so no schedule they produce changes. A producer that emits a valid row
+set in another order is now refused; the schedule version stays 1 because the
+tightening only enforces what version 1 promised and no shipped producer
+depends on another order. The effect bound U rose by 1,210,291,657 units to
+51,739,957,024.
+
 ## File-Crossing Contract
 
 This section is the file-crossing gate. None of it is part of the
