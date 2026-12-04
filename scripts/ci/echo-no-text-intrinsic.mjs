@@ -257,10 +257,11 @@ export function manifestTargets(manifest, text) {
  * `include!`). Some parent module file must declare `mod <name>;`, no
  * parent's production text may mention `mod <name>` at all (an ungated or
  * inline declaration) or the file's name, and a parent that does not gate the
- * declaration must itself be test-only. Anything else is not proven, so the
+ * declaration must itself be test-only. `rootsIn(dir)` lists the Cargo
+ * target roots in `dir`, which are parents too. Anything else is not proven, so the
  * file is scanned.
  */
-export function testOnlyModule(file, read, pinned = () => false, memo = new Map()) {
+export function testOnlyModule(file, read, pinned = () => false, memo = new Map(), rootsIn = () => []) {
   if (!file.endsWith('.rs') || pinned(file)) return false;
   if (memo.has(file)) return memo.get(file);
   memo.set(file, false);
@@ -274,6 +275,9 @@ export function testOnlyModule(file, read, pinned = () => false, memo = new Map(
   const join = (...segments) => segments.filter(Boolean).join('/');
   const parents = [join(dir, 'lib.rs'), join(dir, 'main.rs'), join(dir, 'mod.rs')];
   if (last !== undefined) parents.push(join(up, `${last}.rs`));
+  // A custom Cargo target root (`[[bin]] path = "src/worker.rs"`) loads its
+  // modules from its own directory, like `lib.rs`.
+  parents.push(...rootsIn(dir));
   const declaration = new RegExp(`(^|[^A-Za-z0-9_])mod\\s+${name}\\s*;`);
   const mention = new RegExp(`(^|[^A-Za-z0-9_])mod\\s+${name}(?![A-Za-z0-9_])`);
   let declared = false;
@@ -282,7 +286,7 @@ export function testOnlyModule(file, read, pinned = () => false, memo = new Map(
     if (source === null || !mention.test(source)) continue;
     const production = productionText(source);
     if (production.includes(`${name}.rs`) || production.includes(`${name}/`)) return false;
-    if (mention.test(production) && !testOnlyModule(candidate, read, pinned, memo)) return false;
+    if (mention.test(production) && !testOnlyModule(candidate, read, pinned, memo, rootsIn)) return false;
     if (declaration.test(source)) declared = true;
   }
   memo.set(file, declared);
@@ -327,6 +331,7 @@ export function scanEchoRevision(echoRepository, revision) {
   // what the scanned files pull in. A crate whose scanned text pulls in a file
   // by an expression the scan cannot resolve is `opaque`: all of its Rust files
   // are scanned. Each round can only add, so this reaches a fixed point.
+  const rootsIn = (dir) => [...targets].filter((file) => path.posix.dirname(file) === (dir || '.'));
   let named = new Set();
   let opaque = new Set();
   let files;
@@ -336,7 +341,7 @@ export function scanEchoRevision(echoRepository, revision) {
     const pinned = (file) => targets.has(file) || currentNamed.has(file) || /(^|\/)src\/bin\//.test(file)
       || currentOpaque.has(crateOf(file));
     files = tree.filter((file) => (byPath(file) || currentNamed.has(file) || (file.endsWith('.rs') && currentOpaque.has(crateOf(file))))
-      && !testOnlyModule(file, read, pinned, memo));
+      && !testOnlyModule(file, read, pinned, memo, rootsIn));
     const nextNamed = new Set();
     const nextOpaque = new Set();
     for (const file of files) {

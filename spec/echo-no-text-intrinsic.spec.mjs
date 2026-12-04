@@ -261,6 +261,19 @@ test('a Rust file whose name is not an identifier does not crash the scan', () =
   assert.deepEqual(ropeHits({ 'crates/x/src/lib.rs': GENERIC, 'crates/x/src/[.rs': ROPE }), ['crates/x/src/[.rs']);
 });
 
+// #455 review round 5 (Codex on a8f57c3).
+test('a module a custom binary root loads is production', () => {
+  assert.deepEqual(ropeHits({
+    'crates/x/Cargo.toml': '[[bin]]\nname = "worker"\npath = "src/worker.rs"\n',
+    'crates/x/src/lib.rs': `${GENERIC}#[cfg(test)]\nmod engine;\n`,
+    'crates/x/src/worker.rs': 'mod engine;\nfn main() {}\n', 'crates/x/src/engine.rs': ROPE,
+  }), ['crates/x/src/engine.rs']);
+  assert.deepEqual(ropeHits({
+    'crates/x/src/lib.rs': `${GENERIC}#[cfg(test)]\nmod engine;\n`,
+    'crates/x/src/bin/w.rs': '#[path = "../engine.rs"]\nmod engine;\nfn main() {}\n', 'crates/x/src/engine.rs': ROPE,
+  }), ['crates/x/src/engine.rs']);
+});
+
 test('build scripts and xtask are scanned', () => {
   const { echo, revision } = fixture({
     'crates/x/build.rs': 'fn main() { let _ = "rope"; }\n',
