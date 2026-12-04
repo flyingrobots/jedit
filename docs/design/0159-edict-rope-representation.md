@@ -904,9 +904,13 @@ jedit CI by `scripts/ci/echo-no-text-intrinsic.mjs` (job `echo / no text
 intrinsic`). It reads every Echo commit that a jedit `Cargo.lock` or the
 replace-range toolchain lock pins, so a repin cannot skip it. A name in a
 comment or a `#[cfg(test)]` item is not production code; a name in a string
-literal is, because an intrinsic is named by a string. The check is lexical:
-it proves the names are absent, not that no code computes rope structure
-under another name. It complements, and does not replace, the package
+literal is, because an intrinsic is named by a string. "Production sources"
+means the path-filtered set: `crates/*/src/**.rs` and `packages/*/src/**`,
+minus test-named paths (`tests/`, `tests.rs`, `*_test(s).rs`, `*.spec|test.*`
+and the like). Files outside that set, such as `build.rs`, `xtask/` or a
+test-named file loaded by an ungated `mod`, are not scanned. The check is
+lexical: it shows the names are absent from the scanned sources, not that no
+code computes rope structure under another name. It complements, and does not replace, the package
 evidence that the edit runs as an authored package.
 
 ### Executable fixtures and counterpart decisions
