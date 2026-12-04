@@ -168,10 +168,19 @@ flat-text source above. They are not yet part of the locked package chain.
 and the effect bindings for `echo.dpo@2`: node-atom and outgoing-edge reads,
 and node and edge ensures and replaces. The graph schema and footprint law
 come from the #404 fixture profile's type ids. The profile, Target IR and
-intrinsic catalog pins in `rope/echo-dpo-2-profile.json` are copied from Echo
-PR #990 at `aa2b5816`, so they change when that PR lands. Its budget is a
-v1-schedule reference ceiling, not the envelope: the envelope budget will be
-measured under v2 once amblicit#330 lands. The closure-read binding is not yet in the lawpack. `rope/vendor/jedit-text-2/` is the public
+intrinsic catalog pins in `rope/echo-dpo-2-profile.json` are Echo
+`2801f9d9`'s `echo.dpo@2` profile and its `/v3` intrinsic catalog, and
+`rope/edict.application.json` builds under `edict.core-cost/v2` (#465).
+Its budget is Echo's authored-effect ceilings, 2^29 steps and 256 MiB of
+allocation (`EFFECT_STEP_CEILING_V1`, `EFFECT_ALLOCATION_CEILING_V1`,
+echo#1123), in both the adapter budget and the Echo configuration. The
+budget is the ceilings rather than the measured bound, so a source change
+that stays under them needs no relock. `tests/rope-static-bound.mjs` builds
+the committed application with the pinned compiler, reads the whole-program
+static bound (62,392,118 steps and 139,937,694 allocated bytes at Ambyte
+`bdf320bb`), and requires bound ≤ budget ≤ ceilings; it also requires the
+committed application to compile. CI runs it after the vendor rebuild.
+The closure-read binding is not yet in the lawpack. `rope/vendor/jedit-text-2/` is the public
 compiler's lawpack build output.
 
 The adapter's effects carry the C019 key templates of the amblicit#439
@@ -274,6 +283,8 @@ check under the v1 schedule: 2,236,089,839,033 static steps and
 Echo's effect-program configuration also caps `maxAllocatedBytes` at
 16 MiB. The v2 figure the amblicit#330 agent measured for these modules,
 26.5 MB, is above that cap.
+These are historical figures; under v2 at the current pins see the static
+bound above.
 
 None of these modules has executed yet.
 

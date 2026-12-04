@@ -14,12 +14,14 @@ const FIXTURES = path.join(ROOT, '..', '..', 'contracts', 'jedit', 'acceptance',
 const LAWPACK = 'jedit.text@2';
 const ADDRESSING = Object.freeze({ content: 0, mutable: 1 });
 const ID = 'Bytes<exact=32>';
-// Echo's effect-program configuration admits at most 16 MiB of allocation.
-const EFFECT_ALLOCATION_CEILING = 16777216;
+// Echo's authored-effect ceilings (warp-core EFFECT_ALLOCATION_CEILING_V1 and
+// EFFECT_STEP_CEILING_V1, echo#1123). The budget is the ceilings, not the measured
+// bound, so a source change under them needs no relock; tests/rope-static-bound.mjs
+// holds the bound under them.
+const EFFECT_ALLOCATION_CEILING = 268435456;
+const EFFECT_STEP_CEILING = 536870912;
 // Echo's footprint-law ceiling on resolved writes per operation.
 const EFFECT_WRITE_CEILING = 256;
-// A reference step ceiling, exact in JSON; the envelope budget is measured under v2.
-const REFERENCE_STEPS = Number.MAX_SAFE_INTEGER;
 
 /** The v1 envelope. Fold and list bounds in src/rope are literals equal to these. */
 export const envelope = Object.freeze({
@@ -234,9 +236,9 @@ export function ropeLawpack({ closure = true, keys = true, outputDirectory = 've
           budgetObligation: coordinate('replaceRangeBudget'), targetConfiguration: { local: 'echo-config' },
         } },
         effectImplementations: implementations,
-        // A v1-schedule reference ceiling only; the envelope budget is measured under v2 (amblicit#330).
+        // Measured under edict.core-cost/v2 (amblicit#330); the bound is under it (#465).
         budgets: { [coordinate('replaceRangeBudget')]: {
-          maxSteps: REFERENCE_STEPS, maxAllocatedBytes: EFFECT_ALLOCATION_CEILING, maxOutputBytes: 1048576,
+          maxSteps: EFFECT_STEP_CEILING, maxAllocatedBytes: EFFECT_ALLOCATION_CEILING, maxOutputBytes: 1048576,
         } },
       }],
       verifier: { class: 'declarative', ruleset: { local: 'verifier-rules' } },
@@ -254,7 +256,7 @@ export function ropeLawpack({ closure = true, keys = true, outputDirectory = 've
                 maxClosureDepth: envelope.maxTreeHeight + 1, closureSelector: 'select' }
               : { maxEdgeScans: 64, maxClosureNodes: 0, maxClosureDepth: 0 },
             maxInputBytes: 65536, maxResultBytes: 4096, maxAllocatedBytes: EFFECT_ALLOCATION_CEILING,
-            budgetCeiling: { steps: REFERENCE_STEPS, readBytes: 4194304, writeBytes: 4194304 },
+            budgetCeiling: { steps: EFFECT_STEP_CEILING, readBytes: 4194304, writeBytes: 4194304 },
             authorityProfile: 'jedit.text.authority/v2',
           } },
         { name: 'verifier-rules', coordinate: 'jedit.text.verifier-rules/v2', output: 'verifier-rules.cbor',

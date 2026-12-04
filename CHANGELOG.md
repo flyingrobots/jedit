@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- The rope ReplaceRange lawpack (`jedit.text@2`) now declares Echo's
+  authored-effect ceilings as its budget, 2^29 steps and 256 MiB, where it
+  declared 16 MiB (below its own 139,937,694-byte static bound) and
+  2^53 - 1 steps (above Echo's step ceiling) (#465). The rope lawpack and
+  application are re-pinned to Echo `2801f9d9`'s `echo.dpo@2` profile and
+  `/v3` intrinsic catalog under `edict.core-cost/v2`, so the shipped lawpack
+  builds as committed, with no harness rewrite. `tests/rope-static-bound.mjs`
+  builds it with the pinned compiler and requires static bound ≤ declared
+  budget ≤ Echo ceilings; CI runs it with the vendor rebuild, and
+  `rope-static-bound.spec.mjs` covers the comparison. The vendor outputs and
+  pinned sources are regenerated; the toolchain lock, build lock and source
+  closure move with `ci.yml` and `package.json`.
+
 - ReplaceRange through Echo's Tick (#436):
   `native/jedit-echo-host/tests/replace_range_tick.rs` seeds a schema-2 rope
   in Echo's graph store, builds the schedule with `rope::edit_schedule`,
