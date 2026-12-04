@@ -126,7 +126,8 @@ export class RopeReader {
 
   /**
    * Reads every schema edge type from a node and checks each count against `allowed`. Every type is read before
-   * any count is checked. Identity is then computed over this complete set, as ContentAddressV1 requires.
+   * any count is checked. Used for the Head, whose identity is then computed over this complete set; rope rows
+   * use `readEdges`, `stated` and `checkCounts` (jedit#461).
    */
   edgeSet(id: Uint8Array, allowed: ReadonlyMap<EdgeKind, readonly [number, number]>,
     readTargets = false): Map<EdgeKind, EdgeRecord[]> {

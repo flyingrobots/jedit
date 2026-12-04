@@ -374,7 +374,32 @@ Anything outside the envelope, including a published edit that would exceed
 partial publication. The schema-2 additions that insert more than 4,201
 bytes (`equal-content-new-leaves`, `constructor-8193-bytes`,
 `constructor-8194-bytes`) now expect that refusal at the envelope check. The
-retained 40 rows are unchanged. Taller trees and large files remain open
+retained 40 rows are unchanged.
+
+**Input-decode boundary (#462 ruling, 2026-12-04, without counsel; codex
+re-review queued).** The executable operation carries the replacement limit in
+its input type: `type Replacement = Bytes<max=4201>` in
+`rope/src/Build.edict`. Echo decodes the invocation input before any program
+code runs, so a replacement above 4,201 bytes is refused there as
+`BoundedRead(Evaluation(InvalidInput))`, with nothing read past the input and
+nothing written. That refusal is the envelope's executable boundary, earlier
+than the authored check order, like Echo admission; it is not a separate
+failure class. The fixtures keep the specified outcome
+(`ResourceLimitExceeded` at `envelope`), which is what the specification model
+and any program that decodes larger inputs must report. The Tick row runner
+accepts the decode refusal in its place for exactly those rows: a
+`ResourceLimitExceeded`/`envelope` row whose replacement exceeds the type's
+bound. Consequence: an over-envelope replacement is refused at decode ahead
+of every check before `envelope` (Buffer presence and decode, basis, range
+order, replacement validity), so a stale basis or non-UTF-8 bytes are not
+reported; the precedence order below applies to inputs that decode.
+`an_over_envelope_replacement_on_a_stale_basis_refuses_at_input_decode`
+runs that case through the Tick.
+
+Rejected: widen the input type so the program decodes larger replacements and
+refuses them itself. It needs a lawpack publication and a repin, and it raises
+the decoded-input bound, and with it the static bound `U`, of every edit only
+to refuse more of them (echo#1123). Taller trees and large files remain open
 work (#382). This envelope does not support GiB-scale files.
 
 ### Flat cut bound (#296)
@@ -947,7 +972,8 @@ envelope: at most the Buffer plus `text.maxClosureNodes` nodes, at a closure
 depth of at most `text.maxTreeHeight` plus the Head. Exact equality would
 fail a correct program, and an unbounded superset would hide over-reading.
 
-Obstructed rows are decided by the first failing check in this order: Buffer
+Obstructed rows whose input decodes are decided by the first failing check
+in this order: Buffer
 presence, Buffer decode, basis, range order, replacement validity, envelope,
 Head decode, range bounds against the Head's claimed length, closure
 validation, character boundaries, no-op, counters. Closure validation covers
@@ -1058,9 +1084,12 @@ to `counterpart`. The original expectation was "`ArithmeticOverflow` at
   `lineBreaks + 1` at `u64::MAX`, where the new root holds exactly
   `u64::MAX` line breaks: in the authored source through Echo's Tick
   (`the_head_line_count_counter_overflows_at_u64_max`, on the
-  `new-head-line-count-overflow` fixture) and in the independent reader
-  (`tests/replace-range-schema-2-builder.spec.mjs`). Both require
-  `ArithmeticOverflow` at `counters`.
+  `new-head-line-count-overflow` fixture) and in the specification model's
+  counters check (`replace-range-model.mts`, tested in
+  `tests/replace-range-schema-2-builder.spec.mjs`). Both require
+  `ArithmeticOverflow` at `counters`. The rope reader (`rope-reader.mts`)
+  performs no head line-count addition; it rejects the retained fixture's
+  Branch as `MalformedRope` at `closure-validation`.
 - The direct test reaches the counter only through an inconsistent subtree
   the edit never visits: its sibling claims `u64::MAX - 1` line breaks over
   leaves with none, and closure validation checks only the nodes on the
@@ -1133,7 +1162,11 @@ specification model change. The model computes identity over the stated
 edge set before it checks edge counts; the five rows expect
 `ContentIdentityMismatch` at `closure-validation` and cite this decision.
 The obligation still holds: a non-rope edge set is refused at closure
-validation and writes nothing.
+validation and writes nothing. That rests on Echo admission, which hashes
+the complete edge set. The program sees only the statement, so a node whose
+id covered only one left and one right edge, with an extra edge stored
+beside them, would pass it; admission makes that node unreachable, and the
+specification model would refuse it as `MalformedRope`.
 
 Rejected: carry each row's complete outgoing edge set in the schedule so the
 program can report `MalformedRope`. It changes the schedule format, the
@@ -1143,8 +1176,9 @@ make unreachable for ropes Jim writes.
 
 The row runner now also runs every addition through the Tick
 (`every_addition_discharges_through_tick_once`). Three over-envelope rows
-refuse at input decode instead of at `envelope`; they are registered gaps
-until #462 rules on them.
+refuse at input decode instead of at `envelope`; under the #462 ruling (see
+*Input-decode boundary*) that is their executable boundary, and all 27
+additions discharge with an empty gap register.
 
 #### The deciding check in the refusal payload (#460)
 

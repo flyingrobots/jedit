@@ -2,6 +2,45 @@
 
 ## Unreleased
 
+- The three over-envelope additions (`equal-content-new-leaves`,
+  `constructor-8193-bytes`, `constructor-8194-bytes`) now discharge through
+  Echo's Tick and leave the gap register (#462). Ruling: the `Replacement`
+  input type's `Bytes<max=4201>` is the v1 envelope's replacement limit, so
+  Echo refusing the input at decode (`BoundedRead(Evaluation(InvalidInput))`,
+  nothing written) is that envelope's executable boundary. The fixtures keep
+  their specified `ResourceLimitExceeded` at `envelope`; the row runner
+  expects the decode refusal only for a `ResourceLimitExceeded`/`envelope`
+  row whose replacement exceeds the type's bound, and checks that bound
+  against `Build.edict`. No lawpack, package or pin changes. DL-0159 records
+  the ruling.
+
+- CI runs the `native/jedit-echo-host` Rust tests on every pull request in a
+  new `echo / jedit-echo-host tests` job, required through the `check`
+  aggregate (#469). The ReplaceRange charge pins, schema-2 rows and negative
+  cases no longer run only locally. The bounded-read wiring check and the
+  proof harness pin the new job; the toolchain lock, build lock and Edict
+  source-closure digest move with `ci.yml`.
+
+- The rope ReplaceRange lawpack (`jedit.text@2`) now declares Echo's
+  authored-effect ceilings as its budget, 2^29 steps and 256 MiB, where it
+  declared 16 MiB (below its own 139,937,694-byte static bound) and
+  2^53 - 1 steps (above Echo's step ceiling) (#465). The rope lawpack and
+  application are re-pinned to Echo `2801f9d9`'s `echo.dpo@2` profile and
+  `/v3` intrinsic catalog under `edict.core-cost/v2`, so the shipped lawpack
+  builds as committed, with no harness rewrite. `tests/rope-static-bound.mjs`
+  builds it with the pinned compiler and requires static bound ≤ declared
+  budget ≤ Echo ceilings; CI runs it with the vendor rebuild, and
+  `rope-static-bound.spec.mjs` covers the comparison. The vendor outputs and
+  pinned sources are regenerated; the toolchain lock, build lock and source
+  closure move with `ci.yml` and `package.json`.
+
+- ReplaceRange charges are asserted (#458): `replace_range_tick.rs` now fails
+  unless every cold, warm, reference and recovery receipt records its exact
+  pinned charge (one-leaf 4,258,795, boundary 54,844,303, warm small
+  4,264,102, warm large 24,583,429) and stays at most the package's declared
+  bound U = 50,516,401,070. The bounded-read README names the current Echo
+  pin `2801f9d9` for the low-U mutation lock.
+
 - The five structural-edge additions now expect `ContentIdentityMismatch` at
   `closure-validation` (#461). Under schedule v1 the program authenticates
   each row over the edge set the schedule states, so a lawfully addressed
@@ -9,6 +48,11 @@
   specification model now does the same. The row runner also runs all 27
   additions through Echo's Tick; three over-envelope rows are registered
   gaps until #462.
+
+- The proof harness's `repeated_public_builds_preserve_core_and_package_bytes`
+  runs two full public builds, about 70 s each on the CI runner, so its
+  timeout is now 300 s instead of 120 s (#466). Its assertions are unchanged.
+  The build lock and Edict source-closure digest move with the spec.
 
 - The schema-2 row runner runs all 40 retained oracle rows through Echo's
   Tick at Echo main `2801f9d9`, Ambyte `bdf320bb` and package `b8315f0c`
@@ -20,8 +64,10 @@
   (#451); `malformed-buffer` gives `FactMalformed` since echo#1286 (#452).
   `head-line-count-overflow` is now a DL-0159 counterpart: the shape check
   decides its fixture as `MalformedRope`, and direct tests of the checked
-  line count at `u64::MAX` require `ArithmeticOverflow` at `counters` in the
-  authored source and the independent reader (#453). Obstructed rows are
+  new head's line count at `u64::MAX` require `ArithmeticOverflow` at
+  `counters` in the authored source and the specification model
+  (`replace-range-model.mts`); the rope reader itself rejects the retained
+  fixture as `MalformedRope` (#453). Obstructed rows are
   checked against their rejecting boundary's stage through a frame read set;
   naming every check is #460 (#454). New negative gates
   (`tests/replace_range_negative.rs`) refuse handwritten and re-encoded

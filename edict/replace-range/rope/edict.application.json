@@ -13,6 +13,7 @@
     "src/Codec.edict",
     "src/Octets.edict"
   ],
+  "coreCostSchedule": "edict.core-cost/v2",
   "lawpacks": [
     {
       "manifest": "vendor/jedit-text-2/manifest.cbor",
@@ -25,7 +26,7 @@
     "profile": "echo.dpo@2",
     "providerPackage": ".build/echo-provider",
     "pureIntrinsics": {
-      "catalog": "generated/resources/resource.target-intrinsics-2.cbor",
+      "catalog": "generated/resources/resource.target-intrinsics-3.cbor",
       "required": [
         {
           "coordinate": "echo.dpo@2.contentAddress",

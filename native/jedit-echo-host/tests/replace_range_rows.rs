@@ -38,6 +38,7 @@
 
 include!("support/replace_range_tick_harness.rs");
 include!("support/replace_range_tick_proof.rs");
+include!("support/replace_range_boundary.rs");
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -70,7 +71,8 @@ fn snapshot(store: &GraphStore) -> Snapshot {
 }
 
 /// The write set the store difference shows: new nodes; nodes whose atom is
-/// new or changed; edges that are new or retargeted.
+/// new or changed; edges that are new or retargeted. A removed basis node or
+/// edge, or a basis node whose type changed, is a problem.
 fn written(
     before: &Snapshot,
     after: &Snapshot,
@@ -89,6 +91,13 @@ fn written(
         .filter(|id| !after.edges.contains_key(*id))
     {
         problems.push(format!("basis edge {} removed", hex::encode(id)));
+    }
+    for (id, (ty, _)) in &before.nodes {
+        if let Some((now, _)) = after.nodes.get(id) {
+            if now != ty {
+                problems.push(format!("basis node {} changed type", hex::encode(id)));
+            }
+        }
     }
     let nodes = after
         .nodes
@@ -272,11 +281,30 @@ fn committed(case: &Case, run: &Run, basis: &Snapshot, after: &Snapshot) -> Vec<
 }
 
 /// The reasons an obstructed row's consequence differs from its expectation.
-fn obstructed(case: &Case, run: &Run, basis: &Snapshot, after: &Snapshot) -> Vec<String> {
+fn obstructed(
+    case: &Case,
+    edit: &Edit,
+    run: &Run,
+    basis: &Snapshot,
+    after: &Snapshot,
+) -> Vec<String> {
     let expected = &case.case["expected"];
     let outcome = expected["typedOutcome"].as_str().unwrap();
     let mut gaps = Vec::new();
     match &run.outcome {
+        Some(EchoOperationActionOutcomeV1::Effect(result))
+            if refused_at_input_decode(case, edit) =>
+        {
+            match result.arm() {
+                warp_core::EchoOperationEffectArmV1::EvaluationRefused(refusal)
+                    if refusal.stage()
+                        == warp_core::EchoOperationEffectEvaluationStageV1::Evaluation
+                        && refusal.detail() == INPUT_DECODE_REFUSAL => {}
+                arm => gaps.push(format!(
+                    "an over-envelope replacement is not refused at input decode: {arm:?}"
+                )),
+            }
+        }
         Some(EchoOperationActionOutcomeV1::Effect(result)) => match result.arm() {
             warp_core::EchoOperationEffectArmV1::EvaluationRefused(refusal)
                 if refusal.stage()
@@ -300,6 +328,27 @@ fn obstructed(case: &Case, run: &Run, basis: &Snapshot, after: &Snapshot) -> Vec
         gaps.push("the state root moved".to_owned());
     }
     gaps
+}
+
+/// The `Replacement` input type's bound, `Bytes<max=4201>` in
+/// `edict/replace-range/rope/src/Build.edict`: the v1 envelope's
+/// replacement limit, expressed in the operation's input type.
+const MAX_REPLACEMENT_BYTES: usize = 4201;
+
+/// Echo's refusal of an invocation input that does not decode as the
+/// operation's input type. No program code runs and nothing is written.
+const INPUT_DECODE_REFUSAL: &str = "BoundedRead(Evaluation(InvalidInput))";
+
+/// DL-0159 (jedit#462 ruling): a row whose specified refusal is
+/// `ResourceLimitExceeded` at `envelope` because its replacement exceeds the
+/// input type's bound is refused earlier, at Echo's input decode. That is the
+/// executable boundary of the same envelope, ahead of the authored check
+/// order, like Echo admission. Any other row keeps its authored refusal.
+fn refused_at_input_decode(case: &Case, edit: &Edit) -> bool {
+    let expected = &case.case["expected"];
+    expected["typedOutcome"] == "ResourceLimitExceeded"
+        && expected["decidingCheck"] == "envelope"
+        && edit.replacement.len() > MAX_REPLACEMENT_BYTES
 }
 
 /// The typed outcome an evaluation refusal names: the `text.` reason kind
@@ -351,7 +400,7 @@ fn row_with(name: &str, change: impl FnOnce(&mut Edit)) -> Vec<String> {
     let mut gaps = if case.case["expected"]["posture"] == "committed" {
         committed(&case, &run, &basis, &after)
     } else {
-        obstructed(&case, &run, &basis, &after)
+        obstructed(&case, &edit, &run, &basis, &after)
     };
     gaps.extend(restart(&case, dir.path(), run, &after));
     gaps
@@ -391,6 +440,7 @@ fn run_register(entries: &[Value], register: &[(&str, &str)], label: &str) -> Ve
             _ => unexpected.push(format!("{name}: {}", gaps.join("; "))),
         }
     }
+    assert!(ran > 0, "JIM_ROWS_ONLY={only:?} selects no retained row");
     println!(
         "ROWS {label} passing {passing}/{ran}; registered gaps {}",
         ran - passing
@@ -412,13 +462,50 @@ fn every_retained_row_discharges_through_tick_once() {
 
 /// Additions whose consequence does not discharge today; same rules as
 /// [`GAPS`].
-/// The over-envelope rows refuse at input decode, because the input type
-/// bounds the replacement at 4,201 bytes (jedit#462).
-const ADDITION_GAPS: &[(&str, &str)] = &[
-    ("equal-content-new-leaves", "InvalidInput"),
-    ("constructor-8193-bytes", "InvalidInput"),
-    ("constructor-8194-bytes", "InvalidInput"),
-];
+const ADDITION_GAPS: &[(&str, &str)] = &[];
+
+/// The decode boundary precedes the authored check order: an over-envelope
+/// replacement against a stale basis is still refused at input decode, not
+/// as `BasisNotCanonical` (DL-0159, Input-decode boundary).
+#[test]
+fn an_over_envelope_replacement_on_a_stale_basis_refuses_at_input_decode() {
+    let gaps = row_with("constructor-8193-bytes", |edit| {
+        edit.basis_head = NodeId([0x55; 32]);
+    });
+    assert!(gaps.is_empty(), "{gaps:#?}");
+}
+
+/// The runner's replacement bound matches the authored source's input type.
+/// It reads `Build.edict`, not the pinned lawpack Echo enforces; a source
+/// change without a republish fails here, which is the safe direction.
+#[test]
+fn the_decode_boundary_is_the_authored_replacement_type() {
+    let build = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../edict/replace-range/rope/src/Build.edict"
+    ));
+    let declared = format!("type Replacement = Bytes<max={MAX_REPLACEMENT_BYTES}>;");
+    assert!(
+        build.lines().any(|line| line.trim() == declared),
+        "Build.edict no longer declares {declared}"
+    );
+}
+
+/// Calibration of the selection rule: only a `ResourceLimitExceeded` row at
+/// `envelope` whose replacement exceeds the bound expects the decode
+/// refusal; the same row at the bound, and any other obstruction, still
+/// needs its authored typed outcome.
+#[test]
+fn an_over_envelope_row_refuses_at_input_decode_only() {
+    let over = case("constructor-8193-bytes");
+    let edit = over.edit();
+    assert!(refused_at_input_decode(&over, &edit));
+    let mut short = over.edit();
+    short.replacement.truncate(MAX_REPLACEMENT_BYTES);
+    assert!(!refused_at_input_decode(&over, &short));
+    let stale = case("stale-basis");
+    assert!(!refused_at_input_decode(&stale, &stale.edit()));
+}
 
 /// Every schema-2 addition runs through the same Tick checks as the retained
 /// rows, so an addition's typed outcome cannot drift from the program
@@ -503,114 +590,6 @@ fn an_obstructed_row_refuses_another_typed_outcome() {
             .any(|gap| gap.contains("does not name RangeOrderInvalid")),
         "{gaps:#?}"
     );
-}
-
-// The rejecting boundary (jedit#454). The refusal receipt names the typed
-// outcome only, and the program reads the rope from its input, so Echo's
-// read footprint can tell one boundary apart: whether evaluation stopped
-// before it read the basis Head. This is conformance evidence from a frame
-// with the Tick's own aperture, edge types, budget and limits, tied to the
-// Tick by the same refusal; it does not name checks that share the stage.
-
-/// Checks that decide before the Head is read (`outcomes.mts` CHECK_ORDER).
-const BEFORE_HEAD: &[&str] = &[
-    "buffer-presence",
-    "buffer-decode",
-    "basis",
-    "range-order",
-    "replacement",
-    "envelope",
-];
-
-/// Evaluates the row's edit in a frame with the Tick's parameters and
-/// returns the refusal and the nodes the program read.
-fn frame_reads(case: &Case) -> (String, BTreeSet<Hash>) {
-    let mut proof = open(case, None, false);
-    let d = declared();
-    let absent = case.ty("nodeTypes", "Buffer");
-    let policy =
-        EchoOperationAdmissionPolicy::exact(d.identity, &d.coordinate, d.authority, d.budget)
-            .with_effect_host_policy(EchoOperationEffectHostPolicyV1::new(
-                MAX_RANGE_EDGES,
-                absent,
-                limits(),
-            ));
-    let admitted = proof
-        .host
-        .admit_echo_operation_package(&policy, PACKAGE.to_vec())
-        .unwrap();
-    let installed = proof
-        .host
-        .install_admitted_echo_operation_package(admitted)
-        .unwrap();
-    let program = installed.program().as_effect_program().unwrap().clone();
-    let input = case.input(
-        &format!("{}/boundary", case.name),
-        &case.store(),
-        &case.edit(),
-    );
-    let keys = warp_core::edict_effects::EffectKeyDeclaration::from_canonical_bytes(
-        program.effect_profile().unwrap().declaration_bytes(),
-    )
-    .unwrap()
-    .select(&input)
-    .unwrap();
-    let parent = proof
-        .host
-        .echo_operation_evaluation_basis_v1(proof.head, Proof::application(&input))
-        .unwrap();
-    let mut frame = proof
-        .host
-        .effect_evaluation_frame_v1(
-            parent,
-            &keys.range_edge_types(),
-            MAX_RANGE_EDGES,
-            d.budget,
-            limits(),
-        )
-        .unwrap()
-        .with_footprint_law(program.footprint_law().clone())
-        .unwrap();
-    let refusal = match frame.evaluate_effect(&program, &input, &keys.node_aperture(absent)) {
-        Ok(_) => "committed".to_owned(),
-        Err(error) => format!("{error:?}"),
-    };
-    let image = frame.into_read_set_image(16 << 20).unwrap();
-    let view = warp_core::edict_effects::EffectReadSetView::parse(image.as_bytes()).unwrap();
-    let nodes = view
-        .rows()
-        .iter()
-        .filter(|row| row.slot.class == 0)
-        .map(|row| row.slot.local_id)
-        .collect();
-    (refusal, nodes)
-}
-
-/// The reasons the program's reads disagree with `deciding` as the row's
-/// rejecting boundary.
-fn boundary_gaps(name: &str, deciding: &str) -> Vec<String> {
-    let case = case(name);
-    let expected = &case.case["expected"];
-    let (refusal, nodes) = frame_reads(&case);
-    let mut gaps = Vec::new();
-    if typed_outcome(&refusal).as_deref() != expected["typedOutcome"].as_str() {
-        gaps.push(format!("frame refusal {refusal}"));
-    }
-    let head = id(&case.case["invocation"]["basisHeadId"]);
-    let recorded = ids(&expected["readSet"]["nodes"]);
-    if !nodes.is_subset(&recorded) {
-        gaps.push("the program read a node outside the recorded read set".to_owned());
-    }
-    match (BEFORE_HEAD.contains(&deciding), nodes.contains(&head)) {
-        (true, true) => gaps.push(format!(
-            "{deciding} decides before the Head, but it was read"
-        )),
-        (false, false) => gaps.push(format!(
-            "{deciding} decides after the Head, but it was not read"
-        )),
-        _ => {}
-    }
-    gaps
 }
 
 #[test]
@@ -729,5 +708,25 @@ fn every_obstructed_row_names_its_deciding_check() {
     assert!(
         wrong.is_empty(),
         "rows whose payload does not name the deciding check: {wrong:#?}"
+    );
+}
+
+// Calibration: an existing node whose type changes is a store problem, even
+// with its atom unchanged.
+#[test]
+fn a_changed_node_type_is_a_problem() {
+    let case = case("middle-ascii-insert");
+    let before = snapshot(&case.store());
+    let mut after = before.clone();
+    let (id, entry) = after.nodes.iter_mut().next().unwrap();
+    entry.0 = [0xee; 32];
+    let id = *id;
+    let (_, atoms, _, problems) = written(&before, &after);
+    assert!(!atoms.contains(&id), "the atom is unchanged");
+    assert!(
+        problems
+            .iter()
+            .any(|problem| problem.contains("changed type")),
+        "{problems:#?}"
     );
 }

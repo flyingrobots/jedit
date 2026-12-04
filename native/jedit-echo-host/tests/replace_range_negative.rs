@@ -173,7 +173,19 @@ fn input_carrying_caller_effects_is_refused_by_the_program() {
     let forged = encode(&V::Map(fields)).unwrap();
     let invocation = proof.invocation(&forged);
     let outcome = submit_raw(&mut proof, &case, invocation);
-    not_committed(outcome.as_ref());
+    // The envelope accepts the Action; the program itself must refuse it
+    // during evaluation, not some earlier stage or no stage at all.
+    let Some(EchoOperationActionOutcomeV1::Effect(result)) = &outcome else {
+        panic!("the Action is evaluated and refused: {outcome:?}");
+    };
+    let warp_core::EchoOperationEffectArmV1::EvaluationRefused(refusal) = result.arm() else {
+        panic!("the program refuses the input: {:?}", result.arm());
+    };
+    assert_eq!(
+        refusal.stage(),
+        warp_core::EchoOperationEffectEvaluationStageV1::Evaluation,
+        "refused by the program: {refusal:?}"
+    );
     assert!(
         proof.store().node(&NodeId([0xab; 32])).is_none(),
         "the caller's node does not exist"
@@ -190,12 +202,21 @@ fn without_the_package_no_fallback_commits_the_edit() {
     not_committed(outcome.as_ref());
 }
 
-/// The sources the authored path compiles: this harness, the row runner and
+/// The sources the authored path compiles: the shared harness, proof and
+/// boundary helpers, the row runner and
 /// Jim's edit-schedule builder.
 const AUTHORED_PATH: &[(&str, &str)] = &[
     (
         "tests/support/replace_range_tick_harness.rs",
         include_str!("support/replace_range_tick_harness.rs"),
+    ),
+    (
+        "tests/support/replace_range_tick_proof.rs",
+        include_str!("support/replace_range_tick_proof.rs"),
+    ),
+    (
+        "tests/support/replace_range_boundary.rs",
+        include_str!("support/replace_range_boundary.rs"),
     ),
     (
         "tests/replace_range_rows.rs",

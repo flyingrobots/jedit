@@ -1,6 +1,6 @@
 package jedit.text.identity@1;
 
-use target echo.dpo@2 digest "sha256:7cadb97e7e2d3f586f3e16ebfe5b357346a33a4e27f3beeb63f0b8889835cc50" as echo;
+use target echo.dpo@2 digest "sha256:4e60b1297d4d5e38bb9029d225a7074c9e0a7932792cb8644276cdf7ceeb173c" as echo;
 
 // Schema-2 type identities and ContentAddressV1 ids for the text facts.
 // Every id is computed by Echo's generic identity law, never an
