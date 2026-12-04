@@ -1,29 +1,30 @@
 {
   "schema": "jim.replace-range-package-provenance/v1",
-  "issue": "flyingrobots/jedit#460",
+  "issue": "flyingrobots/jedit#473",
   "package": {
     "file": "executable-operation-package.cbor",
-    "bytes": 954892,
-    "sha256": "5f6e137c6b0a2af38e34bd6f8a544ffd2cd1caab98d21bd7ebd45fa4032d77f8",
-    "effectBoundUnits": "50529665367"
+    "bytes": 958380,
+    "sha256": "5d1bacbd3fa35b6db1ad4dbbd9820a0bad22b78bf8aa15013d40c6dc991f9d5b",
+    "effectBoundUnits": "51739957024"
   },
   "jedit": {
-    "commit": "094c573",
+    "commit": "the jedit#473 head",
     "source": "edict/replace-range/rope, the committed application, built as committed"
   },
   "echo": {
-    "commit": "0c25cd73b08d7b48c52486bd456e90d2785f1e71",
-    "note": "Echo main after echo#1312 (PR #1320, arm-payload lowering). The build at the #1320 head 49efd281 gave byte-identical package bytes."
+    "commit": "6c02bc5e036c6396797427d3a6ca3c406d80ae97",
+    "note": "Echo main after echo#1342. The #460 sources build byte-identical (sha256 5f6e137c) at this Echo and Ambyte, so every change here is the #473 source fix."
   },
   "ambyte": {
-    "commit": "4805882c69b88cd05141b4ba79b987d358b98b50",
-    "buildNote": "design/ambyte-language after amblicit#449 (payloads in failure arms) and #453; the build at 64ddf531 gave byte-identical package bytes"
+    "commit": "1f46a521459f57058fe0083c6b7e59d019e5035d",
+    "buildNote": "design/ambyte-language after amblicit#455 (the #1326 branch-arm result charge)"
   },
   "lowering": {
-    "maxSteps": 62392241,
-    "staticAllocatedBytesBound": 139943700,
+    "maxSteps": 62456867,
+    "staticAllocatedBytesBound": 140247641,
     "maxAllocatedBytes": 268435456,
-    "maxAllocatedBytesNote": "the committed lawpack's budget (jedit#465): no harness budget rewrite and no CONFIG_ALLOC override"
+    "maxAllocatedBytesNote": "the committed lawpack's budget (jedit#465): no harness budget rewrite and no CONFIG_ALLOC override",
+    "maxStepsNote": "#460 sources at these pins: 62392239 steps, 139943636 bytes"
   },
   "commands": [
     "cp -R rope <scratch>/rope; cp -R <echo>/schemas/edict-provider/package/v1 <scratch>/rope/.build/echo-provider",
