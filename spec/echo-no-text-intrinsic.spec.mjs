@@ -99,15 +99,193 @@ test('comments and cfg(test) items are not production code', () => {
 test('test, bench and example paths are not production sources', () => {
   assert.equal(isProductionSource('crates/warp-core/src/engine.rs'), true);
   assert.equal(isProductionSource('packages/echo-renderer-three/src/core/scene.ts'), true);
-  for (const file of ['crates/warp-core/tests/rope.rs', 'crates/warp-core/src/engine/tests.rs',
-    'crates/warp-core/src/engine_tests.rs', 'crates/warp-core/benches/x.rs',
+  for (const file of ['crates/warp-core/tests/rope.rs', 'crates/warp-core/benches/x.rs',
+    'crates/warp-core/examples/x.rs', 'xtask/tests/x.rs', 'tests/harness/src/main.rs',
     'packages/echo-renderer-three/src/__tests__/x.ts', 'packages/p/src/x.spec.ts', 'docs/rope.md']) {
     assert.equal(isProductionSource(file), false, file);
   }
 });
 
+// #455: production is not decided by a test-like file name or by the crate layout.
+test('test-named files under src, build scripts, nested crates and xtask are production sources', () => {
+  for (const file of ['crates/warp-core/src/engine/tests.rs', 'crates/warp-core/src/engine_tests.rs',
+    'crates/warp-core/build.rs', 'crates/a/b/src/lib.rs', 'crates/a/b/build.rs', 'build.rs',
+    'xtask/src/main.rs', 'xtask/build.rs']) {
+    assert.equal(isProductionSource(file), true, file);
+  }
+});
+
+test('an ungated production item in a test-named src file is reported', () => {
+  const { echo, revision } = fixture({
+    'crates/x/src/lib.rs': `${GENERIC}mod foo_tests;\n`,
+    'crates/x/src/foo_tests.rs': 'pub fn replace_range() {}\n#[cfg(test)]\nmod t { fn rope() {} }\n',
+  });
+  const { hits } = scanEchoRevision(echo, revision);
+  assert.deepEqual(hits.map((hit) => [hit.file, hit.line, hit.name]), [['crates/x/src/foo_tests.rs', 1, 'ReplaceRange']]);
+});
+
+test('a test-named file is skipped only when every mod loading it is cfg(test)', () => {
+  const rope = 'pub fn rope() {}\n';
+  const { echo, revision } = fixture({
+    'crates/x/src/lib.rs': `${GENERIC}#[cfg(test)]\nmod gated_tests;\nmod a;\n#[path = "b/inner_tests.rs"]\nmod renamed;\n`,
+    'crates/x/src/gated_tests.rs': rope,
+    'crates/x/src/undeclared_tests.rs': rope,
+    'crates/x/src/a.rs': '#[cfg(test)]\npub(crate) mod tests;\n',
+    'crates/x/src/a/tests.rs': rope,
+    'crates/x/src/b/mod.rs': '#[cfg(test)]\nmod inner_tests;\n',
+    'crates/x/src/b/inner_tests.rs': rope,
+  });
+  const { files, hits } = scanEchoRevision(echo, revision);
+  assert.equal(files, 5);
+  assert.deepEqual(hits.map((hit) => hit.file).sort(), ['crates/x/src/b/inner_tests.rs', 'crates/x/src/undeclared_tests.rs']);
+});
+
+// #455 review round 1: only a crate root's own tests/, benches/ and examples/
+// are test targets; a module folder of that name under src is not.
+test('a test-like folder under src is production', () => {
+  for (const file of ['crates/x/src/tests/mod.rs', 'crates/x/src/fixtures/load.rs', 'crates/x/src/examples/a.rs',
+    'crates/x/src/benches/b.rs', 'crates/x/fixtures/f.rs']) {
+    assert.equal(isProductionSource(file), true, file);
+  }
+});
+
+test('folder modules are skipped only when gated, transitively', () => {
+  const rope = 'pub fn rope() {}\n';
+  const { echo, revision } = fixture({
+    'crates/x/Cargo.toml': '',
+    'crates/x/src/lib.rs': `${GENERIC}mod tests;\n#[cfg(test)]\nmod gated;\nmod helper;\n`,
+    'crates/x/src/tests/mod.rs': rope,
+    'crates/x/src/gated/mod.rs': 'mod inner;\n',
+    'crates/x/src/gated/inner.rs': rope,
+    'crates/x/src/helper.rs': 'fn f() { include!("loose_tests.rs"); }\n#[cfg(test)]\nmod loose_tests;\n',
+    'crates/x/src/helper/loose_tests.rs': rope,
+  });
+  const { files, hits } = scanEchoRevision(echo, revision);
+  assert.equal(files, 4);
+  assert.deepEqual(hits.map((hit) => hit.file).sort(), ['crates/x/src/helper/loose_tests.rs', 'crates/x/src/tests/mod.rs']);
+});
+
+// #455 review round 2: a target-directory file pulled into production by
+// `#[path]` or `include!` is production.
+test('a tests/ file named by a production path attribute or include is scanned', () => {
+  const { echo, revision } = fixture({
+    'crates/x/Cargo.toml': '',
+    'crates/x/src/lib.rs': `${GENERIC}#[path = "../tests/fixtures/corpus.rs"]\nmod corpus;\nfn f() { include!("../examples/inc.rs"); }\n`,
+    'crates/x/tests/fixtures/corpus.rs': 'pub fn rope() {}\n',
+    'crates/x/examples/inc.rs': 'let _ = "rope";\n',
+    'crates/x/tests/other.rs': 'pub fn rope() {}\n',
+  });
+  const { files, hits } = scanEchoRevision(echo, revision);
+  assert.equal(files, 3);
+  assert.deepEqual(hits.map((hit) => hit.file).sort(), ['crates/x/examples/inc.rs', 'crates/x/tests/fixtures/corpus.rs']);
+});
+
+// #455 review round 3 (Codex on 640acd9).
+test('include with a space before the bang still names the included file', () => {
+  const { echo, revision } = fixture({
+    'crates/x/src/lib.rs': `${GENERIC}mod host;\n#[cfg(test)]\nmod engine;\n`,
+    'crates/x/src/host.rs': 'include !("engine.rs");\n',
+    'crates/x/src/engine.rs': 'pub fn rope() {}\n',
+  });
+  assert.deepEqual(scanEchoRevision(echo, revision).hits.map((hit) => hit.file), ['crates/x/src/engine.rs']);
+});
+
+test('a Cargo target root is production even if a cfg(test) mod also loads it', () => {
+  const { echo, revision } = fixture({
+    'crates/x/Cargo.toml': '[[bin]]\nname = "worker"\npath = "src/worker.rs"\n',
+    'crates/x/src/lib.rs': `${GENERIC}#[cfg(test)]\nmod worker;\n`,
+    'crates/x/src/worker.rs': 'pub fn rope() {}\nfn main() {}\n',
+  });
+  assert.deepEqual(scanEchoRevision(echo, revision).hits.map((hit) => hit.file), ['crates/x/src/worker.rs']);
+});
+
+test('a package source with regex characters in its name is scanned', () => {
+  const { echo, revision } = fixture({ 'packages/ui/src/+page.ts': 'export const a = 1;\n' });
+  assert.deepEqual(scanEchoRevision(echo, revision), { files: 1, hits: [] });
+});
+
+// #455 review round 4 (Codex and CodeRabbit on 5f29af7).
+const ropeHits = (files) => {
+  const { echo, revision } = fixture(files);
+  return scanEchoRevision(echo, revision).hits.map((hit) => hit.file).sort();
+};
+const ROPE = 'pub fn rope() {}\n';
+
+test('a [[test]] target path is not promoted to production', () => {
+  assert.deepEqual(ropeHits({
+    'crates/x/Cargo.toml': '[[test]]\nname = "suite"\npath = "tests/suite.rs"\n',
+    'crates/x/src/lib.rs': GENERIC, 'crates/x/tests/suite.rs': ROPE,
+  }), []);
+});
+
+test('an include! the scan cannot resolve keeps the whole crate scanned', () => {
+  assert.deepEqual(ropeHits({
+    'crates/x/Cargo.toml': '',
+    'crates/x/src/lib.rs': `${GENERIC}mod host;\n#[cfg(test)]\nmod engine;\n`,
+    'crates/x/src/host.rs': 'include!(concat!("engine", ".rs"));\n',
+    'crates/x/src/engine.rs': ROPE, 'crates/x/tests/t.rs': ROPE,
+  }), ['crates/x/src/engine.rs', 'crates/x/tests/t.rs']);
+});
+
+test('an inline production module keeps its file children production', () => {
+  assert.deepEqual(ropeHits({
+    'crates/x/src/lib.rs': `${GENERIC}#[cfg(test)]\nmod a;\n#[cfg(not(test))]\nmod a { pub mod b; }\n`,
+    'crates/x/src/a.rs': 'pub mod b;\n', 'crates/x/src/a/b.rs': ROPE,
+  }), ['crates/x/src/a/b.rs']);
+});
+
+test('a path inside an inline module with a directory override is followed', () => {
+  assert.deepEqual(ropeHits({
+    'crates/x/Cargo.toml': '',
+    'crates/x/src/lib.rs': `${GENERIC}#[path = "../tests"]\nmod shared {\n    #[path = "engine.rs"]\n    pub mod engine;\n}\n`,
+    'crates/x/tests/engine.rs': ROPE,
+  }), ['crates/x/tests/engine.rs']);
+});
+
+test('children of a pulled-in target-directory module are production', () => {
+  assert.deepEqual(ropeHits({
+    'crates/x/Cargo.toml': '',
+    'crates/x/src/lib.rs': `${GENERIC}#[path = "../tests/helper/mod.rs"]\nmod helper;\n`,
+    'crates/x/tests/helper/mod.rs': 'pub mod child;\n', 'crates/x/tests/helper/child.rs': ROPE,
+  }), ['crates/x/tests/helper/child.rs']);
+});
+
+test('an auto-discovered binary is production even if a cfg(test) mod loads it', () => {
+  assert.deepEqual(ropeHits({
+    'crates/x/src/bin/main.rs': '#[cfg(test)]\nmod worker;\nfn main() {}\n',
+    'crates/x/src/bin/worker.rs': `${ROPE}fn main() {}\n`,
+  }), ['crates/x/src/bin/worker.rs']);
+});
+
+test('a Rust file whose name is not an identifier does not crash the scan', () => {
+  assert.deepEqual(ropeHits({ 'crates/x/src/lib.rs': GENERIC, 'crates/x/src/[.rs': ROPE }), ['crates/x/src/[.rs']);
+});
+
+// #455 review round 5 (Codex on a8f57c3).
+test('a module a custom binary root loads is production', () => {
+  assert.deepEqual(ropeHits({
+    'crates/x/Cargo.toml': '[[bin]]\nname = "worker"\npath = "src/worker.rs"\n',
+    'crates/x/src/lib.rs': `${GENERIC}#[cfg(test)]\nmod engine;\n`,
+    'crates/x/src/worker.rs': 'mod engine;\nfn main() {}\n', 'crates/x/src/engine.rs': ROPE,
+  }), ['crates/x/src/engine.rs']);
+  assert.deepEqual(ropeHits({
+    'crates/x/src/lib.rs': `${GENERIC}#[cfg(test)]\nmod engine;\n`,
+    'crates/x/src/bin/w.rs': '#[path = "../engine.rs"]\nmod engine;\nfn main() {}\n', 'crates/x/src/engine.rs': ROPE,
+  }), ['crates/x/src/engine.rs']);
+});
+
+test('build scripts and xtask are scanned', () => {
+  const { echo, revision } = fixture({
+    'crates/x/build.rs': 'fn main() { let _ = "rope"; }\n',
+    'xtask/src/main.rs': 'fn split_leaf() {}\n',
+  });
+  const { files, hits } = scanEchoRevision(echo, revision);
+  assert.equal(files, 2);
+  assert.deepEqual(hits.map((hit) => [hit.file, hit.name]), [['crates/x/build.rs', 'rope'], ['xtask/src/main.rs', 'split/join of rope structure']]);
+});
+
 test('the scan reports the files it read', () => {
-  const { echo, revision } = fixture({ 'crates/a/src/lib.rs': GENERIC, 'crates/a/tests/t.rs': 'fn rope() {}\n' });
+  const { echo, revision } = fixture({ 'crates/a/Cargo.toml': '', 'crates/a/src/lib.rs': GENERIC, 'crates/a/tests/t.rs': 'fn rope() {}\n' });
   assert.deepEqual(scanEchoRevision(echo, revision), { files: 1, hits: [] });
 });
 

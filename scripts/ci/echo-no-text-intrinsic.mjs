@@ -28,9 +28,21 @@ export const FORBIDDEN = Object.freeze([
   { name: 'split/join of rope structure', pattern: /(split|join)_?(leaf|leaves|node|nodes|rope|text|spine|branch)/i },
 ]);
 
-const RUST_SOURCE = /^crates\/[^/]+\/src\/.+\.rs$/;
+// Every Rust file is production unless it sits in a crate root's own
+// `tests/`, `benches/` or `examples/` directory: those are Cargo test, bench
+// and example targets and never link into a library or binary. That covers
+// `build.rs`, nested crates, `xtask/` and module folders under `src` with
+// test-like names. Crates nested inside such a directory (Echo's top-level
+// `tests/*` harness crates) are test tooling outside the workspace and are
+// excluded with it, unless production code pulls a file in (see
+// `scanEchoRevision`). Any other file is skipped only when `testOnlyModule`
+// proves every `mod` loading it is `#[cfg(test)]` (#455).
+const RUST_SOURCE = /\.rs$/;
+const CARGO_TARGET_DIRECTORY = /^(?:(.*)\/)?(tests|benches|examples)$/;
+/** Default crate roots when no tree is known: the top level, `crates/*` and `xtask`. */
+const DEFAULT_CRATE_ROOT = (dir) => dir === '' || dir === 'xtask' || /^crates\/[^/]+$/.test(dir);
 const PACKAGE_SOURCE = /^packages\/[^/]+\/src\/.+\.(ts|tsx|js|mjs)$/;
-const TEST_PATH = /(^|\/)(tests|__tests__|benches|examples|fixtures)\/|(^|\/)tests\.rs$|_tests?\.rs$|\.(test|spec)\.(ts|tsx|js|mjs)$/;
+const PACKAGE_TEST_PATH = /(^|\/)(tests|__tests__|benches|examples|fixtures)\/|\.(test|spec)\.(ts|tsx|js|mjs)$/;
 
 /** Every Echo commit the jedit checkout at `root` pins, from Cargo.lock files and the toolchain lock. */
 export function pinnedEchoRevisions(root) {
@@ -44,8 +56,16 @@ export function pinnedEchoRevisions(root) {
   return [...revisions].sort();
 }
 
-export function isProductionSource(file) {
-  return (RUST_SOURCE.test(file) || PACKAGE_SOURCE.test(file)) && !TEST_PATH.test(file);
+export function isProductionSource(file, isCrateRoot = DEFAULT_CRATE_ROOT) {
+  if (RUST_SOURCE.test(file)) {
+    const parts = file.split('/');
+    for (let depth = 1; depth < parts.length; depth += 1) {
+      const target = CARGO_TARGET_DIRECTORY.exec(parts.slice(0, depth).join('/'));
+      if (target !== null && isCrateRoot(target[1] ?? '')) return false;
+    }
+    return true;
+  }
+  return PACKAGE_SOURCE.test(file) && !PACKAGE_TEST_PATH.test(file);
 }
 
 // Replaces comments with spaces (keeping line breaks) and drops every item
@@ -172,13 +192,169 @@ export function forbiddenNames(source, file = 'x.rs') {
   return hits;
 }
 
+const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+// A `path` attribute (also inside `cfg_attr`) or `include!` family macro.
+const PATH_OR_INCLUDE = /#\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=|\binclude(?:_str|_bytes)?\s*!/;
+// The same, with an argument that is not a plain string literal (`concat!`, `env!`).
+const UNRESOLVED_PATH = /#\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=\s*(?![\s"])|\binclude(?:_str|_bytes)?\s*!\s*[([{]\s*(?![\s"])/;
+// The plain string literal a `path` attribute or `include!` names.
+const PATH_LITERAL = /(?:#\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=|\binclude(?:_str|_bytes)?\s*!\s*[([{])\s*"([^"\\\n]+)"/g;
+
+/**
+ * Over-approximates the files production text in `namer` can pull in with
+ * `path` or `include!`. Each such literal argument is resolved against the namer's
+ * directory and its module directory; a literal naming a directory pulls in
+ * everything under it, a `.rs` literal also matches any `crateFiles` entry
+ * with the same name (an inline module can move the base directory), and a
+ * pulled-in file brings the files under its own module directory. An
+ * argument that is not a plain literal is `UNRESOLVED_PATH`'s job.
+ */
+export function pathTargets(namer, text, crateFiles) {
+  if (!PATH_OR_INCLUDE.test(text)) return new Set();
+  const dir = path.posix.dirname(namer);
+  const stem = path.posix.basename(namer, '.rs');
+  const bases = [dir];
+  if (!['mod', 'lib', 'main'].includes(stem)) bases.push(path.posix.join(dir, stem));
+  const targets = new Set();
+  const under = (prefix) => crateFiles.filter((file) => file.startsWith(`${prefix}/`)).forEach((file) => targets.add(file));
+  for (const match of text.matchAll(PATH_LITERAL)) {
+    for (const base of bases) {
+      const resolved = path.posix.normalize(path.posix.join(base, match[1]));
+      if (resolved.endsWith('.rs')) {
+        targets.add(resolved);
+        under(resolved.endsWith('/mod.rs') ? path.posix.dirname(resolved) : resolved.slice(0, -3));
+      } else under(resolved);
+    }
+    if (match[1].endsWith('.rs')) {
+      const name = path.posix.basename(match[1]);
+      crateFiles.filter((file) => path.posix.basename(file) === name).forEach((file) => targets.add(file));
+    }
+  }
+  return targets;
+}
+
+/** The `.rs` files a Cargo manifest builds as a library, binary or build script (not tests, benches or examples). */
+export function manifestTargets(manifest, text) {
+  const targets = [];
+  let section = '';
+  for (const line of text.split('\n')) {
+    const header = /^\s*\[\[?\s*([A-Za-z0-9_.-]+)\s*\]\]?/.exec(line);
+    if (header !== null) { section = header[1]; continue; }
+    const value = /^\s*(path|build)\s*=\s*"([^"]+\.rs)"/.exec(line);
+    if (value === null) continue;
+    if ((value[1] === 'path' && ['lib', 'bin'].includes(section)) || (value[1] === 'build' && section === 'package')) {
+      targets.push(path.posix.normalize(path.posix.join(path.posix.dirname(manifest), value[2])));
+    }
+  }
+  return targets;
+}
+
+/**
+ * True when the Rust module file `file` is loaded only under `#[cfg(test)]`.
+ * `read(path)` returns a file's text or null; `pinned(file)` is true for a
+ * file no module proof may skip (a Cargo target, a crate root, anything under
+ * `src/bin/`, or any file of a crate whose production text uses `path` or
+ * `include!`). Some parent module file must declare `mod <name>;`, no
+ * parent's production text may mention `mod <name>` at all (an ungated or
+ * inline declaration) or the file's name, and a parent that does not gate the
+ * declaration must itself be test-only. `rootsIn(dir)` lists the Cargo
+ * target roots in `dir`, which are parents too. Anything else is not proven, so the
+ * file is scanned.
+ */
+export function testOnlyModule(file, read, pinned = () => false, memo = new Map(), rootsIn = () => []) {
+  if (!file.endsWith('.rs') || pinned(file)) return false;
+  if (memo.has(file)) return memo.get(file);
+  memo.set(file, false);
+  const parts = file.split('/');
+  const leaf = parts.pop();
+  const name = leaf === 'mod.rs' ? parts.pop() : leaf.slice(0, -3);
+  if (name === undefined || !IDENTIFIER.test(name) || ['lib', 'main', 'build'].includes(name)) return false;
+  const dir = parts.join('/');
+  const up = parts.slice(0, -1).join('/');
+  const last = parts[parts.length - 1];
+  const join = (...segments) => segments.filter(Boolean).join('/');
+  const parents = [join(dir, 'lib.rs'), join(dir, 'main.rs'), join(dir, 'mod.rs')];
+  if (last !== undefined) parents.push(join(up, `${last}.rs`));
+  // A custom Cargo target root (`[[bin]] path = "src/worker.rs"`) loads its
+  // modules from its own directory, like `lib.rs`.
+  parents.push(...rootsIn(dir));
+  const declaration = new RegExp(`(^|[^A-Za-z0-9_])mod\\s+${name}\\s*;`);
+  const mention = new RegExp(`(^|[^A-Za-z0-9_])mod\\s+${name}(?![A-Za-z0-9_])`);
+  let declared = false;
+  for (const candidate of parents) {
+    const source = read(candidate);
+    if (source === null || !mention.test(source)) continue;
+    const production = productionText(source);
+    if (production.includes(`${name}.rs`) || production.includes(`${name}/`)) return false;
+    if (mention.test(production) && !testOnlyModule(candidate, read, pinned, memo, rootsIn)) return false;
+    if (declaration.test(source)) declared = true;
+  }
+  memo.set(file, declared);
+  return declared;
+}
+
 /** Scans Echo's production sources at `revision`; returns { files, hits }. */
 export function scanEchoRevision(echoRepository, revision) {
   const run = (...args) => execFileSync('git', args, { cwd: echoRepository, encoding: 'utf8', maxBuffer: 1 << 28 });
-  const files = run('ls-tree', '-r', '--name-only', revision).split('\n').filter(isProductionSource);
+  const tree = run('ls-tree', '-r', '--name-only', revision).split('\n').filter(Boolean);
+  const present = new Set(tree);
+  const manifests = tree.filter((file) => /(^|\/)Cargo\.toml$/.test(file));
+  const crateRoots = new Set(manifests.map((file) => path.posix.dirname(file).replace(/^\.$/, '')));
+  const sources = new Map();
+  const read = (file) => {
+    if (!present.has(file)) return null;
+    if (!sources.has(file)) sources.set(file, run('show', `${revision}:${file}`));
+    return sources.get(file);
+  };
+  const crateOf = (file) => {
+    for (let dir = path.posix.dirname(file); ; dir = path.posix.dirname(dir)) {
+      const key = dir === '.' ? '' : dir;
+      if (crateRoots.has(key) || key === '') return key;
+    }
+  };
+  const rust = tree.filter((file) => file.endsWith('.rs'));
+  const crateFiles = new Map();
+  for (const file of rust) {
+    const crate = crateOf(file);
+    if (!crateFiles.has(crate)) crateFiles.set(crate, []);
+    crateFiles.get(crate).push(file);
+  }
+  const byPath = (file) => isProductionSource(file, (dir) => crateRoots.has(dir));
+  const production = new Map();
+  const text = (file) => {
+    if (!production.has(file)) production.set(file, productionText(read(file)));
+    return production.get(file);
+  };
+  // Cargo targets build on their own, whatever `mod` declarations also load them.
+  const targets = new Set(manifests.flatMap((manifest) => manifestTargets(manifest, read(manifest))));
+  // Only production code can pull a file into production, so `named` holds
+  // what the scanned files pull in. A crate whose scanned text pulls in a file
+  // by an expression the scan cannot resolve is `opaque`: all of its Rust files
+  // are scanned. Each round can only add, so this reaches a fixed point.
+  const rootsIn = (dir) => [...targets].filter((file) => path.posix.dirname(file) === (dir || '.'));
+  let named = new Set();
+  let opaque = new Set();
+  let files;
+  for (;;) {
+    const memo = new Map();
+    const [currentNamed, currentOpaque] = [named, opaque];
+    const pinned = (file) => targets.has(file) || currentNamed.has(file) || /(^|\/)src\/bin\//.test(file)
+      || currentOpaque.has(crateOf(file));
+    files = tree.filter((file) => (byPath(file) || currentNamed.has(file) || (file.endsWith('.rs') && currentOpaque.has(crateOf(file))))
+      && !testOnlyModule(file, read, pinned, memo, rootsIn));
+    const nextNamed = new Set();
+    const nextOpaque = new Set();
+    for (const file of files) {
+      if (!file.endsWith('.rs') || !/\b(path|include)/.test(read(file))) continue;
+      if (UNRESOLVED_PATH.test(text(file))) nextOpaque.add(crateOf(file));
+      for (const target of pathTargets(file, text(file), crateFiles.get(crateOf(file)) ?? [])) nextNamed.add(target);
+    }
+    if (nextNamed.size === named.size && nextOpaque.size === opaque.size) break;
+    [named, opaque] = [nextNamed, nextOpaque];
+  }
   const hits = [];
   for (const file of files) {
-    for (const hit of forbiddenNames(run('show', `${revision}:${file}`), file)) hits.push({ file, ...hit });
+    for (const hit of forbiddenNames(read(file), file)) hits.push({ file, ...hit });
   }
   return { files: files.length, hits };
 }
