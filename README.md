@@ -298,6 +298,9 @@ Latest news, design notes, and witness surfaces live in the repository. For deep
 - `npm run echo:atom-write:prove` — one atom written through Echo's
   `tick_once`, its receipt checked against the commit, and recovery by a fresh
   process after the writer is killed at a WAL boundary.
+- `npm run echo:replace-range:prove` — ReplaceRange edits (inside one leaf
+  and across a leaf boundary) through Echo's `tick_once`, checked against a
+  reference model and recovered from a WAL without a second apply.
 - `scripts/jedit-production-cutover-guard.mjs` — rejects local production
   authority and fake compatibility paths.
 

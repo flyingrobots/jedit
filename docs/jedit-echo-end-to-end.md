@@ -353,3 +353,29 @@ Authored-effect Actions cannot commit yet: flyingrobots/echo#1226 (commit and
 receipt) and flyingrobots/echo#1227 (WAL and recovery).
 
 Reproduce: `npm run echo:atom-write:prove` (Echo `1aac89b8f831047137cfc10c0c2dbba7ec8a0b18`).
+
+## ReplaceRange through Echo's tick, with recovery
+
+`native/jedit-echo-host/tests/replace_range_tick.rs` runs Jim's compiled
+ReplaceRange as an authored-effect Action through `tick_once`, pinned to Echo
+`4e4d0ab6c41e4ba54c71590f2a9f19826752914e` and Ambyte `bdf320bb` (#436). The
+package fixture (`tests/fixtures/replace-range-candidate`) is built through
+Echo's provider path from Jim's source. Its program carries an
+`effect_profile` (`ambyte-tariff/3`, constant bound 50,516,401,070 units) and a
+`key_declaration`, and declares a 256 MiB allocation ceiling.
+
+- A one-leaf edit (`middle-ascii-insert`) and an edit that crosses a leaf
+  boundary and rebalances (`cross-leaf-rebalance`) both commit. Each receipt's
+  commit id is the tip of Echo's history.
+- Separately, the text read back from the committed rope equals a byte-splice
+  reference model of the fixture's before text.
+- The `recovery_*` tests abort a child writer on a filesystem WAL after
+  durable acceptance and after the tick. A fresh host with no package
+  installed recovers the same outcome, charge, state root, commit and text as
+  an uninterrupted run, and its next tick applies nothing.
+
+Charges are Echo's receipt charges in `ambyte-tariff/3` units: one-leaf
+4,258,795; boundary 54,844,303; a warm one-byte insert 4,264,102 on a 6-byte
+document and 24,583,429 on an 8,192-byte one.
+
+Reproduce: `npm run echo:replace-range:prove`.
