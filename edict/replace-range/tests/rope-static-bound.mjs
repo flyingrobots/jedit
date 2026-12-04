@@ -4,7 +4,7 @@
 // Pins the rope ReplaceRange's static bound under its declared budget, and
 // that budget under Echo's authored-effect ceilings (#465).
 // Usage: ECHO_REPO=<pinned Echo> node edict/replace-range/tests/rope-static-bound.mjs <compiler binary>
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -68,11 +68,20 @@ const settings = (field) => `${JSON.stringify({ schema: 'edict.compiler.settings
   operation: 'build', [field]: `edict.${field}.json` })}\n`;
 
 function run(compiler, cwd, field) {
-  try {
-    return execFileSync(compiler, [], { cwd, input: settings(field), encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
-  } catch (error) {
-    return `${error.stdout ?? ''}${error.stderr ?? ''}`;
-  }
+  const result = spawnSync(compiler, [], { cwd, input: settings(field), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (result.error) throw result.error;
+  return { status: result.status, output: `${result.stdout ?? ''}${result.stderr ?? ''}` };
+}
+
+/** A build compiled only when the compiler exits 0 and its last status event is ok with no errors. */
+export function compiledOk({ status, output }) {
+  if (status !== 0) return false;
+  const events = output.split('\n').filter((line) => line.startsWith('{')).map((line) => {
+    try { return JSON.parse(line); } catch { return null; }
+  });
+  if (events.some((event) => event === null || event.severity === 'error')) return false;
+  const last = events.filter((event) => event.type === 'status').at(-1);
+  return last !== undefined && last.status === 'ok' && last.errors === 0 && last.exitCode === 0;
 }
 
 /**
@@ -91,13 +100,14 @@ export async function measureStaticBound(compiler, echo) {
     lawpack.lawpack.targetAdapters[0].budgets[ADAPTER_BUDGET].maxSteps = PROBE_BUDGET;
     lawpack.lawpack.targetAdapters[0].budgets[ADAPTER_BUDGET].maxAllocatedBytes = PROBE_BUDGET;
     writeFileSync(path.join(rope, 'edict.lawpack.json'), `${JSON.stringify(lawpack, null, 2)}\n`);
-    const lawpackOutput = run(compiler, rope, 'lawpack');
+    const lawpackBuild = run(compiler, rope, 'lawpack');
+    if (!compiledOk(lawpackBuild)) throw new Error(`probe lawpack build failed:\n${lawpackBuild.output}`);
     const { writePinnedRopeSources } = await import('./rope-modules.mjs');
     writePinnedRopeSources(path.join(rope, 'src'));
     const probe = run(compiler, rope, 'application');
-    const bound = parseStaticBound(probe);
-    if (bound === null) throw new Error(`compiler reported no shared-read work:\n${lawpackOutput}\n${probe}`);
-    return { bound, committedCompiles: !/"type":"error"|InvalidBound|did not compile/.test(committed), committed };
+    const bound = parseStaticBound(probe.output);
+    if (bound === null) throw new Error(`compiler reported no shared-read work:\n${probe.output}`);
+    return { bound, committedCompiles: compiledOk(committed), committed: committed.output };
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

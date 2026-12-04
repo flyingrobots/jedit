@@ -41,3 +41,14 @@ test('the compiler diagnostic parses to the bound', () => {
     '{"message":"shared-read Core work steps=62392118, allocatedBytes=139937694 exceeds operation budget"}'), bound);
   assert.equal(parseStaticBound('{"message":"cumulative loop work 16 exceeds operation step budget 1"}'), null);
 });
+
+test('a committed build counts as compiled only on exit 0 with an ok status event', async () => {
+  const { compiledOk } = await import('./rope-static-bound.mjs');
+  const ok = '{"checked":1,"command":"build","errors":0,"exitCode":0,"schema":"edict.cli.event/v1","status":"ok","type":"status"}\n';
+  assert.equal(compiledOk({ status: 0, output: ok }), true);
+  const digest = '{"kind":"InvalidApplicationSourceClosure","message":"DigestMismatch: jedit.text.closure@1","severity":"error","type":"diagnostic"}\n'
+    + '{"command":"build","errors":1,"exitCode":2,"status":"error","type":"status"}\n';
+  assert.equal(compiledOk({ status: 2, output: digest }), false);
+  assert.equal(compiledOk({ status: 0, output: digest }), false);
+  assert.equal(compiledOk({ status: 0, output: '' }), false);
+});
