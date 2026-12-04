@@ -7,7 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { cleanGitEnv, git } from './git-fixture-helpers.mjs';
-import { forbiddenNames, isProductionSource, scanEchoRevision } from '../scripts/ci/echo-no-text-intrinsic.mjs';
+import { forbiddenNames, isProductionSource, pinnedEchoRevisions, scanEchoRevision } from '../scripts/ci/echo-no-text-intrinsic.mjs';
 
 const GATE = fileURLToPath(new URL('../scripts/ci/echo-no-text-intrinsic.mjs', import.meta.url));
 
@@ -134,4 +134,38 @@ test('a comment opener inside a JavaScript regex literal does not hide code', ()
   assert.deepEqual(forbiddenNames('const p = /\\/\\*/g;\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
   // Division is not a regex: `a / b / rope` still reports rope.
   assert.deepEqual(forbiddenNames('const q = a / b / rope;\n', 'x.ts').map((hit) => hit.name), ['rope']);
+});
+
+// Review round 3 (CodeRabbit and Codex on #447, head 20144fb).
+test('a test-only constant runs through its initializer blocks to its semicolon', () => {
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\nconst NAME: &str = if true { "ok" } else { "rope" };\npub fn ok() {}\n'), []);
+});
+
+test('a cfg(test) enum variant or field ends at its comma or the closing brace', () => {
+  const lines = (source) => forbiddenNames(source).map((hit) => hit.line);
+  assert.deepEqual(lines('pub enum Kind {\n#[cfg(test)] TestOnly,\nReplaceRange }\npub fn replace_range() {}\n'), [3, 4]);
+  assert.deepEqual(lines('pub enum Kind {\nA,\n#[cfg(test)] Rope }\npub fn replace_range() {}\n'), [4]);
+});
+
+test('nested template literals do not hide code', () => {
+  assert.deepEqual(forbiddenNames('const value = `${`/*`}`;\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+  assert.deepEqual(forbiddenNames('const s = `outer ${`inner /*`} end`;\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+  assert.deepEqual(forbiddenNames('const s = `a ${ { k: "}" }.k } b`;\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+});
+
+test('a Cargo source without a query still names its Echo revision', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'pins-'));
+  git(root, 'init', '-q');
+  const sha = 'a'.repeat(40);
+  const lock = 'b'.repeat(40);
+  writeFileSync(path.join(root, 'Cargo.lock'), `source = "git+https://github.com/flyingrobots/echo#${sha}"\n`);
+  mkdirSync(path.join(root, 'edict/replace-range'), { recursive: true });
+  writeFileSync(path.join(root, 'edict/replace-range/edict.toolchain-lock.json'), JSON.stringify({ echo: { commit: lock } }));
+  git(root, 'add', '.');
+  assert.deepEqual(pinnedEchoRevisions(root), [sha, lock]);
+});
+
+test('a comma in a test-only item header does not end the item', () => {
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\nimpl<A, B> Pair<A, B> { fn rope() {} }\npub fn ok() {}\n'), []);
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\nfn f<T>() where T: Clone, T: Copy { rope() }\npub fn ok() {}\n'), []);
 });

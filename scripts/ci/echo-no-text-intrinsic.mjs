@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ECHO_SOURCE = /git\+https:\/\/github\.com\/flyingrobots\/echo\?[^#"]*#([0-9a-f]{40})/g;
+const ECHO_SOURCE = /git\+https:\/\/github\.com\/flyingrobots\/echo(?:\?[^#"]*)?#([0-9a-f]{40})/g;
 const TOOLCHAIN_LOCK = 'edict/replace-range/edict.toolchain-lock.json';
 
 // Each pattern names a text concept that belongs to Jim, not to Echo.
@@ -90,6 +90,12 @@ export function productionText(source, javascript = false) {
   while ((match = marker.exec(text)) !== null) {
     if (inLiteral(match.index)) continue;
     let cursor = match.index + match[0].length;
+    // `const`, `static`, `type` and `let` items run to their top-level `;`, even
+    // through initializer blocks such as `if a { .. } else { .. }`.
+    const toSemicolon = SEMICOLON_ITEM.test(text.slice(cursor, cursor + 400));
+    // Only a variant, field or argument (no item keyword) ends at a comma;
+    // `impl<A, B>` and `where` clauses do not.
+    const toComma = !ITEM.test(text.slice(cursor, cursor + 400));
     let depth = 0;
     let end = text.length;
     for (; cursor < text.length; cursor += 1) {
@@ -99,13 +105,47 @@ export function productionText(source, javascript = false) {
       if ('{[('.includes(character)) depth += 1;
       else if ('}])'.includes(character)) {
         depth -= 1;
-        if (depth === 0 && character === '}') { end = cursor + 1; break; }
+        // A closer of the enclosing item ends a last variant or field before it.
+        if (depth < 0) { end = cursor; break; }
+        if (depth === 0 && character === '}' && !toSemicolon) { end = cursor + 1; break; }
       } else if (character === ';' && depth === 0) { end = cursor + 1; break; }
+      // An enum variant, field or argument ends at its comma.
+      else if (character === ',' && depth === 0 && toComma) { end = cursor + 1; break; }
     }
     blank(match.index, end);
     marker.lastIndex = end;
   }
   return out.join('');
+}
+
+// The keyword that starts a semicolon-terminated item, after any further
+// attributes and visibility.
+const SEMICOLON_ITEM = /^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:const|static|type|let)\s/;
+
+const ITEM = /^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:const|static|type|let|fn|impl|mod|struct|enum|trait|union|use|extern|macro_rules!|unsafe|async|default)\b/;
+
+// The end of a JavaScript template literal starting at the backtick at `index`.
+// `${ .. }` substitutions are code: strings, regexes and nested templates in
+// them are skipped as literals, and braces are counted.
+function templateEnd(source, index) {
+  let cursor = index + 1;
+  while (cursor < source.length) {
+    const character = source[cursor];
+    if (character === '\\') cursor += 2;
+    else if (character === '`') return cursor + 1;
+    else if (character === '$' && source[cursor + 1] === '{') {
+      let depth = 1;
+      cursor += 2;
+      while (cursor < source.length && depth > 0) {
+        const literal = literalEnd(source, cursor, true);
+        if (literal > cursor) { cursor = literal; continue; }
+        if (source[cursor] === '{') depth += 1;
+        else if (source[cursor] === '}') depth -= 1;
+        cursor += 1;
+      }
+    } else cursor += 1;
+  }
+  return source.length;
 }
 
 // The end of a string or char literal starting at `index`, or `index` if none starts there.
@@ -130,6 +170,7 @@ function literalEnd(source, index, javascript) {
     return index;
   }
   const quote = source[index];
+  if (javascript && quote === '`') return templateEnd(source, index);
   if (quote === '"' || quote === '`' || (javascript && quote === '\'')) {
     let cursor = index + 1;
     while (cursor < source.length && source[cursor] !== quote) cursor += source[cursor] === '\\' ? 2 : 1;
