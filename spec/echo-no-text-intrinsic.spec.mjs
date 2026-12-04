@@ -180,6 +180,30 @@ test('a tests/ file named by a production path attribute or include is scanned',
   assert.deepEqual(hits.map((hit) => hit.file).sort(), ['crates/x/examples/inc.rs', 'crates/x/tests/fixtures/corpus.rs']);
 });
 
+// #455 review round 3 (Codex on 640acd9).
+test('include with a space before the bang still names the included file', () => {
+  const { echo, revision } = fixture({
+    'crates/x/src/lib.rs': `${GENERIC}mod host;\n#[cfg(test)]\nmod engine;\n`,
+    'crates/x/src/host.rs': 'include !("engine.rs");\n',
+    'crates/x/src/engine.rs': 'pub fn rope() {}\n',
+  });
+  assert.deepEqual(scanEchoRevision(echo, revision).hits.map((hit) => hit.file), ['crates/x/src/engine.rs']);
+});
+
+test('a Cargo target root is production even if a cfg(test) mod also loads it', () => {
+  const { echo, revision } = fixture({
+    'crates/x/Cargo.toml': '[[bin]]\nname = "worker"\npath = "src/worker.rs"\n',
+    'crates/x/src/lib.rs': `${GENERIC}#[cfg(test)]\nmod worker;\n`,
+    'crates/x/src/worker.rs': 'pub fn rope() {}\nfn main() {}\n',
+  });
+  assert.deepEqual(scanEchoRevision(echo, revision).hits.map((hit) => hit.file), ['crates/x/src/worker.rs']);
+});
+
+test('a package source with regex characters in its name is scanned', () => {
+  const { echo, revision } = fixture({ 'packages/ui/src/+page.ts': 'export const a = 1;\n' });
+  assert.deepEqual(scanEchoRevision(echo, revision), { files: 1, hits: [] });
+});
+
 test('build scripts and xtask are scanned', () => {
   const { echo, revision } = fixture({
     'crates/x/build.rs': 'fn main() { let _ = "rope"; }\n',

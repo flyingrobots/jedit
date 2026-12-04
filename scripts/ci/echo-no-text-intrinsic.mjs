@@ -215,9 +215,10 @@ export function pathTargets(namer, text) {
  * production text names the file (`include!`, `#[path]`), or any match in
  * membership of `named` (files production code pulls in by `#[path]` or
  * `include!`), leaves it unproven, so it is scanned. Crate roots have no
- * parent and are never test-only.
+ * parent and are never test-only; Cargo target files are passed in `named`.
  */
 export function testOnlyModule(file, read, named = new Set(), memo = new Map()) {
+  if (!file.endsWith('.rs')) return false;
   if (memo.has(file)) return memo.get(file);
   memo.set(file, false);
   const parts = file.split('/');
@@ -258,11 +259,16 @@ export function scanEchoRevision(echoRepository, revision) {
     return sources.get(file);
   };
   const byPath = (file) => isProductionSource(file, (dir) => crateRoots.has(dir));
-  const namers = tree.filter((file) => file.endsWith('.rs') && /\bpath\b|include!/.test(read(file) ?? ''));
+  const namers = tree.filter((file) => file.endsWith('.rs') && /\b(path|include)\b/.test(read(file) ?? ''));
   // Only production code can pull a file into production, so `named` holds
   // the targets of the production files that use `path` or `include!`. Being
   // named can make more files production, so repeat until nothing changes.
-  let named = new Set();
+  // A file a Cargo.toml names as a target (`path = "src/worker.rs"`) builds on
+  // its own, whatever `mod` declarations also load it.
+  const targets = tree.filter((file) => /(^|\/)Cargo\.toml$/.test(file)).flatMap((manifest) =>
+    [...read(manifest).matchAll(/\bpath\s*=\s*"([^"]+\.rs)"/g)]
+      .map((match) => path.posix.normalize(path.posix.join(path.posix.dirname(manifest), match[1]))));
+  let named = new Set(targets);
   let files;
   for (;;) {
     const memo = new Map();
@@ -271,8 +277,8 @@ export function scanEchoRevision(echoRepository, revision) {
     // `include!` is production too; `testOnlyModule` then leaves it unproven.
     files = tree.filter((file) => (byPath(file) || current.has(file)) && !testOnlyModule(file, read, current, memo));
     const scanned = new Set(files);
-    const next = new Set(namers.filter((file) => scanned.has(file))
-      .flatMap((file) => [...pathTargets(file, productionText(read(file)))]));
+    const next = new Set([...targets, ...namers.filter((file) => scanned.has(file))
+      .flatMap((file) => [...pathTargets(file, productionText(read(file)))])]);
     if (next.size === named.size && [...next].every((file) => named.has(file))) break;
     named = next;
   }

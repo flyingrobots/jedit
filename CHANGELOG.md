@@ -12,7 +12,7 @@
   Its step is renamed to "Check the listed text names are absent from pinned
   Echo production sources", and the toolchain lock, build lock and Edict
   source-closure digest move with `ci.yml`. The pin `1aac89b8` stays clean
-  (378 files scanned).
+  (380 files scanned).
 
 - CI now checks that the listed text names are absent from Echo's scanned
   production sources (#296). The new required job
