@@ -804,7 +804,9 @@ semantic domain; it cannot discharge branch, leaf, or sharing obligations for
 the persistent target. A Reference-only pass never closes a persistent row.
 
 The mapping below is an obligation register, not a result table. Its 27 `carry`
-and 13 `counterpart` rows are all **unproved**. `carry` means the fault or operation has a direct
+and 13 `counterpart` rows were all **unproved** when the register was written;
+the Tick evidence below records what now matches, and the rejecting boundary of
+obstructed rows stays open until #460. `carry` means the fault or operation has a direct
 schema-2 obligation; it does not assert the fixture or runner exists.
 `counterpart` means the old representation-specific fixture cannot be copied
 literally and its replacement still needs an explicit decision and independent
@@ -1058,6 +1060,13 @@ to `counterpart`. The original expectation was "`ArithmeticOverflow` at
   `new-head-line-count-overflow` fixture) and in the independent reader
   (`tests/replace-range-schema-2-builder.spec.mjs`). Both require
   `ArithmeticOverflow` at `counters`.
+- The direct test reaches the counter only through an inconsistent subtree
+  the edit never visits: its sibling claims `u64::MAX - 1` line breaks over
+  leaves with none, and closure validation checks only the nodes on the
+  edit's path. A consistent rope cannot reach it.
+- The model now compares the exact `lineBreaks + 1` with the stored line
+  count instead of a checked addition. The comparison can't overflow
+  (BigInt), so only the shape check guards that path, as in `Plan.edict`.
 
 #### Rejecting-boundary evidence (#454)
 
