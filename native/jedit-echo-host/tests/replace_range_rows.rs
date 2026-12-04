@@ -70,7 +70,8 @@ fn snapshot(store: &GraphStore) -> Snapshot {
 }
 
 /// The write set the store difference shows: new nodes; nodes whose atom is
-/// new or changed; edges that are new or retargeted.
+/// new or changed; edges that are new or retargeted. A removed basis node or
+/// edge, or a basis node whose type changed, is a problem.
 fn written(
     before: &Snapshot,
     after: &Snapshot,
@@ -89,6 +90,13 @@ fn written(
         .filter(|id| !after.edges.contains_key(*id))
     {
         problems.push(format!("basis edge {} removed", hex::encode(id)));
+    }
+    for (id, (ty, _)) in &before.nodes {
+        if let Some((now, _)) = after.nodes.get(id) {
+            if now != ty {
+                problems.push(format!("basis node {} changed type", hex::encode(id)));
+            }
+        }
     }
     let nodes = after
         .nodes
@@ -524,4 +532,24 @@ fn the_head_line_count_counter_overflows_at_u64_max() {
     assert!(gaps.is_empty(), "{gaps:#?}");
     let gaps = boundary_gaps(name, "counters");
     assert!(gaps.is_empty(), "{gaps:#?}");
+}
+
+// Calibration: an existing node whose type changes is a store problem, even
+// with its atom unchanged.
+#[test]
+fn a_changed_node_type_is_a_problem() {
+    let case = case("middle-ascii-insert");
+    let before = snapshot(&case.store());
+    let mut after = before.clone();
+    let (id, entry) = after.nodes.iter_mut().next().unwrap();
+    entry.0 = [0xee; 32];
+    let id = *id;
+    let (_, atoms, _, problems) = written(&before, &after);
+    assert!(!atoms.contains(&id), "the atom is unchanged");
+    assert!(
+        problems
+            .iter()
+            .any(|problem| problem.contains("changed type")),
+        "{problems:#?}"
+    );
 }
