@@ -8,7 +8,7 @@
     "effectBoundUnits": "51739957024"
   },
   "jedit": {
-    "commit": "the jedit#473 head",
+    "commit": "35dcd63",
     "source": "edict/replace-range/rope, the committed application, built as committed"
   },
   "echo": {
