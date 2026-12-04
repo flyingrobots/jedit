@@ -464,7 +464,20 @@ fn every_retained_row_discharges_through_tick_once() {
 /// [`GAPS`].
 const ADDITION_GAPS: &[(&str, &str)] = &[];
 
-/// The runner's replacement bound is the authored input type's.
+/// The decode boundary precedes the authored check order: an over-envelope
+/// replacement against a stale basis is still refused at input decode, not
+/// as `BasisNotCanonical` (DL-0159, Input-decode boundary).
+#[test]
+fn an_over_envelope_replacement_on_a_stale_basis_refuses_at_input_decode() {
+    let gaps = row_with("constructor-8193-bytes", |edit| {
+        edit.basis_head = NodeId([0x55; 32]);
+    });
+    assert!(gaps.is_empty(), "{gaps:#?}");
+}
+
+/// The runner's replacement bound matches the authored source's input type.
+/// It reads `Build.edict`, not the pinned lawpack Echo enforces; a source
+/// change without a republish fails here, which is the safe direction.
 #[test]
 fn the_decode_boundary_is_the_authored_replacement_type() {
     let build = include_str!(concat!(
@@ -478,10 +491,10 @@ fn the_decode_boundary_is_the_authored_replacement_type() {
     );
 }
 
-/// Calibration: an over-envelope addition is refused at input decode, not
-/// at the program's envelope check, so a row that expected the authored
-/// refusal there would fail. The rule is narrow: an in-envelope obstruction
-/// still needs its authored typed outcome.
+/// Calibration of the selection rule: only a `ResourceLimitExceeded` row at
+/// `envelope` whose replacement exceeds the bound expects the decode
+/// refusal; the same row at the bound, and any other obstruction, still
+/// needs its authored typed outcome.
 #[test]
 fn an_over_envelope_row_refuses_at_input_decode_only() {
     let over = case("constructor-8193-bytes");

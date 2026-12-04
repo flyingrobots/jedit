@@ -389,9 +389,12 @@ failure class. The fixtures keep the specified outcome
 and any program that decodes larger inputs must report. The Tick row runner
 accepts the decode refusal in its place for exactly those rows: a
 `ResourceLimitExceeded`/`envelope` row whose replacement exceeds the type's
-bound. Consequence: an over-envelope replacement with a stale basis or a
-reversed range is refused at decode, not as `BasisNotCanonical` or
-`InvalidRange`; the precedence order below applies to inputs that decode.
+bound. Consequence: an over-envelope replacement is refused at decode ahead
+of every check before `envelope` (Buffer presence and decode, basis, range
+order, replacement validity), so a stale basis or non-UTF-8 bytes are not
+reported; the precedence order below applies to inputs that decode.
+`an_over_envelope_replacement_on_a_stale_basis_refuses_at_input_decode`
+runs that case through the Tick.
 
 Rejected: widen the input type so the program decodes larger replacements and
 refuses them itself. It needs a lawpack publication and a repin, and it raises
