@@ -42,8 +42,8 @@
           "definition": "Bytes<max=4201>"
         },
         {
-          "coordinate": "jedit.text@2.Detail",
-          "definition": "String<max=256,canonical=raw-utf8>"
+          "coordinate": "jedit.text@2.Decided",
+          "definition": "Record<check:Bytes<max=24>>"
         },
         {
           "coordinate": "jedit.text@2.Written",
@@ -259,67 +259,67 @@
         {
           "coordinate": "jedit.text@2.FactMissing",
           "authorityClass": "resourceFault",
-          "payloadSchema": "jedit.text@2.Detail"
+          "payloadSchema": "jedit.text@2.Decided"
         },
         {
           "coordinate": "jedit.text@2.FactMalformed",
           "authorityClass": "integrityFault",
-          "payloadSchema": "jedit.text@2.Detail"
+          "payloadSchema": "jedit.text@2.Decided"
         },
         {
           "coordinate": "jedit.text@2.BasisNotCanonical",
           "authorityClass": "domainMappable",
-          "payloadSchema": "jedit.text@2.Detail"
+          "payloadSchema": "jedit.text@2.Decided"
         },
         {
           "coordinate": "jedit.text@2.RangeOrderInvalid",
           "authorityClass": "domainMappable",
-          "payloadSchema": "jedit.text@2.Detail"
+          "payloadSchema": "jedit.text@2.Decided"
         },
         {
           "coordinate": "jedit.text@2.ReplacementNotUtf8",
           "authorityClass": "domainMappable",
-          "payloadSchema": "jedit.text@2.Detail"
+          "payloadSchema": "jedit.text@2.Decided"
         },
         {
           "coordinate": "jedit.text@2.RangeOutOfBounds",
           "authorityClass": "domainMappable",
-          "payloadSchema": "jedit.text@2.Detail"
+          "payloadSchema": "jedit.text@2.Decided"
         },
         {
           "coordinate": "jedit.text@2.ResourceLimitExceeded",
           "authorityClass": "resourceFault",
-          "payloadSchema": "jedit.text@2.Detail"
+          "payloadSchema": "jedit.text@2.Decided"
         },
         {
           "coordinate": "jedit.text@2.ContentIdentityMismatch",
           "authorityClass": "integrityFault",
-          "payloadSchema": "jedit.text@2.Detail"
+          "payloadSchema": "jedit.text@2.Decided"
         },
         {
           "coordinate": "jedit.text@2.MalformedRope",
           "authorityClass": "integrityFault",
-          "payloadSchema": "jedit.text@2.Detail"
+          "payloadSchema": "jedit.text@2.Decided"
         },
         {
           "coordinate": "jedit.text@2.ClosureInsufficient",
           "authorityClass": "domainMappable",
-          "payloadSchema": "jedit.text@2.Detail"
+          "payloadSchema": "jedit.text@2.Decided"
         },
         {
           "coordinate": "jedit.text@2.Utf8BoundaryInvalid",
           "authorityClass": "domainMappable",
-          "payloadSchema": "jedit.text@2.Detail"
+          "payloadSchema": "jedit.text@2.Decided"
         },
         {
           "coordinate": "jedit.text@2.NoOp",
           "authorityClass": "domainMappable",
-          "payloadSchema": "jedit.text@2.Detail"
+          "payloadSchema": "jedit.text@2.Decided"
         },
         {
           "coordinate": "jedit.text@2.ArithmeticOverflow",
           "authorityClass": "integrityFault",
-          "payloadSchema": "jedit.text@2.Detail"
+          "payloadSchema": "jedit.text@2.Decided"
         }
       ],
       "operationProfiles": {

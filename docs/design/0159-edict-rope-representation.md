@@ -1050,7 +1050,8 @@ edge, the state root has not moved, and a restarted host agrees.
 
 Pins: Echo main `2801f9d9`, Ambyte `bdf320bb`, and the package
 `tests/fixtures/replace-range-candidate/executable-operation-package.cbor`
-(sha256 `b8315f0c…`), the same pins as #438.
+(sha256 `b8315f0c…`), the same pins as #438. Since #460 the pins are Echo
+main `0c25cd73`, Ambyte `4805882c` and package sha256 `5f6e137c…`.
 
 Result: all 40 rows match the current checks (6 committed, 34 obstructed),
 and the test's gap register is empty. Matching these checks does not
@@ -1179,6 +1180,60 @@ The row runner now also runs every addition through the Tick
 refuse at input decode instead of at `envelope`; under the #462 ruling (see
 *Input-decode boundary*) that is their executable boundary, and all 27
 additions discharge with an empty gap register.
+
+#### The deciding check in the refusal payload (#460)
+
+Decided without counsel; codex re-review queued.
+
+Every `jedit.text@2` obstruction carries one payload type,
+`jedit.text@2.Decided = Record<check: Bytes<max=24>>`. `check` holds the
+ASCII name of the deciding check, in the precedence order above
+(`buffer-presence` through `counters`), exactly as a row's `decidingCheck`
+spells it. For example, a refusal at the counters check is
+`text.ArithmeticOverflow({ check: b"counters" })`, encoded as
+`{"check": h'636f756e74657273'}`. `Plan.edict` returns the check with its
+code, so every `else if` arm names its check once, and `ReplaceRange.edict`
+passes it through.
+
+- It replaces `Detail = String<max=256>`. No refusal ever carried a string:
+  every refusal encodes the empty record `0xa0`, and no tool checks a payload
+  against its declared schema.
+- A name, not a number: the receipt reads without a table, and a reordered
+  precedence can't silently renumber old receipts.
+- Coordinates and authority classes are unchanged. Only the payload schema
+  changes, which is a new `jedit.text@2` publication, a new lawpack digest
+  and a rebuilt, re-pinned package.
+
+Dependencies:
+
+- Ambyte refuses payloads in failure-mapping arms. `text.FactMissing`,
+  `text.FactMalformed` and `text.ResourceLimitExceeded` are raised from
+  arms, so the single schema needs amblicit#448. That issue also asks the
+  compiler to check every payload against `payloadSchema`.
+- Echo's provider lowerer refused any arm with a payload, so Echo did change:
+  echo#1312 lowers, prices and runs arm payloads. Terminal `require ... else`
+  payloads needed only echo#1307's pricing.
+- The rebuild changes the package digest, so the warpspace `prove` pins
+  follow (jim#11).
+
+Which check each refusal names follows the precedence: the Buffer read's
+`missing` arm is `buffer-presence` and its other arms and the decode are
+`buffer-decode`; the canonicalHead read and the basis comparison are
+`basis`; the anchor read, the schedule version, a malformed Head and every
+fault found loading the stated closure are `closure-validation`. After
+loading, a construction, no-op or proposal fault is `envelope` when the fold
+ran out of rounds or capacity, `counters` on an overflow, and
+`closure-validation` otherwise.
+
+The test is `every_obstructed_row_names_its_deciding_check` in
+`tests/replace_range_rows.rs`. It requires each obstructed row's payload to
+be the encoded `{ check }` of its `decidingCheck`. Before the change it
+failed on all 47 obstructed rows, each with the empty payload `0xa0`. The
+three over-envelope rows refused at input decode (see *Input-decode
+boundary*) run no program, so they carry no payload; the test skips them
+with the same predicate the row runner uses (ruled without counsel; codex
+re-review queued). The other 47 of the 50 obstructed rows pass. The plan's `{ code, check }` record
+adds 52 units to each committed edit's runtime charge.
 
 ## Tests To Write First
 

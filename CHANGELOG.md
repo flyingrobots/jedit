@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Every authored ReplaceRange refusal now names its deciding check (#460). Each
+  `jedit.text@2` obstruction carries `jedit.text@2.Decided =
+  Record<check: Bytes<max=24>>`, replacing the `Detail` string no refusal
+  ever carried; for example `text.ArithmeticOverflow({ check: b"counters" })`.
+  `Plan.edict` returns the check with its code, and every `else` target and
+  read arm in `ReplaceRange.edict` passes it. The package is rebuilt from the
+  committed rope application with its committed budget, at Ambyte `64ddf531`
+  (amblicit#449) and Echo `0c25cd73` (echo#1312, arm-payload lowering); the
+  relock moves the toolchain and Cargo pins there (Ambyte `4805882c`); the rope
+  profile pins stay at Echo `2801f9d9`'s, which `0c25cd73` publishes unchanged. The relock
+  also moves the `jedit.text@1` lawpack digest (`682dafac` to `b7ddcb85`), the
+  v1 oracle digest it carries and the schema-2 fixtures that record it, with
+  no change to v1's schema. U is now
+  50,529,665,367 and each committed edit costs 52 more units.
+  `every_obstructed_row_names_its_deciding_check` passes on all 47 obstructed
+  rows that reach the program; the other three of the 50 are refused at input
+  decode (#462) and carry no payload.
+
 - The three over-envelope additions (`equal-content-new-leaves`,
   `constructor-8193-bytes`, `constructor-8194-bytes`) now discharge through
   Echo's Tick and leave the gap register (#462). Ruling: the `Replacement`

@@ -7,13 +7,13 @@
       "path": "manifest.cbor",
       "kind": "manifest",
       "coordinate": "edict.lawpack/v1",
-      "digest": "sha256:682dafac228d9872c557683c32f277c7e003f3e1d527b123de4429374af64274"
+      "digest": "sha256:b7ddcb85926e6703c55aa7b577ff14cb0ea2ff992e0ba165aeaa4efd34f56b73"
     },
     {
       "path": "manifest.sha256",
       "kind": "manifestDigest",
       "coordinate": "edict.lawpack/v1",
-      "digest": "sha256:682dafac228d9872c557683c32f277c7e003f3e1d527b123de4429374af64274"
+      "digest": "sha256:b7ddcb85926e6703c55aa7b577ff14cb0ea2ff992e0ba165aeaa4efd34f56b73"
     },
     {
       "path": "exports.cbor",
