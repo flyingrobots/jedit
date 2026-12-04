@@ -186,11 +186,11 @@
     },
     "compatibility": {
       "id": "jedit.text.compatibility/v1",
-      "digest": "sha256:0da522d616892ae45d8a70f0749dd1ca17781fdaaea59bafaab10c243e8da512"
+      "digest": "sha256:d12a01fd387b4699ab242f9c244b955da935f058467fca9078928cb3baaeaf03"
     },
     "conformanceFixtureCorpus": {
       "id": "jedit.text.ReplaceRange.oracle@1",
-      "digest": "sha256:03ecb7517fbabccb665b979b51e9594dbde2b02dac48ba6823cd99f95735824a"
+      "digest": "sha256:42b174665c3c83cd776d1ac25c049472f48483202fb41f63f3626c8dfb0b3bf2"
     },
     "localResources": [
       {

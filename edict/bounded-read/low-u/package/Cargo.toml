@@ -11,5 +11,5 @@ publish = false
 
 [dependencies]
 anyhow = "1"
-echo-edict-canonical = { git = "https://github.com/flyingrobots/echo", rev = "1aac89b8f831047137cfc10c0c2dbba7ec8a0b18" }
-echo-edict-semantic-bound = { git = "https://github.com/flyingrobots/echo", rev = "1aac89b8f831047137cfc10c0c2dbba7ec8a0b18" }
+echo-edict-canonical = { git = "https://github.com/flyingrobots/echo", rev = "4e4d0ab6c41e4ba54c71590f2a9f19826752914e" }
+echo-edict-semantic-bound = { git = "https://github.com/flyingrobots/echo", rev = "4e4d0ab6c41e4ba54c71590f2a9f19826752914e" }
