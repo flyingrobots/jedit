@@ -15,6 +15,30 @@
   pinned sources are regenerated; the toolchain lock, build lock and source
   closure move with `ci.yml` and `package.json`.
 
+- The proof harness's `repeated_public_builds_preserve_core_and_package_bytes`
+  runs two full public builds, about 70 s each on the CI runner, so its
+  timeout is now 300 s instead of 120 s (#466). Its assertions are unchanged.
+  The build lock and Edict source-closure digest move with the spec.
+
+- The schema-2 row runner runs all 40 retained oracle rows through Echo's
+  Tick at Echo main `2801f9d9`, Ambyte `bdf320bb` and package `b8315f0c`
+  (#296, #450): `native/jedit-echo-host/tests/replace_range_rows.rs`. Each
+  row is judged on its physical consequence in Echo's store (Head, Buffer
+  version, created nodes and edges, exact write set, reachability and
+  sharing, WAL restart), not on text alone. All 40 match the current checks.
+  The host types an absent node as the Buffer, which fixes `missing-buffer`
+  (#451); `malformed-buffer` gives `FactMalformed` since echo#1286 (#452).
+  `head-line-count-overflow` is now a DL-0159 counterpart: the shape check
+  decides its fixture as `MalformedRope`, and direct tests of the checked
+  new head's line count at `u64::MAX` require `ArithmeticOverflow` at
+  `counters` in the authored source and the specification model
+  (`replace-range-model.mts`); the rope reader itself rejects the retained
+  fixture as `MalformedRope` (#453). Obstructed rows are
+  checked against their rejecting boundary's stage through a frame read set;
+  naming every check is #460 (#454). New negative gates
+  (`tests/replace_range_negative.rs`) refuse handwritten and re-encoded
+  packages, caller patches and effects, and a fallback without the package.
+
 - ReplaceRange through Echo's Tick (#436):
   `native/jedit-echo-host/tests/replace_range_tick.rs` seeds a schema-2 rope
   in Echo's graph store, builds the schedule with `rope::edit_schedule`,

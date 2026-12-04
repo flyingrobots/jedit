@@ -29,7 +29,7 @@ const TOOLING = path.join(ROOT, 'tests/support/replace-range-schema-2');
 const RETAINED_ORACLE_SHA256 = 'c8dbee9fbb4756f449267884bf313ab2880da408782764e1225e3e79d9a57299';
 
 // Oracle: DL-0159 "ReplaceRange acceptance across representations", copied by hand.
-const COUNTERPARTS = new Set(['malformed-buffer', 'bad-blob-content-hash', 'cyclic-right-endpoint',
+const COUNTERPARTS = new Set(['head-line-count-overflow', 'malformed-buffer', 'bad-blob-content-hash', 'cyclic-right-endpoint',
   'leaf-ends-inside-codepoint-at-exact-end', 'leaf-exceeds-blob-at-zero', 'leaf-exceeds-blob-at-exact-end',
   'leaf-exceeds-blob-at-internal-boundary', 'leaf-range-start-overflow', 'leaf-range-end-overflow',
   'leaf-extent-u64-max-at-zero', 'rope-utf16-length-overflow', 'branch-height-u32-max-at-zero']);
