@@ -112,7 +112,7 @@
       "normativeReference": "tests/support/replace-range-schema-2/rope-build.mts defines the graded shapes; a different shape is a reviewed fixture change",
       "descent": "a range descends left while end <= left length, right while start >= left length"
     },
-    "validation": "a leaf is validated when its atom is decoded: codec, edge set (none allowed), identity, then size, UTF-8 and line breaks. A branch is validated when expanded: edge set (one left, one right, nothing else), identity over that complete set, then its children's decoded claims: checked sums, equality, height and balance. A head checks its edge set, identity, then extent and line count against its root. A sibling the edit never descends into is trusted on its decoded claims",
+    "validation": "a leaf is validated when its atom is decoded: codec, identity over the edge set a version-1 schedule states (none), edge set (none allowed), then size, UTF-8 and line breaks. A branch is validated when expanded: identity over the stated edge set (the single left and the single right target, the zero id where there is not exactly one), edge set (one left, one right, nothing else), then its children's decoded claims: checked sums, equality, height and balance (jedit#461). A head checks its edge set, identity, then extent and line count against its root. A sibling the edit never descends into is trusted on its decoded claims",
     "readSet": "the program's witnessed reads: node records with their atoms, and (source, edge type) ranges, as the specification model resolved them. Every validated node has all six edge types read before any count is checked, and expanding a branch also reads every edge target's record before any check. Faults are reported in resolution order: the locate path, then reconstruction, then the no-op comparison; within a branch, left before right. The first failure stops. Echo's own validation and precondition reads are not listed",
     "writeSet": "Echo's write set: created node records and atoms, the Buffer atom, created and retargeted edges, and the (source, edge type) range key of each written edge. An Ensure of an existing identical node is not a write",
     "competing": "a later check the fixture also fails; verified by re-running the model with the deciding check passed (for closure validation, findings that leave usable data are recorded instead of thrown)",
@@ -26440,7 +26440,7 @@
       "mapping": "addition",
       "obligation": "A branch stored without its right edge; its id is its true address, so admission allows it",
       "retainedSemanticCode": null,
-      "decision": null,
+      "decision": "Schedule v1 (jedit#461, DL-0159): the program authenticates each row over the edge set the schedule states (one left and one right child id for a branch, none for a leaf). This stored edge set cannot be stated, so identity fails before structure: ContentIdentityMismatch at closure validation.",
       "movedObligations": [],
       "status": "unexecuted",
       "target": "persistent-rope",
@@ -26573,7 +26573,7 @@
       },
       "expected": {
         "posture": "obstructed",
-        "typedOutcome": "MalformedRope",
+        "typedOutcome": "ContentIdentityMismatch",
         "decidingCheck": "closure-validation",
         "precedence": {
           "passed": [
@@ -26667,7 +26667,7 @@
       "mapping": "addition",
       "obligation": "A branch with two left edges to different targets; distinct edges, so admission allows it",
       "retainedSemanticCode": null,
-      "decision": null,
+      "decision": "Schedule v1 (jedit#461, DL-0159): the program authenticates each row over the edge set the schedule states (one left and one right child id for a branch, none for a leaf). This stored edge set cannot be stated, so identity fails before structure: ContentIdentityMismatch at closure validation.",
       "movedObligations": [],
       "status": "unexecuted",
       "target": "persistent-rope",
@@ -26822,7 +26822,7 @@
       },
       "expected": {
         "posture": "obstructed",
-        "typedOutcome": "MalformedRope",
+        "typedOutcome": "ContentIdentityMismatch",
         "decidingCheck": "closure-validation",
         "precedence": {
           "passed": [
@@ -26918,7 +26918,7 @@
       "mapping": "addition",
       "obligation": "A branch whose second child hangs from a root-typed edge instead of right",
       "retainedSemanticCode": null,
-      "decision": "Marked bridge-admissible by identity alone; whether Echo's graph schema admits a Branch-to-root edge depends on the unpublished jedit.text@2 schema, which may refuse it earlier with SchemaViolation.",
+      "decision": "Marked bridge-admissible by identity alone; whether Echo's graph schema admits a Branch-to-root edge depends on the unpublished jedit.text@2 schema, which may refuse it earlier with SchemaViolation. Schedule v1 (jedit#461, DL-0159): the program authenticates each row over the edge set the schedule states (one left and one right child id for a branch, none for a leaf). This stored edge set cannot be stated, so identity fails before structure: ContentIdentityMismatch at closure validation.",
       "movedObligations": [],
       "status": "unexecuted",
       "target": "persistent-rope",
@@ -27057,7 +27057,7 @@
       },
       "expected": {
         "posture": "obstructed",
-        "typedOutcome": "MalformedRope",
+        "typedOutcome": "ContentIdentityMismatch",
         "decidingCheck": "closure-validation",
         "precedence": {
           "passed": [
@@ -28390,7 +28390,7 @@
       "mapping": "addition",
       "obligation": "A branch whose id is its true address over left, right and an extra anchor edge",
       "retainedSemanticCode": null,
-      "decision": "Identity covers the complete edge set, so the id is lawful; the extra edge type breaks the rope shape. Echo's graph schema may refuse the anchor edge from a Branch earlier, with SchemaViolation.",
+      "decision": "Identity covers the complete edge set, so the id is lawful; the extra edge type breaks the rope shape. Echo's graph schema may refuse the anchor edge from a Branch earlier, with SchemaViolation. Schedule v1 (jedit#461, DL-0159): the program authenticates each row over the edge set the schedule states (one left and one right child id for a branch, none for a leaf). This stored edge set cannot be stated, so identity fails before structure: ContentIdentityMismatch at closure validation.",
       "movedObligations": [],
       "status": "unexecuted",
       "target": "persistent-rope",
@@ -28545,7 +28545,7 @@
       },
       "expected": {
         "posture": "obstructed",
-        "typedOutcome": "MalformedRope",
+        "typedOutcome": "ContentIdentityMismatch",
         "decidingCheck": "closure-validation",
         "precedence": {
           "passed": [
@@ -28641,7 +28641,7 @@
       "mapping": "addition",
       "obligation": "A leaf whose id is its true address over one outgoing edge; leaves have none",
       "retainedSemanticCode": null,
-      "decision": "Identity covers the complete edge set, so the id is lawful; any leaf edge breaks the rope shape. Echo's graph schema may refuse a Leaf edge earlier, with SchemaViolation.",
+      "decision": "Identity covers the complete edge set, so the id is lawful; any leaf edge breaks the rope shape. Echo's graph schema may refuse a Leaf edge earlier, with SchemaViolation. Schedule v1 (jedit#461, DL-0159): the program authenticates each row over the edge set the schedule states (one left and one right child id for a branch, none for a leaf). This stored edge set cannot be stated, so identity fails before structure: ContentIdentityMismatch at closure validation.",
       "movedObligations": [],
       "status": "unexecuted",
       "target": "persistent-rope",
@@ -28796,7 +28796,7 @@
       },
       "expected": {
         "posture": "obstructed",
-        "typedOutcome": "MalformedRope",
+        "typedOutcome": "ContentIdentityMismatch",
         "decidingCheck": "closure-validation",
         "precedence": {
           "passed": [

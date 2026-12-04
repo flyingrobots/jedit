@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The five structural-edge additions now expect `ContentIdentityMismatch` at
+  `closure-validation` (#461). Under schedule v1 the program authenticates
+  each row over the edge set the schedule states, so a lawfully addressed
+  node with a non-rope edge set fails identity before structure; the
+  specification model now does the same. The row runner also runs all 27
+  additions through Echo's Tick; three over-envelope rows are registered
+  gaps until #462.
+
 - The schema-2 row runner runs all 40 retained oracle rows through Echo's
   Tick at Echo main `2801f9d9`, Ambyte `bdf320bb` and package `b8315f0c`
   (#296, #450): `native/jedit-echo-host/tests/replace_range_rows.rs`. Each
