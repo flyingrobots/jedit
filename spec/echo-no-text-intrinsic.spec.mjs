@@ -227,3 +227,10 @@ test('a field named union or default is a field, not an item', () => {
   assert.deepEqual(forbiddenNames('pub struct S {\n#[cfg(test)]\ndefault: u8,\npub rope: u8,\n}\n').map((hit) => hit.line), [4]);
   assert.deepEqual(forbiddenNames('#[cfg(test)]\nunion U { a: u8, b: u16 }\npub fn replace_range() {}\n').map((hit) => hit.line), [3]);
 });
+
+// Review round 7 (Codex on #447, head 123b0a9).
+test('a const-generic brace in a test-only signature does not end the item', () => {
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\nfn helper() -> G<{ 1 }> { let rope = (); G }\npub fn replace_range() {}\n').map((hit) => hit.line), [3]);
+  // A comparison inside the body does not open generic arguments.
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\nfn t(a: u8, b: u8) -> bool { a<b }\npub fn replace_range() {}\n').map((hit) => hit.line), [3]);
+});

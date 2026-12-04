@@ -106,18 +106,18 @@ export function productionText(source) {
       // Brackets and parentheses nest too, so `[&str; 1]` does not end the item.
       if ('{[('.includes(character)) depth += 1;
       // Generic arguments nest for a field's comma: `Result<u8, Rope>,`.
-      // A `<` opens generic arguments only right after a name (`G<`, `::<`), so
+      // At the item's own level, a `<` opens generic arguments only right after a name (`G<`, `::<`), so
       // a shift (`1 << 2`) or a spaced comparison does not.
-      else if (toComma && character === '<' && /[A-Za-z0-9_:]/.test(text[cursor - 1] ?? '') && !'<='.includes(text[cursor + 1])) angles += 1;
-      else if (toComma && character === '>' && !'-='.includes(text[cursor - 1])) angles = Math.max(0, angles - 1);
+      else if (depth === 0 && character === '<' && /[A-Za-z0-9_:]/.test(text[cursor - 1] ?? '') && !'<='.includes(text[cursor + 1])) angles += 1;
+      else if (depth === 0 && character === '>' && !'-='.includes(text[cursor - 1])) angles = Math.max(0, angles - 1);
       else if ('}])'.includes(character)) {
         depth -= 1;
         // A closer of the enclosing item ends a last variant or field before it.
         // If an unclosed `<` carried removal this far, fall back to the first
         // top-level comma, so removal never runs past the variant or field.
         if (depth < 0) { end = angles > 0 && firstComma >= 0 ? firstComma + 1 : cursor; break; }
-        // A const-generic brace (`G<{1}>`) does not end a field.
-        if (depth === 0 && character === '}' && !toSemicolon && !(toComma && angles > 0)) { end = cursor + 1; break; }
+        // A const-generic brace (`G<{1}>`) does not end a field or signature.
+        if (depth === 0 && character === '}' && !toSemicolon && angles === 0) { end = cursor + 1; break; }
       } else if (character === ';' && depth === 0) { end = cursor + 1; break; }
       // An enum variant, field or argument ends at its comma.
       else if (character === ',' && depth === 0 && toComma) {
