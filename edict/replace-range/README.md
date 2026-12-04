@@ -175,11 +175,17 @@ Its budget is Echo's authored-effect ceilings, 2^29 steps and 256 MiB of
 allocation (`EFFECT_STEP_CEILING_V1`, `EFFECT_ALLOCATION_CEILING_V1`,
 echo#1123), in both the adapter budget and the Echo configuration. The
 budget is the ceilings rather than the measured bound, so a source change
-that stays under them needs no relock. `tests/rope-static-bound.mjs` builds
-the committed application with the pinned compiler, reads the whole-program
-static bound (62,392,118 steps and 139,937,694 allocated bytes at Ambyte
-`bdf320bb`), and requires bound ≤ budget ≤ ceilings; it also requires the
-committed application to compile. CI runs it after the vendor rebuild.
+that stays under them needs no relock. `tests/rope-static-bound.mjs`
+runs two builds in a scratch copy with the pinned compiler. It first
+compiles the committed application unchanged, which must succeed. It then
+lowers the copy's adapter budget to a 1,000-step and 1,000-byte probe,
+rebuilds the lawpack and re-pins the sources to that lawpack's digest,
+and builds again. The compiler refuses the probe and reports the
+whole-program static bound (62,392,118 steps and 139,937,694 allocated
+bytes at Ambyte `bdf320bb`). The probe differs from the committed
+application only in that budget and the lawpack digest the sources pin,
+so the bound it reports is that of the committed sources. The script then
+requires bound ≤ budget ≤ ceilings. CI runs it after the vendor rebuild.
 The closure-read binding is not yet in the lawpack. `rope/vendor/jedit-text-2/` is the public
 compiler's lawpack build output.
 
