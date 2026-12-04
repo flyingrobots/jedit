@@ -7,7 +7,7 @@
   in Echo's graph store, builds the schedule with `rope::edit_schedule`,
   admits the compiler-produced ReplaceRange package under the echo#1123
   ceilings and submits a one-leaf and a boundary edit as effect Actions
-  through `tick_once`. Pinned to Echo main `4e4d0ab6` and Ambyte `bdf320bb`,
+  through `tick_once`. Pinned to Echo main `2801f9d9` and Ambyte `bdf320bb`,
   both commit. The receipt/history check and the result check are separate:
   the result check reads the text back from the committed rope and compares
   it with a byte-splice reference model. A warm second edit on the new basis

@@ -350,16 +350,16 @@ and leaves the atom and state root unchanged.
 This is Echo's fixed operation, not an Ambyte-compiled authored effect. Its
 package's semantic closure names the write's labels, not compiled Jim source.
 At that Echo pin authored-effect Actions could not commit yet
-(flyingrobots/echo#1226, flyingrobots/echo#1227). From Echo `4e4d0ab6` they
+(flyingrobots/echo#1226, flyingrobots/echo#1227). From Echo `2801f9d9` they
 commit and recover; see the ReplaceRange section below.
 
-Reproduce: `npm run echo:atom-write:prove` (first proven at Echo `1aac89b8f831047137cfc10c0c2dbba7ec8a0b18`; it passes at the current pin, Echo `4e4d0ab6c41e4ba54c71590f2a9f19826752914e`).
+Reproduce: `npm run echo:atom-write:prove` (first proven at Echo `1aac89b8f831047137cfc10c0c2dbba7ec8a0b18`; it passes at the current pin, Echo `2801f9d9359738251c463e4e4e1c404ad29bf335`).
 
 ## ReplaceRange through Echo's tick, with recovery
 
 `native/jedit-echo-host/tests/replace_range_tick.rs` runs Jim's compiled
 ReplaceRange as an authored-effect Action through `tick_once`, pinned to Echo
-`4e4d0ab6c41e4ba54c71590f2a9f19826752914e` and Ambyte `bdf320bb` (#436). The
+`2801f9d9359738251c463e4e4e1c404ad29bf335` and Ambyte `bdf320bb` (#436). The
 package fixture (`tests/fixtures/replace-range-candidate`) is built through
 Echo's provider path from Jim's source. Its program carries an
 `effect_profile` (`ambyte-tariff/3`, constant bound 50,516,401,070 units) and a
