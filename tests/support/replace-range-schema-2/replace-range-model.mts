@@ -181,7 +181,10 @@ export class ReplaceRangeModel {
     }
     const root = this.reader.describe(roots[0]!.to);
     if (root.byteLength !== claimed) this.reader.reject('MalformedRope', 'head extent');
-    if (this.reader.add(root.lineBreaks, 1n, 'head line count') !== lineCount) {
+    // A root whose line breaks plus one leave U64 cannot match any stored
+    // line count: the head is inconsistent, so the shape check decides it
+    // (Plan.edict `!shape`), not the counters check (jedit#453).
+    if (root.lineBreaks + 1n !== lineCount) {
       this.reader.reject('MalformedRope', 'head line count');
     }
     return [root, anchors[0]!.to];

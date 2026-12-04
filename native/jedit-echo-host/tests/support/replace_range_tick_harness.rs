@@ -1,4 +1,4 @@
-// Shared by tests/replace_range_tick.rs through include!: the fixture case,
+// Shared by the tick, row and negative tests through include!: the fixture case,
 // declared package values and the edit the proof submits.
 
 use std::time::Instant;
@@ -193,6 +193,16 @@ impl Case {
                 },
             );
         }
+        if graph.node(&self.buffer()).is_none() {
+            // A row without its Buffer (missing-buffer) still needs a
+            // worldline root; the program reads by id, never from the root.
+            graph.insert_node(
+                self.root(),
+                NodeRecord {
+                    ty: make_type_id("jim.replace-range.worldline-root"),
+                },
+            );
+        }
         graph
     }
 
@@ -208,6 +218,22 @@ impl Case {
 
     fn buffer(&self) -> NodeId {
         NodeId(id(&self.case["invocation"]["bufferId"]))
+    }
+
+    /// The worldline root: the Buffer, or a separate root node when the
+    /// row has no Buffer.
+    fn root(&self) -> NodeId {
+        let buffer = self.buffer();
+        let present = self.case["basis"]["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|node| NodeId(id(&node["id"])) == buffer);
+        if present {
+            buffer
+        } else {
+            NodeId(hash(b"jim.replace-range.worldline-root\0", &buffer.0))
+        }
     }
 
     /// The fixture's own edit.
