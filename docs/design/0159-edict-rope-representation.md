@@ -1057,9 +1057,12 @@ to `counterpart`. The original expectation was "`ArithmeticOverflow` at
   `lineBreaks + 1` at `u64::MAX`, where the new root holds exactly
   `u64::MAX` line breaks: in the authored source through Echo's Tick
   (`the_head_line_count_counter_overflows_at_u64_max`, on the
-  `new-head-line-count-overflow` fixture) and in the independent reader
-  (`tests/replace-range-schema-2-builder.spec.mjs`). Both require
-  `ArithmeticOverflow` at `counters`.
+  `new-head-line-count-overflow` fixture) and in the specification model's
+  counters check (`replace-range-model.mts`, tested in
+  `tests/replace-range-schema-2-builder.spec.mjs`). Both require
+  `ArithmeticOverflow` at `counters`. The rope reader (`rope-reader.mts`)
+  performs no head line-count addition; it rejects the retained fixture's
+  Branch as `MalformedRope` at `closure-validation`.
 - The direct test reaches the counter only through an inconsistent subtree
   the edit never visits: its sibling claims `u64::MAX - 1` line breaks over
   leaves with none, and closure validation checks only the nodes on the

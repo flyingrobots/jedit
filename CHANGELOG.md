@@ -12,8 +12,10 @@
   (#451); `malformed-buffer` gives `FactMalformed` since echo#1286 (#452).
   `head-line-count-overflow` is now a DL-0159 counterpart: the shape check
   decides its fixture as `MalformedRope`, and direct tests of the checked
-  line count at `u64::MAX` require `ArithmeticOverflow` at `counters` in the
-  authored source and the independent reader (#453). Obstructed rows are
+  new head's line count at `u64::MAX` require `ArithmeticOverflow` at
+  `counters` in the authored source and the specification model
+  (`replace-range-model.mts`); the rope reader itself rejects the retained
+  fixture as `MalformedRope` (#453). Obstructed rows are
   checked against their rejecting boundary's stage through a frame read set;
   naming every check is #460 (#454). New negative gates
   (`tests/replace_range_negative.rs`) refuse handwritten and re-encoded
