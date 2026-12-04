@@ -52,60 +52,36 @@ export function isProductionSource(file) {
 // marked `#[cfg(test)]`. String literals stay, because an intrinsic is named
 // by a string. Raw strings, chars and lifetimes are recognised well enough to
 // keep brace counting inside test items correct.
-export function productionText(source, javascript = false) {
+export function productionText(source) {
   // UTF-16 code units, the unit of `length`, `slice` and `indexOf`.
   const out = source.split('');
   const blank = (from, to) => {
     for (let index = from; index < to; index += 1) if (out[index] !== '\n') out[index] = ' ';
   };
-  // Pass 1: comments. `scan` runs from `start` to the end of the source, or,
-  // inside a template substitution, to its closing brace.
+  // Pass 1: comments.
   const code = [];
-  const scan = (start, substitution) => {
-    let index = start;
-    let braces = 0;
-    while (index < source.length) {
-      if (substitution && source[index] === '{') braces += 1;
-      if (substitution && source[index] === '}' && (braces -= 1) < 0) return index + 1;
-      if (javascript && source[index] === '`') {
-        // Template text is a literal; each `${ .. }` is code and is scanned.
-        let cursor = index + 1;
-        let segment = index;
-        while (cursor < source.length && source[cursor] !== '`') {
-          if (source[cursor] === '\\') cursor += 2;
-          else if (source[cursor] === '$' && source[cursor + 1] === '{') {
-            code.push([segment, cursor + 2]);
-            cursor = scan(cursor + 2, true);
-            segment = cursor - 1;
-          } else cursor += 1;
-        }
-        code.push([segment, Math.min(cursor + 1, source.length)]);
-        index = cursor + 1;
-        continue;
+  let index = 0;
+  while (index < source.length) {
+    const two = source.slice(index, index + 2);
+    if (two === '//') {
+      const end = source.indexOf('\n', index);
+      const stop = end === -1 ? source.length : end;
+      blank(index, stop);
+      index = stop;
+    } else if (two === '/*') {
+      // Rust block comments nest.
+      let depth = 1;
+      let cursor = index + 2;
+      while (cursor < source.length && depth > 0) {
+        if (source.startsWith('/*', cursor)) { depth += 1; cursor += 2; } else if (source.startsWith('*/', cursor)) { depth -= 1; cursor += 2; } else cursor += 1;
       }
-      const two = source.slice(index, index + 2);
-      if (two === '//') {
-        const end = source.indexOf('\n', index);
-        const stop = end === -1 ? source.length : end;
-        blank(index, stop);
-        index = stop;
-      } else if (two === '/*') {
-        let depth = 1;
-        let cursor = index + 2;
-        while (cursor < source.length && depth > 0) {
-          // Rust block comments nest; JavaScript ones do not.
-          if (!javascript && source.startsWith('/*', cursor)) { depth += 1; cursor += 2; } else if (source.startsWith('*/', cursor)) { depth -= 1; cursor += 2; } else cursor += 1;
-        }
-        blank(index, cursor);
-        index = cursor;
-      } else {
-        const literal = literalEnd(source, index, javascript);
-        if (literal > index) { code.push([index, literal]); index = literal; } else index += 1;
-      }
+      blank(index, cursor);
+      index = cursor;
+    } else {
+      const literal = literalEnd(source, index);
+      if (literal > index) { code.push([index, literal]); index = literal; } else index += 1;
     }
-    return source.length;
-  };
-  scan(0, false);
+  }
   const inLiteral = (position) => code.some(([from, to]) => position >= from && position < to);
   // Pass 2: `#[cfg(test)]` items.
   const text = out.join('');
@@ -121,12 +97,16 @@ export function productionText(source, javascript = false) {
     // `impl<A, B>` and `where` clauses do not.
     const toComma = !ITEM.test(text.slice(cursor, cursor + 400));
     let depth = 0;
+    let angles = 0;
     let end = text.length;
     for (; cursor < text.length; cursor += 1) {
       if (inLiteral(cursor)) continue;
       const character = text[cursor];
       // Brackets and parentheses nest too, so `[&str; 1]` does not end the item.
       if ('{[('.includes(character)) depth += 1;
+      // Generic arguments nest for a field's comma: `Result<u8, Rope>,`.
+      else if (toComma && character === '<') angles += 1;
+      else if (toComma && character === '>' && !'-='.includes(text[cursor - 1])) angles = Math.max(0, angles - 1);
       else if ('}])'.includes(character)) {
         depth -= 1;
         // A closer of the enclosing item ends a last variant or field before it.
@@ -134,7 +114,7 @@ export function productionText(source, javascript = false) {
         if (depth === 0 && character === '}' && !toSemicolon) { end = cursor + 1; break; }
       } else if (character === ';' && depth === 0) { end = cursor + 1; break; }
       // An enum variant, field or argument ends at its comma.
-      else if (character === ',' && depth === 0 && toComma) { end = cursor + 1; break; }
+      else if (character === ',' && depth === 0 && angles === 0 && toComma) { end = cursor + 1; break; }
     }
     blank(match.index, end);
     marker.lastIndex = end;
@@ -149,28 +129,14 @@ const SEMICOLON_ITEM = /^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:const(?!
 const ITEM = /^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:const|static|type|let|fn|impl|mod|struct|enum|trait|union|use|extern|macro_rules!|unsafe|async|default)\b/;
 
 // The end of a string or char literal starting at `index`, or `index` if none starts there.
-function literalEnd(source, index, javascript) {
+function literalEnd(source, index) {
   const raw = /^[bc]?r(#*)"/.exec(source.slice(index, index + 260));
   if (raw !== null && (index === 0 || !/[A-Za-z0-9_]/.test(source[index - 1]))) {
     const close = source.indexOf(`"${raw[1]}`, index + raw[0].length);
     return close === -1 ? source.length : close + 1 + raw[1].length;
   }
-  if (javascript && source[index] === '/' && regexMayStart(source, index)) {
-    // A regex literal: `/` in a character class or after a backslash does not close it.
-    let cursor = index + 1;
-    let inClass = false;
-    while (cursor < source.length && source[cursor] !== '\n') {
-      const character = source[cursor];
-      if (character === '\\') cursor += 1;
-      else if (character === '[') inClass = true;
-      else if (character === ']') inClass = false;
-      else if (character === '/' && !inClass) return cursor + 1;
-      cursor += 1;
-    }
-    return index;
-  }
   const quote = source[index];
-  if (quote === '"' || quote === '`' || (javascript && quote === '\'')) {
+  if (quote === '"') {
     let cursor = index + 1;
     while (cursor < source.length && source[cursor] !== quote) cursor += source[cursor] === '\\' ? 2 : 1;
     return cursor + 1;
@@ -182,32 +148,13 @@ function literalEnd(source, index, javascript) {
   return index;
 }
 
-// A `/` starts a regex, not a division, after an operator, an opening
-// bracket, the start of input, or a keyword that takes an expression.
-const REGEX_KEYWORD = /(?:^|[^A-Za-z0-9_$])(?:return|typeof|instanceof|in|of|new|delete|void|throw|case|do|else|yield|await)$/;
-function regexMayStart(source, index) {
-  let cursor = index - 1;
-  while (cursor >= 0 && /\s/.test(source[cursor])) cursor -= 1;
-  if (cursor < 0) return true;
-  if ('(,=:[!&|?{};+-*%<>~^'.includes(source[cursor])) return true;
-  if (source[cursor] === ')') {
-    // `if (..) /re/`: a statement starts after a control-flow condition.
-    let depth = 0;
-    for (let open = cursor; open >= 0; open -= 1) {
-      if (source[open] === ')') depth += 1;
-      else if (source[open] === '(' && (depth -= 1) === 0) {
-        return /(?:^|[^A-Za-z0-9_$.])(?:if|while|for|with)\s*$/.test(source.slice(Math.max(0, open - 12), open));
-      }
-    }
-    return false;
-  }
-  return REGEX_KEYWORD.test(source.slice(Math.max(0, cursor - 11), cursor + 1));
-}
-
 /** Forbidden names in one file's production text: [{ line, name, text }]. */
 export function forbiddenNames(source, file = 'x.rs') {
   const hits = [];
-  productionText(source, !file.endsWith('.rs')).split('\n').forEach((line, number) => {
+  // Package sources are scanned raw: JavaScript lexing (regex context, JSX
+  // text, templates) has too many ways to mistake code for a comment, and a
+  // name in a package comment failing closed costs only a rewording.
+  (file.endsWith('.rs') ? productionText(source) : source).split('\n').forEach((line, number) => {
     for (const { name, pattern } of FORBIDDEN) {
       if (pattern.test(line)) hits.push({ line: number + 1, name, text: source.split('\n')[number].trim() });
     }

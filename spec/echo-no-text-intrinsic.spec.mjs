@@ -188,8 +188,25 @@ test('a regex statement after a control-flow condition does not hide code', () =
   assert.deepEqual(forbiddenNames('const q = f(a) / rope;\n', 'x.ts').map((hit) => hit.name), ['rope']);
 });
 
-test('comments inside template substitutions are not production text', () => {
-  assert.deepEqual(forbiddenNames('const s = `${1 /* rope */}`;\n', 'x.ts'), []);
-  assert.deepEqual(forbiddenNames('const s = `a ${x // rope\n} b`;\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [3]);
+// Superseded by the round-5 ruling below: package comments are scanned, so a
+// name in one fails closed rather than being stripped.
+test('template substitutions cannot hide code', () => {
+  assert.deepEqual(forbiddenNames('const s = `${1 /* rope */}`;\n', 'x.ts').map((hit) => hit.name), ['rope']);
+  assert.deepEqual(forbiddenNames('const s = `a ${x // rope\n} b`;\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [1, 3]);
   assert.deepEqual(forbiddenNames('const s = `rope ${x}`;\n', 'x.ts').map((hit) => hit.name), ['rope']);
+});
+
+// Review round 5 (Codex on #447, head ffd6288). Ruling: JavaScript and
+// TypeScript sources are scanned raw, without comment stripping, so no
+// lexing gap (regex context, JSX text, templates) can hide code. A name in a
+// package comment fails closed.
+test('JavaScript sources are scanned raw, so a lexing gap cannot hide code', () => {
+  assert.deepEqual(forbiddenNames('const p = /* punctuation */ /[/*]/;\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+  assert.deepEqual(forbiddenNames('const label = <span>/*</span>;\nreplaceRange();\n', 'label.tsx').map((hit) => hit.line), [2]);
+  assert.deepEqual(forbiddenNames('// rope\n', 'x.ts').map((hit) => hit.name), ['rope']);
+});
+
+test('a cfg(test) field with a generic type ends at its own comma', () => {
+  assert.deepEqual(forbiddenNames('pub struct S {\n#[cfg(test)] field: Result<u8, Rope>,\npub value: u8 }\n'), []);
+  assert.deepEqual(forbiddenNames('pub struct S {\n#[cfg(test)] f: fn(u8) -> Option<u8>,\npub rope: u8 }\n').map((hit) => hit.line), [3]);
 });

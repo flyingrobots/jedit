@@ -902,8 +902,10 @@ The obligation that Echo production has no ReplaceRange, rope,
 split/join/balance, Buffer or TextWindow branch or intrinsic is checked, by
 name only, in jedit CI by `scripts/ci/echo-no-text-intrinsic.mjs` (job `echo / no text
 intrinsic`). It reads every Echo commit that a jedit `Cargo.lock` or the
-replace-range toolchain lock pins, so a repin cannot skip it. A name in a
-comment or a `#[cfg(test)]` item is not production code; a name in a string
+replace-range toolchain lock pins, so a repin cannot skip it. In Rust, a name
+in a comment or a `#[cfg(test)]` item is not production code; JavaScript and
+TypeScript package sources are scanned whole, comments included, so no
+lexing gap can hide code from the scan; a name in a string
 literal is, because an intrinsic is named by a string. "Production sources"
 means the path-filtered set: `crates/*/src/**.rs` and `packages/*/src/**`,
 minus test-named paths (`tests/`, `tests.rs`, `*_test(s).rs`, `*.spec|test.*`
