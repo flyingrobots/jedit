@@ -1,4 +1,4 @@
-// Shared by tests/replace_range_tick.rs through include!: the Echo host that
+// Shared by the tick, row and negative tests through include!: the Echo host that
 // admits, submits, ticks and checks a ReplaceRange edit.
 
 /// A host whose worldline holds the case's rope. With `wal`, the filesystem
@@ -7,7 +7,7 @@
 /// WAL.
 fn open(case: &Case, wal: Option<&std::path::Path>, install: bool) -> Proof {
     let store = case.store();
-    let root = case.buffer();
+    let root = case.root();
     let head = WriterHeadKey {
         worldline_id: WorldlineId::from_bytes(hash(
             b"jim.replace-range.worldline\0",
@@ -48,7 +48,11 @@ fn open(case: &Case, wal: Option<&std::path::Path>, install: bool) -> Proof {
             )
             .with_effect_host_policy(EchoOperationEffectHostPolicyV1::new(
                 MAX_RANGE_EDGES,
-                make_type_id("jim.replace-range.absent"),
+                // A missing node is typed as what the program reads it as: the
+                // Buffer, the only node it reads by id (readAtom). A type the
+                // footprint law does not list turns absence into
+                // Read(FootprintLawViolation) instead of FactMissing (#451).
+                case.ty("nodeTypes", "Buffer"),
                 limits(),
             ));
             let admitted = host

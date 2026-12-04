@@ -35,7 +35,6 @@
     reason = "a proof harness fails loudly and reports to the terminal"
 )]
 
-
 include!("support/replace_range_tick_harness.rs");
 include!("support/replace_range_tick_proof.rs");
 

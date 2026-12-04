@@ -803,8 +803,10 @@ supplies differential text/outcome evidence only in its shared supported
 semantic domain; it cannot discharge branch, leaf, or sharing obligations for
 the persistent target. A Reference-only pass never closes a persistent row.
 
-The mapping below is an obligation register, not a result table. Its 28 `carry`
-and 12 `counterpart` rows are all **unproved**. `carry` means the fault or operation has a direct
+The mapping below is an obligation register, not a result table. Its 27 `carry`
+and 13 `counterpart` rows were all **unproved** when the register was written;
+the Tick evidence below records what now matches, and the rejecting boundary of
+obstructed rows stays open until #460. `carry` means the fault or operation has a direct
 schema-2 obligation; it does not assert the fixture or runner exists.
 `counterpart` means the old representation-specific fixture cannot be copied
 literally and its replacement still needs an explicit decision and independent
@@ -852,7 +854,7 @@ passing merely because the old field no longer exists.
 | rope-utf16-length-overflow | counterpart | Stored UTF-16 metric is removed; resolve derived-reading versus operation coverage explicitly |
 | rope-line-break-count-overflow | carry | Checked aggregate line-break count |
 | branch-height-u32-max-at-zero | counterpart | Height is bounded U8, not U32; specify malformed height/codec and child consistency checks |
-| head-line-count-overflow | carry | Checked line-break count plus one |
+| head-line-count-overflow | counterpart | Checked line-break count plus one; unreachable on a consistent rope (decision below, #453) |
 
 Content-identical Heads may be shared by two Buffers under ContentAddressV1.
 The foreign-basis fixture must therefore use a different head id; sharing the
@@ -1000,6 +1002,113 @@ negative gates for handwritten packages, caller graph patches, MutationPlan,
 native callbacks, fake transports and fallback; basis/budget/footprint/Tick,
 WAL, receipt, reading and recovery evidence; and test scaffolding unreachable
 from the final production composition.
+
+### Row discharge through the Tick (candidate pins)
+
+`native/jedit-echo-host/tests/replace_range_rows.rs` runs all 40 retained
+rows as authored-effect Actions through `tick_once` on a filesystem-WAL host,
+with the compiler-produced package and Jim's edit schedule. The pins are
+listed below.
+
+A committed row passes only when the receipt commits at the history tip;
+the canonical head is the expected Head; the Buffer version is bumped;
+every expected node exists with its type, atom and edges; the store
+difference from the basis is exactly the expected write set; reachability
+from the Buffer is the expected set and keeps the shared subtrees; the
+read-back text matches; and a fresh host on the same WAL recovers the same
+state, which an idle Tick leaves alone. An obstructed row passes only when
+the receipt is an evaluation refusal whose authored reason kind is the
+row's typed outcome, the store is the basis node for node and edge for
+edge, the state root has not moved, and a restarted host agrees.
+
+Pins: Echo main `2801f9d9`, Ambyte `bdf320bb`, and the package
+`tests/fixtures/replace-range-candidate/executable-operation-package.cbor`
+(sha256 `b8315f0c…`), the same pins as #438.
+
+Result: all 40 rows match the current checks (6 committed, 34 obstructed),
+and the test's gap register is empty. Matching these checks does not
+discharge a row's rejecting boundary; see the boundary ruling below.
+
+- `malformed-buffer` now gives `FactMalformed`. Before echo#1286 and the
+  256 MiB package declaration it was reported as
+  `BoundedRead(Evaluation(StepBudgetExceeded))` (#452).
+- `missing-buffer` matched once the host configuration was corrected: the
+  effect host policy named an absent-node type
+  (`jim.replace-range.absent`) that the footprint law does not permit, so
+  Echo refused the absent Buffer read with `Read(FootprintLawViolation)`.
+  The host now types an absent node as the Buffer, the only node the
+  program reads by id (#451).
+
+#### Counterpart decision: `head-line-count-overflow` (#453)
+
+Decided without counsel; codex re-review queued. The row moves from `carry`
+to `counterpart`. The original expectation was "`ArithmeticOverflow` at
+`counters`" for the obligation "Checked line-break count plus one".
+
+- That obligation is unreachable on a consistent schema-2 rope: a root with
+  `u64::MAX` line breaks would need that many newline bytes.
+- The retained fixture is kept. Its Branch claims `u64::MAX` line breaks
+  over two leaves with none. The shape check (`Plan.edict`, `!shape`) decides
+  it as `MalformedRope` at `closure-validation`. The specification model now
+  applies the same precedence: a root whose line breaks plus one leave U64
+  cannot match the Head's stored line count, so the Head is malformed. No
+  later check fails, so the row records no competing check.
+- The overflow is discharged by direct tests of the checked
+  `lineBreaks + 1` at `u64::MAX`, where the new root holds exactly
+  `u64::MAX` line breaks: in the authored source through Echo's Tick
+  (`the_head_line_count_counter_overflows_at_u64_max`, on the
+  `new-head-line-count-overflow` fixture) and in the specification model's
+  counters check (`replace-range-model.mts`, tested in
+  `tests/replace-range-schema-2-builder.spec.mjs`). Both require
+  `ArithmeticOverflow` at `counters`. The rope reader (`rope-reader.mts`)
+  performs no head line-count addition; it rejects the retained fixture's
+  Branch as `MalformedRope` at `closure-validation`.
+- The direct test reaches the counter only through an inconsistent subtree
+  the edit never visits: its sibling claims `u64::MAX - 1` line breaks over
+  leaves with none, and closure validation checks only the nodes on the
+  edit's path. A consistent rope cannot reach it.
+- The model now compares the exact `lineBreaks + 1` with the stored line
+  count instead of a checked addition. The comparison can't overflow
+  (BigInt), so only the shape check guards that path, as in `Plan.edict`.
+
+#### Rejecting-boundary evidence (#454)
+
+Decided without counsel; codex re-review queued.
+
+The refusal receipt carries the reason kind with an empty payload (`0xa0`).
+Its failed observation carries only a digest of the read footprint. A frame
+with the Tick's own aperture, range edge types, budget and limits shows what
+that footprint can say: the program reads only the Buffer and, past the
+early checks, the basis Head. The rope comes in the input, so the read set
+is the same for every check after `range-bounds`.
+
+Two designs were weighed:
+
+- (a) The operation names its deciding check in the obstruction payload.
+  This is observable in the production receipt, but it changes the
+  `jedit.text` outcome types and the authored source, so it needs a new
+  lawpack publication and a rebuilt, re-pinned package.
+- (b) Read-set evidence. A frame export can show only one boundary: whether
+  evaluation stopped before it read the Head.
+
+Ruling: adopt (b) now, as conformance evidence for that one boundary, and
+route (a) as the change that names every check. The row runner
+(`every_obstructed_row_stops_at_its_boundary_stage`) runs each obstructed
+row in that frame. It requires that the frame refuses with the row's typed
+outcome, that the program reads no node outside the row's recorded read
+set, and that the Head is read exactly when the deciding check comes after
+`head-decode`. The calibration test turns a row red when its deciding check
+is moved to the other side of the Head. Checks that share a stage, such as
+`closure-validation`, `character-boundary`, `no-op` and `counters`, stay
+unnamed until (a) lands (#460).
+
+The negative gates are in `tests/replace_range_negative.rs`: altered or
+re-encoded packages are refused at package admission; an invocation
+carrying a patch and an input carrying caller effects commit nothing; with
+no package installed the same invocation commits nothing (no fallback); and
+the authored-path sources name no `MutationPlan`, transitional planner,
+native rule or fake transport. The Echo no-text-intrinsic gate is the CI job
+`echo / no text intrinsic`.
 
 ## Tests To Write First
 
