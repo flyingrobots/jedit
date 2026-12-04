@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The proof harness's `repeated_public_builds_preserve_core_and_package_bytes`
+  runs two full public builds, about 70 s each on the CI runner, so its
+  timeout is now 300 s instead of 120 s (#466). Its assertions are unchanged.
+  The build lock and Edict source-closure digest move with the spec.
+
 - ReplaceRange through Echo's Tick (#436):
   `native/jedit-echo-host/tests/replace_range_tick.rs` seeds a schema-2 rope
   in Echo's graph store, builds the schedule with `rope::edit_schedule`,
