@@ -125,7 +125,8 @@ const types = Object.freeze({
   Closure: `Record<edges:List<Record<edgeId:${ID},from:U64,node:U64,slot:U64>,max=256>,nodes:List<${NODE_ROW},max=256>,`
     + `occurrences:List<Record<depth:U64,edge:U64,guide:${GUIDE},node:U64>,max=128>>`,
   NodeId: ID, Atom: 'Bytes<max=4352>', Replacement: `Bytes<max=${envelope.maxReplacementBytes}>`,
-  Detail: 'String<max=256,canonical=raw-utf8>', Written: 'Record<>',
+  // Every refusal names its deciding check, as a row's decidingCheck spells it (DL-0159, #460).
+  Decided: 'Record<check:Bytes<max=24>>', Written: 'Record<>',
   AtomQuery: `Record<nodeId:${ID},typeId:${ID},warpId:${ID}>`,
   EdgeQuery: `Record<edgeType:${ID},nodeId:${ID},warpId:${ID}>`,
   Edges: `List<Record<edgeId:${ID},toId:${ID}>,max=2>`,
@@ -219,7 +220,7 @@ export function ropeLawpack({ closure = true, keys = true, outputDirectory = 've
         pureFunctions: [],
         effects: exportedEffects,
         obstructions: obstructions.map(([name, authorityClass]) => ({
-          coordinate: coordinate(name), authorityClass, payloadSchema: coordinate('Detail'),
+          coordinate: coordinate(name), authorityClass, payloadSchema: coordinate('Decided'),
         })),
         operationProfiles: { [coordinate('replaceRange')]: {
           opticTemplate: { ...pins.opticTemplate, supportPolicy: coordinate('basisBoundSupport'),
