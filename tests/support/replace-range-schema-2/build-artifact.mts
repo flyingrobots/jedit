@@ -51,10 +51,11 @@ function profile(): Json {
         + 'different shape is a reviewed fixture change',
       descent: 'a range descends left while end <= left length, right while start >= left length',
     },
-    validation: 'a leaf is validated when its atom is decoded: codec, edge set (none allowed), identity, then '
-      + 'size, UTF-8 and line breaks. A branch is validated when expanded: edge set (one left, one right, nothing '
-      + 'else), identity over that complete set, then its children\'s decoded claims: checked sums, equality, height '
-      + 'and balance. A head checks its edge set, identity, then extent and line count against its root. A '
+    validation: 'a leaf is validated when its atom is decoded: codec, identity over the edge set a version-1 '
+      + 'schedule states (none), edge set (none allowed), then size, UTF-8 and line breaks. A branch is validated '
+      + 'when expanded: identity over the stated edge set (the single left and the single right target, the zero id '
+      + 'where there is not exactly one), edge set (one left, one right, nothing else), then its children\'s '
+      + 'decoded claims: checked sums, equality, height and balance (jedit#461). A head checks its edge set, identity, then extent and line count against its root. A '
       + 'sibling the edit never descends into is trusted on its decoded claims',
     readSet: 'the program\'s witnessed reads: node records with their atoms, and (source, edge type) ranges, as the '
       + 'specification model resolved them. Every validated node has all six edge types read before any count is '

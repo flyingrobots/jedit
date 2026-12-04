@@ -5,7 +5,8 @@
 //! runs as one authored-effect Action through `tick_once` on a filesystem-WAL
 //! host, with the compiler-produced ReplaceRange package and Jim's own edit
 //! schedule. Nothing here plans, splits or joins a rope; nothing feeds the
-//! schema-1 facts to the operation.
+//! schema-1 facts to the operation. Every schema-2 addition runs through
+//! the same checks against its own gap register (jedit#461).
 //!
 //! A row passes only on its physical consequence, read from Echo's graph
 //! store and compared with the row's separately specified expectation. Text
@@ -371,21 +372,19 @@ fn row_with(name: &str, change: impl FnOnce(&mut Edit)) -> Vec<String> {
 /// row regresses.
 const GAPS: &[(&str, &str)] = &[];
 
-#[test]
-fn every_retained_row_discharges_through_tick_once() {
-    let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
-    let rows = fixtures["rows"].as_array().unwrap();
-    assert_eq!(rows.len(), 40, "the register retains 40 cases");
+/// Runs `entries` through [`row`] against a gap register and returns the
+/// passing count, the count run, and every difference from the register.
+fn run_register(entries: &[Value], register: &[(&str, &str)], label: &str) -> Vec<String> {
     let only = std::env::var("JIM_ROWS_ONLY").ok();
     let (mut passing, mut ran, mut unexpected) = (0, 0, Vec::new());
-    for entry in rows {
+    for entry in entries {
         let name = entry["id"].as_str().unwrap();
         if only.as_deref().is_some_and(|only| only != name) {
             continue;
         }
         ran += 1;
         let gaps = row(name);
-        let known = GAPS.iter().find(|(gap, _)| *gap == name);
+        let known = register.iter().find(|(gap, _)| *gap == name);
         if gaps.is_empty() {
             passing += 1;
             println!("ROW PASS {name}");
@@ -395,18 +394,63 @@ fn every_retained_row_discharges_through_tick_once() {
         match (known, gaps.is_empty()) {
             (None, true) => {}
             (Some((_, observed)), false) if gaps.iter().any(|gap| gap.contains(observed)) => {}
-            (Some(_), true) => unexpected.push(format!("{name} now passes; remove it from GAPS")),
+            (Some(_), true) => {
+                unexpected.push(format!("{name} now passes; remove it from its register"))
+            }
             _ => unexpected.push(format!("{name}: {}", gaps.join("; "))),
         }
     }
     assert!(ran > 0, "JIM_ROWS_ONLY={only:?} selects no retained row");
     println!(
-        "ROWS retained passing {passing}/{ran}; registered gaps {}",
+        "ROWS {label} passing {passing}/{ran}; registered gaps {}",
         ran - passing
     );
+    unexpected
+}
+
+#[test]
+fn every_retained_row_discharges_through_tick_once() {
+    let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
+    let rows = fixtures["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 40, "the register retains 40 cases");
+    let unexpected = run_register(rows, GAPS, "retained");
     assert!(
         unexpected.is_empty(),
         "rows differ from the register: {unexpected:#?}"
+    );
+}
+
+/// Additions whose consequence does not discharge today; same rules as
+/// [`GAPS`].
+/// The over-envelope rows refuse at input decode, because the input type
+/// bounds the replacement at 4,201 bytes (jedit#462).
+const ADDITION_GAPS: &[(&str, &str)] = &[
+    (
+        "equal-content-new-leaves",
+        "BoundedRead(Evaluation(InvalidInput))",
+    ),
+    (
+        "constructor-8193-bytes",
+        "BoundedRead(Evaluation(InvalidInput))",
+    ),
+    (
+        "constructor-8194-bytes",
+        "BoundedRead(Evaluation(InvalidInput))",
+    ),
+];
+
+/// Every schema-2 addition runs through the same Tick checks as the retained
+/// rows, so an addition's typed outcome cannot drift from the program
+/// (jedit#461).
+#[test]
+fn every_addition_discharges_through_tick_once() {
+    let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
+    let additions = fixtures["additions"].as_array().unwrap();
+    assert!(!additions.is_empty(), "the register has additions");
+    let unexpected = run_register(additions, ADDITION_GAPS, "additions");
+    assert!(
+        unexpected.is_empty(),
+        "additions differ from the register: {unexpected:#?}"
     );
 }
 

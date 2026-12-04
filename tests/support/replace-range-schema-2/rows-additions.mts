@@ -15,6 +15,15 @@ function addition(id: string, obligation: string, decision?: string): { id: stri
   return decision === undefined ? { id, mapping: 'addition', obligation } : { id, mapping: 'addition', obligation, decision };
 }
 
+/**
+ * The ruling on lawfully addressed nodes with a non-rope edge set (jedit#461, DL-0159): a version-1 schedule states
+ * one left and one right child id for a branch and none for a leaf, and the program authenticates each row over that
+ * statement, so identity fails before structure.
+ */
+const SCHEDULE_V1_IDENTITY = 'Schedule v1 (jedit#461, DL-0159): the program authenticates each row over the edge set '
+  + 'the schedule states (one left and one right child id for a branch, none for a leaf). This stored edge set cannot '
+  + 'be stated, so identity fails before structure: ContentIdentityMismatch at closure validation.';
+
 /** Leaf sizes fromBytes must produce, worked by hand: halve at the boundary at or before the middle. */
 const CONSTRUCTOR_LEAVES: ReadonlyMap<number, readonly number[]> = new Map([
   [4097, [2048, 2049]], [8193, [4096, 2048, 2049]], [8194, [2048, 2049, 2048, 2049]]]);
@@ -134,24 +143,27 @@ export const ADDITION_ROWS: readonly RowSpec[] = [
   invoke(0n, 1n, Uint8Array.of(0xff)),
   new ExpectObstructed('ReplacementNotUtf8', 'replacement')),
   new RowSpec(addition('branch-missing-right-edge',
-    'A branch stored without its right edge; its id is its true address, so admission allows it'),
+    'A branch stored without its right edge; its id is its true address, so admission allows it',
+    SCHEDULE_V1_IDENTITY),
   [buffer('branch-missing-right-edge', head(branch(leaf('ab'), leaf('cd'), { edges: [['left', leaf('ab')]] })))],
   invoke(0n, 1n, 'x'),
-  new ExpectObstructed('MalformedRope', 'closure-validation')),
+  new ExpectObstructed('ContentIdentityMismatch', 'closure-validation')),
   new RowSpec(addition('branch-duplicate-left-edge',
-    'A branch with two left edges to different targets; distinct edges, so admission allows it'),
+    'A branch with two left edges to different targets; distinct edges, so admission allows it',
+    SCHEDULE_V1_IDENTITY),
   [buffer('branch-duplicate-left-edge', head(branch(leaf('ab'), leaf('cd'),
     { edges: [['left', leaf('ab')], ['left', leaf('zz')], ['right', leaf('cd')]] })))],
   invoke(0n, 1n, 'x'),
-  new ExpectObstructed('MalformedRope', 'closure-validation')),
+  new ExpectObstructed('ContentIdentityMismatch', 'closure-validation')),
   new RowSpec(addition('branch-wrong-type-edge',
     'A branch whose second child hangs from a root-typed edge instead of right',
     'Marked bridge-admissible by identity alone; whether Echo\'s graph schema admits a Branch-to-root edge depends on '
-    + 'the unpublished jedit.text@2 schema, which may refuse it earlier with SchemaViolation.'),
+    + 'the unpublished jedit.text@2 schema, which may refuse it earlier with SchemaViolation. '
+    + SCHEDULE_V1_IDENTITY),
   [buffer('branch-wrong-type-edge', head(branch(leaf('ab'), leaf('cd'),
     { edges: [['left', leaf('ab')], ['root', leaf('cd')]] })))],
   invoke(0n, 1n, 'x'),
-  new ExpectObstructed('MalformedRope', 'closure-validation')),
+  new ExpectObstructed('ContentIdentityMismatch', 'closure-validation')),
   new RowSpec(addition('branch-height-exceeds-u8',
     'Codec half of branch-height-u32-max-at-zero: a U32::MAX height does not decode as U8'),
   [buffer('branch-height-exceeds-u8', head(branch(leaf(repeat('a', 4096)), leaf('b'), {
@@ -189,19 +201,21 @@ export const ADDITION_ROWS: readonly RowSpec[] = [
   new ExpectObstructed('ArithmeticOverflow', 'counters')),
   new RowSpec(addition('branch-extra-edge-type',
     'A branch whose id is its true address over left, right and an extra anchor edge',
-    'Identity covers the complete edge set, so the id is lawful; the extra edge type breaks the rope shape. '
-    + 'Echo\'s graph schema may refuse the anchor edge from a Branch earlier, with SchemaViolation.'),
+    'Echo admission hashes the complete edge set, so the id is lawful and the node is admitted. '
+    + 'Echo\'s graph schema may refuse the anchor edge from a Branch earlier, with SchemaViolation. '
+    + SCHEDULE_V1_IDENTITY),
   [buffer('branch-extra-edge-type', head(branch(leaf('ab'), leaf('cd'),
     { edges: [['left', leaf('ab')], ['right', leaf('cd')], ['anchor', leaf('zz')]] })))],
   invoke(0n, 1n, 'x'),
-  new ExpectObstructed('MalformedRope', 'closure-validation')),
+  new ExpectObstructed('ContentIdentityMismatch', 'closure-validation')),
   new RowSpec(addition('leaf-with-edge',
     'A leaf whose id is its true address over one outgoing edge; leaves have none',
-    'Identity covers the complete edge set, so the id is lawful; any leaf edge breaks the rope shape. '
-    + 'Echo\'s graph schema may refuse a Leaf edge earlier, with SchemaViolation.'),
+    'Echo admission hashes the complete edge set, so the id is lawful and the node is admitted. '
+    + 'Echo\'s graph schema may refuse a Leaf edge earlier, with SchemaViolation. '
+    + SCHEDULE_V1_IDENTITY),
   [buffer('leaf-with-edge', head(branch(leaf('ab', { edges: [['left', leaf('zz')]] }), leaf('cd'))))],
   invoke(3n, 4n, 'x'),
-  new ExpectObstructed('MalformedRope', 'closure-validation')),
+  new ExpectObstructed('ContentIdentityMismatch', 'closure-validation')),
   new RowSpec(addition('head-sequence-at-limit-no-op',
     'A NoOp at U64::MAX sequence is still NoOp: no-op precedes the counter checks',
     'Pins the order of the no-op and counter checks with a fixture that fails both.'),

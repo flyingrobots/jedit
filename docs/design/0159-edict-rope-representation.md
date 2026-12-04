@@ -993,7 +993,8 @@ The artifact also carries schema-2 additions: the positive shared Head, equal
 leaves, constructor leaf counts, invalid replacement bytes, malformed edges, and two
 malformed closures that would otherwise be NoOp, which pin closure validation
 before the no-op check, overflow of the edit's own new head, and lawfully
-addressed nodes carrying an unexpected edge type.
+addressed nodes carrying an unexpected edge type (`ContentIdentityMismatch`
+under schedule v1, #461).
 
 The remaining operation gates are unchanged: exact public Core/Target/package,
 manifest and codecs with separate verification; generic Echo consumption with
@@ -1109,6 +1110,48 @@ no package installed the same invocation commits nothing (no fallback); and
 the authored-path sources name no `MutationPlan`, transitional planner,
 native rule or fake transport. The Echo no-text-intrinsic gate is the CI job
 `echo / no text intrinsic`.
+
+#### Structural-edge additions under schedule v1 (#461)
+
+Decided without counsel; codex re-review queued.
+
+Five additions store a lawfully addressed node whose outgoing edge set is not
+the rope shape: `branch-missing-right-edge`, `branch-duplicate-left-edge`,
+`branch-wrong-type-edge`, `branch-extra-edge-type` and `leaf-with-edge`.
+Each id is the content address over the node's complete edge set, so Echo
+admits it. The fixtures expected `MalformedRope`; the program refuses with
+`ContentIdentityMismatch`. Both are at `closure-validation`.
+
+The fixture model checked the complete stored edge set, then identity over
+it. That reader no longer exists. Since #432 the program reads no tree: the
+version-1 schedule states each row, a branch as one left and one right child
+id (the zero id where the builder found not exactly one) and a leaf as none,
+and `Closure.edict` authenticates the row over that statement. A node whose
+stored edges differ cannot be stated truthfully, so its statement fails
+identity. "Identity precedes structure" (`cyclic-right-endpoint`) then
+decides it before any shape check.
+
+Ruling: the program is right for schedule v1, and the fixtures and the
+specification model change. The model computes identity over the stated
+edge set before it checks edge counts; the five rows expect
+`ContentIdentityMismatch` at `closure-validation` and cite this decision.
+The obligation still holds: a non-rope edge set is refused at closure
+validation and writes nothing. That rests on Echo admission, which hashes
+the complete edge set. The program sees only the statement, so a node whose
+id covered only one left and one right edge, with an extra edge stored
+beside them, would pass it; admission makes that node unreachable, and the
+specification model would refuse it as `MalformedRope`.
+
+Rejected: carry each row's complete outgoing edge set in the schedule so the
+program can report `MalformedRope`. It changes the schedule format, the
+lawpack and the package pin, and adds input bytes and hashing to every edit,
+to rename a refusal that Echo admission and the schedule builder already
+make unreachable for ropes Jim writes.
+
+The row runner now also runs every addition through the Tick
+(`every_addition_discharges_through_tick_once`). Three over-envelope rows
+refuse at input decode instead of at `envelope`; they are registered gaps
+until #462 rules on them.
 
 ## Tests To Write First
 
