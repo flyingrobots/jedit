@@ -1231,7 +1231,7 @@ failed on all 47 obstructed rows, each with the empty payload `0xa0`. The
 three over-envelope rows refused at input decode (see *Input-decode
 boundary*) run no program, so they carry no payload; the test skips them
 with the same predicate the row runner uses (ruled without counsel; codex
-re-review queued). The other 44 pass. The plan's `{ code, check }` record
+re-review queued). The other 47 of the 50 obstructed rows pass. The plan's `{ code, check }` record
 adds 52 units to each committed edit's runtime charge.
 
 ## Tests To Write First

@@ -11,9 +11,9 @@
   committed rope application with its committed budget, at Ambyte `64ddf531`
   (amblicit#449) and Echo with echo#1312's arm-payload lowering; U is now
   50,529,665,367 and each committed edit costs 52 more units.
-  `every_obstructed_row_names_its_deciding_check` passes on all 44 obstructed
-  rows that reach the program; the three refused at input decode (#462) carry
-  no payload.
+  `every_obstructed_row_names_its_deciding_check` passes on all 47 obstructed
+  rows that reach the program; the other three of the 50 are refused at input
+  decode (#462) and carry no payload.
 
 - The three over-envelope additions (`equal-content-new-leaves`,
   `constructor-8193-bytes`, `constructor-8194-bytes`) now discharge through
