@@ -3,13 +3,15 @@
 ## Unreleased
 
 - The `echo / no text intrinsic` gate now scans every Echo Rust file outside
-  test, bench and example directories, so `build.rs`, nested crates and
-  `xtask/` are covered (#455). A test-named file under `src` is skipped only
-  when every `mod` loading it is `#[cfg(test)]`; an ungated one is scanned.
+  a crate root's own `tests/`, `benches/` and `examples/` directories, so
+  `build.rs`, nested crates, `xtask/` and test-named files or folders under
+  `src` are covered (#455). A module is skipped only when every `mod` loading
+  it is `#[cfg(test)]` or sits in a test-only parent. Harness crates under
+  Echo's top-level `tests/` stay excluded as test tooling.
   Its step is renamed to "Check the listed text names are absent from pinned
   Echo production sources", and the toolchain lock, build lock and Edict
   source-closure digest move with `ci.yml`. The pin `1aac89b8` stays clean
-  (379 files scanned).
+  (378 files scanned).
 
 - CI now checks that the listed text names are absent from Echo's scanned
   production sources (#296). The new required job

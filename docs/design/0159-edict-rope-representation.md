@@ -907,12 +907,14 @@ in a comment or a `#[cfg(test)]` item is not production code, but a name in a
 string literal is, because an intrinsic is named by a string. JavaScript and
 TypeScript package sources are scanned whole, comments included, so no lexing
 gap can hide code from the scan. "Production sources"
-means every Rust file outside a `tests/`, `benches/`, `examples/` or
-`fixtures/` directory (so `build.rs`, nested crates and `xtask/` count), and
-`packages/*/src/**` minus test paths (`__tests__/`, `*.spec|test.*` and the
-like). A test-named Rust file (`tests.rs`, `*_test(s).rs`) is skipped only when
-its parent module declares it, every such `mod` is `#[cfg(test)]`, and no
-`#[path]` attribute names it; one loaded by an ungated `mod` is scanned (#455). The check is
+means every Rust file outside a crate root's own `tests/`, `benches/` or
+`examples/` target directory (so `build.rs`, nested crates, `xtask/` and module
+folders under `src` count), and `packages/*/src/**` minus test paths
+(`__tests__/`, `*.spec|test.*` and the like). Harness crates nested under
+Echo's top-level `tests/` are test tooling and excluded. Any other Rust file is
+skipped only when its parent module declares it and every declaration is
+`#[cfg(test)]` or sits in a test-only parent, and no `#[path]` or `include!`
+names it; a file loaded by an ungated `mod` is scanned (#455). The check is
 lexical: it shows the names are absent from the scanned sources, not that no
 code computes rope structure under another name. It complements, and does not replace, the package
 evidence that the edit runs as an authored package.

@@ -100,7 +100,7 @@ test('test, bench and example paths are not production sources', () => {
   assert.equal(isProductionSource('crates/warp-core/src/engine.rs'), true);
   assert.equal(isProductionSource('packages/echo-renderer-three/src/core/scene.ts'), true);
   for (const file of ['crates/warp-core/tests/rope.rs', 'crates/warp-core/benches/x.rs',
-    'crates/warp-core/examples/x.rs', 'xtask/tests/x.rs', 'crates/a/b/tests/x.rs',
+    'crates/warp-core/examples/x.rs', 'xtask/tests/x.rs', 'tests/harness/src/main.rs',
     'packages/echo-renderer-three/src/__tests__/x.ts', 'packages/p/src/x.spec.ts', 'docs/rope.md']) {
     assert.equal(isProductionSource(file), false, file);
   }
@@ -140,6 +140,31 @@ test('a test-named file is skipped only when every mod loading it is cfg(test)',
   assert.deepEqual(hits.map((hit) => hit.file).sort(), ['crates/x/src/b/inner_tests.rs', 'crates/x/src/undeclared_tests.rs']);
 });
 
+// #455 review round 1: only a crate root's own tests/, benches/ and examples/
+// are test targets; a module folder of that name under src is not.
+test('a test-like folder under src is production', () => {
+  for (const file of ['crates/x/src/tests/mod.rs', 'crates/x/src/fixtures/load.rs', 'crates/x/src/examples/a.rs',
+    'crates/x/src/benches/b.rs', 'crates/x/fixtures/f.rs']) {
+    assert.equal(isProductionSource(file), true, file);
+  }
+});
+
+test('folder modules are skipped only when gated, transitively', () => {
+  const rope = 'pub fn rope() {}\n';
+  const { echo, revision } = fixture({
+    'crates/x/Cargo.toml': '',
+    'crates/x/src/lib.rs': `${GENERIC}mod tests;\n#[cfg(test)]\nmod gated;\nmod helper;\n`,
+    'crates/x/src/tests/mod.rs': rope,
+    'crates/x/src/gated/mod.rs': 'mod inner;\n',
+    'crates/x/src/gated/inner.rs': rope,
+    'crates/x/src/helper.rs': 'fn f() { include!("loose_tests.rs"); }\n#[cfg(test)]\nmod loose_tests;\n',
+    'crates/x/src/helper/loose_tests.rs': rope,
+  });
+  const { files, hits } = scanEchoRevision(echo, revision);
+  assert.equal(files, 4);
+  assert.deepEqual(hits.map((hit) => hit.file).sort(), ['crates/x/src/helper/loose_tests.rs', 'crates/x/src/tests/mod.rs']);
+});
+
 test('build scripts and xtask are scanned', () => {
   const { echo, revision } = fixture({
     'crates/x/build.rs': 'fn main() { let _ = "rope"; }\n',
@@ -151,7 +176,7 @@ test('build scripts and xtask are scanned', () => {
 });
 
 test('the scan reports the files it read', () => {
-  const { echo, revision } = fixture({ 'crates/a/src/lib.rs': GENERIC, 'crates/a/tests/t.rs': 'fn rope() {}\n' });
+  const { echo, revision } = fixture({ 'crates/a/Cargo.toml': '', 'crates/a/src/lib.rs': GENERIC, 'crates/a/tests/t.rs': 'fn rope() {}\n' });
   assert.deepEqual(scanEchoRevision(echo, revision), { files: 1, hits: [] });
 });
 
