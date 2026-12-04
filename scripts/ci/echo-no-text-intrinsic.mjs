@@ -58,30 +58,54 @@ export function productionText(source, javascript = false) {
   const blank = (from, to) => {
     for (let index = from; index < to; index += 1) if (out[index] !== '\n') out[index] = ' ';
   };
-  // Pass 1: comments.
+  // Pass 1: comments. `scan` runs from `start` to the end of the source, or,
+  // inside a template substitution, to its closing brace.
   const code = [];
-  let index = 0;
-  while (index < source.length) {
-    const two = source.slice(index, index + 2);
-    if (two === '//') {
-      const end = source.indexOf('\n', index);
-      const stop = end === -1 ? source.length : end;
-      blank(index, stop);
-      index = stop;
-    } else if (two === '/*') {
-      let depth = 1;
-      let cursor = index + 2;
-      while (cursor < source.length && depth > 0) {
-        // Rust block comments nest; JavaScript ones do not.
-        if (!javascript && source.startsWith('/*', cursor)) { depth += 1; cursor += 2; } else if (source.startsWith('*/', cursor)) { depth -= 1; cursor += 2; } else cursor += 1;
+  const scan = (start, substitution) => {
+    let index = start;
+    let braces = 0;
+    while (index < source.length) {
+      if (substitution && source[index] === '{') braces += 1;
+      if (substitution && source[index] === '}' && (braces -= 1) < 0) return index + 1;
+      if (javascript && source[index] === '`') {
+        // Template text is a literal; each `${ .. }` is code and is scanned.
+        let cursor = index + 1;
+        let segment = index;
+        while (cursor < source.length && source[cursor] !== '`') {
+          if (source[cursor] === '\\') cursor += 2;
+          else if (source[cursor] === '$' && source[cursor + 1] === '{') {
+            code.push([segment, cursor + 2]);
+            cursor = scan(cursor + 2, true);
+            segment = cursor - 1;
+          } else cursor += 1;
+        }
+        code.push([segment, Math.min(cursor + 1, source.length)]);
+        index = cursor + 1;
+        continue;
       }
-      blank(index, cursor);
-      index = cursor;
-    } else {
-      const literal = literalEnd(source, index, javascript);
-      if (literal > index) { code.push([index, literal]); index = literal; } else index += 1;
+      const two = source.slice(index, index + 2);
+      if (two === '//') {
+        const end = source.indexOf('\n', index);
+        const stop = end === -1 ? source.length : end;
+        blank(index, stop);
+        index = stop;
+      } else if (two === '/*') {
+        let depth = 1;
+        let cursor = index + 2;
+        while (cursor < source.length && depth > 0) {
+          // Rust block comments nest; JavaScript ones do not.
+          if (!javascript && source.startsWith('/*', cursor)) { depth += 1; cursor += 2; } else if (source.startsWith('*/', cursor)) { depth -= 1; cursor += 2; } else cursor += 1;
+        }
+        blank(index, cursor);
+        index = cursor;
+      } else {
+        const literal = literalEnd(source, index, javascript);
+        if (literal > index) { code.push([index, literal]); index = literal; } else index += 1;
+      }
     }
-  }
+    return source.length;
+  };
+  scan(0, false);
   const inLiteral = (position) => code.some(([from, to]) => position >= from && position < to);
   // Pass 2: `#[cfg(test)]` items.
   const text = out.join('');
@@ -120,33 +144,9 @@ export function productionText(source, javascript = false) {
 
 // The keyword that starts a semicolon-terminated item, after any further
 // attributes and visibility.
-const SEMICOLON_ITEM = /^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:const|static|type|let)\s/;
+const SEMICOLON_ITEM = /^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:const(?!\s+(?:unsafe\s+|async\s+|extern\s+(?:"[^"]*"\s+)?)*fn\b)|static|type|let)\s/;
 
 const ITEM = /^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:const|static|type|let|fn|impl|mod|struct|enum|trait|union|use|extern|macro_rules!|unsafe|async|default)\b/;
-
-// The end of a JavaScript template literal starting at the backtick at `index`.
-// `${ .. }` substitutions are code: strings, regexes and nested templates in
-// them are skipped as literals, and braces are counted.
-function templateEnd(source, index) {
-  let cursor = index + 1;
-  while (cursor < source.length) {
-    const character = source[cursor];
-    if (character === '\\') cursor += 2;
-    else if (character === '`') return cursor + 1;
-    else if (character === '$' && source[cursor + 1] === '{') {
-      let depth = 1;
-      cursor += 2;
-      while (cursor < source.length && depth > 0) {
-        const literal = literalEnd(source, cursor, true);
-        if (literal > cursor) { cursor = literal; continue; }
-        if (source[cursor] === '{') depth += 1;
-        else if (source[cursor] === '}') depth -= 1;
-        cursor += 1;
-      }
-    } else cursor += 1;
-  }
-  return source.length;
-}
 
 // The end of a string or char literal starting at `index`, or `index` if none starts there.
 function literalEnd(source, index, javascript) {
@@ -170,7 +170,6 @@ function literalEnd(source, index, javascript) {
     return index;
   }
   const quote = source[index];
-  if (javascript && quote === '`') return templateEnd(source, index);
   if (quote === '"' || quote === '`' || (javascript && quote === '\'')) {
     let cursor = index + 1;
     while (cursor < source.length && source[cursor] !== quote) cursor += source[cursor] === '\\' ? 2 : 1;
@@ -191,6 +190,17 @@ function regexMayStart(source, index) {
   while (cursor >= 0 && /\s/.test(source[cursor])) cursor -= 1;
   if (cursor < 0) return true;
   if ('(,=:[!&|?{};+-*%<>~^'.includes(source[cursor])) return true;
+  if (source[cursor] === ')') {
+    // `if (..) /re/`: a statement starts after a control-flow condition.
+    let depth = 0;
+    for (let open = cursor; open >= 0; open -= 1) {
+      if (source[open] === ')') depth += 1;
+      else if (source[open] === '(' && (depth -= 1) === 0) {
+        return /(?:^|[^A-Za-z0-9_$.])(?:if|while|for|with)\s*$/.test(source.slice(Math.max(0, open - 12), open));
+      }
+    }
+    return false;
+  }
   return REGEX_KEYWORD.test(source.slice(Math.max(0, cursor - 11), cursor + 1));
 }
 

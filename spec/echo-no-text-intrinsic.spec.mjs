@@ -174,3 +174,22 @@ test('a raw C string literal does not hide code', () => {
   const source = 'const A: &CStr = cr"\\";\nconst B: &str = "/*";\npub fn replace_range() {}\n// */\n';
   assert.deepEqual(forbiddenNames(source).map((hit) => hit.line), [3]);
 });
+
+// Review round 4 (Codex on #447, head e6625c4).
+test('a test-only const fn ends at its own brace', () => {
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\nconst fn helper() -> usize { 1 }\npub fn replace_range() {}\n').map((hit) => hit.line), [3]);
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\npub const unsafe fn h() {}\npub fn replace_range() {}\n').map((hit) => hit.line), [3]);
+});
+
+test('a regex statement after a control-flow condition does not hide code', () => {
+  assert.deepEqual(forbiddenNames('if (true) /[/*]/.test("x");\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+  assert.deepEqual(forbiddenNames('while (a) /[/*]/.exec(b);\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+  // A call's closing parenthesis is still followed by division.
+  assert.deepEqual(forbiddenNames('const q = f(a) / rope;\n', 'x.ts').map((hit) => hit.name), ['rope']);
+});
+
+test('comments inside template substitutions are not production text', () => {
+  assert.deepEqual(forbiddenNames('const s = `${1 /* rope */}`;\n', 'x.ts'), []);
+  assert.deepEqual(forbiddenNames('const s = `a ${x // rope\n} b`;\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [3]);
+  assert.deepEqual(forbiddenNames('const s = `rope ${x}`;\n', 'x.ts').map((hit) => hit.name), ['rope']);
+});
