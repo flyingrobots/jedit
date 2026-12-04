@@ -307,9 +307,42 @@ jobs:
             fi
           done
 
+  echo-no-text-intrinsic:
+    name: echo / no text intrinsic
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout Jedit
+        uses: actions/checkout@v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: jedit
+
+      # Full history, so every Echo commit any jedit lock pins can be read.
+      - name: Checkout Echo
+        uses: actions/checkout@v6.0.2
+        with:
+          repository: flyingrobots/echo
+          fetch-depth: 0
+          path: echo
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6.4.0
+        with:
+          node-version: '22.23.1'
+
+      # #296: ReplaceRange must reach Echo as an authored package. Echo's
+      # production sources, at every pinned commit, must carry no text
+      # concept: no ReplaceRange, rope, split/join/balance, Buffer or
+      # TextWindow branch or intrinsic.
+      - name: Check the listed text names are absent from pinned Echo production sources
+        working-directory: jedit
+        run: node scripts/ci/echo-no-text-intrinsic.mjs "$GITHUB_WORKSPACE/echo"
+
   check:
     name: check
-    needs: [ plan, build, test-shards, quality, release-gate, edict-replace-range ]
+    needs: [ plan, build, test-shards, quality, release-gate, edict-replace-range, echo-no-text-intrinsic ]
     if: always()
     runs-on: ubuntu-latest
 
@@ -322,6 +355,7 @@ jobs:
           QUALITY_RESULT: ${{ needs.quality.result }}
           RELEASE_GATE_RESULT: ${{ needs.release-gate.result }}
           EDICT_REPLACE_RANGE_RESULT: ${{ needs.edict-replace-range.result }}
+          ECHO_NO_TEXT_INTRINSIC_RESULT: ${{ needs.echo-no-text-intrinsic.result }}
         run: |
           failed=0
           for result in "$PLAN_RESULT" "$BUILD_RESULT" "$QUALITY_RESULT" "$EDICT_REPLACE_RANGE_RESULT"; do
@@ -329,6 +363,9 @@ jobs:
               failed=1
             fi
           done
+          if [[ "$ECHO_NO_TEXT_INTRINSIC_RESULT" != "success" ]]; then
+            failed=1
+          fi
           if [[ "$TEST_SHARDS_RESULT" != "success" && "$TEST_SHARDS_RESULT" != "skipped" ]]; then
             failed=1
           fi
@@ -346,5 +383,6 @@ jobs:
             echo "| quality | $QUALITY_RESULT |"
             echo "| release gate | $RELEASE_GATE_RESULT |"
             echo "| edict / replace-range package chain | $EDICT_REPLACE_RANGE_RESULT |"
+            echo "| echo / no text intrinsic | $ECHO_NO_TEXT_INTRINSIC_RESULT |"
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$failed"

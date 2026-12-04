@@ -2,18 +2,44 @@
 
 ## Unreleased
 
-- ReplaceRange through Echo's Tick (#436, draft against pinned candidates):
+- ReplaceRange through Echo's Tick (#436):
   `native/jedit-echo-host/tests/replace_range_tick.rs` seeds a schema-2 rope
   in Echo's graph store, builds the schedule with `rope::edit_schedule`,
   admits the compiler-produced ReplaceRange package under the echo#1123
   ceilings and submits a one-leaf and a boundary edit as effect Actions
-  through `tick_once`. On Echo candidate `candidate/jedit-436-3` both commit.
-  The receipt/history check and the result check are separate: the result
-  check reads the text back from the committed rope and compares it with a
-  byte-splice reference model. A warm second edit on the new basis commits
-  too. The `recovery_*` tests kill a child writer on a filesystem WAL after
-  acceptance and after the Tick; a fresh host recovers the receipt, state
-  root and text of an uninterrupted run, and its next Tick applies nothing.
+  through `tick_once`. Pinned to Echo main `4e4d0ab6` and Ambyte `bdf320bb`,
+  both commit. The receipt/history check and the result check are separate:
+  the result check reads the text back from the committed rope and compares
+  it with a byte-splice reference model. A warm second edit on the new basis
+  commits too. The `recovery_*` tests kill a child writer on a filesystem WAL
+  after acceptance and after the Tick; a fresh host recovers the receipt,
+  state root and text of an uninterrupted run, and its next Tick applies
+  nothing.
+
+- The `echo / no text intrinsic` gate now scans every Echo Rust file outside
+  a crate root's own `tests/`, `benches/` and `examples/` directories, so
+  `build.rs`, nested crates, `xtask/` and test-named files or folders under
+  `src` are covered (#455). A module is skipped only when every `mod` loading
+  it is `#[cfg(test)]` or sits in a test-only parent. Harness crates under
+  Echo's top-level `tests/` stay excluded as test tooling, unless production
+  code pulls a file in with `#[path]` or `include!` (an unresolvable argument
+  makes the whole crate scanned).
+  Its step is renamed to "Check the listed text names are absent from pinned
+  Echo production sources", and the toolchain lock, build lock and Edict
+  source-closure digest move with `ci.yml`. The pin `1aac89b8` stays clean
+  (379 files scanned).
+
+- CI now checks that the listed text names are absent from Echo's scanned
+  production sources (#296). The new required job
+  `echo / no text intrinsic` scans Echo's production sources at every Echo
+  commit jedit pins and fails on any ReplaceRange, rope, split/join/balance,
+  `Buffer`, TextWindow or `jedit.text` name, in code or in a string literal.
+  Today all three revisions checked (the pin `1aac89b8`, Echo main `baefb1c4`
+  and the candidate `301390f3`) are clean. The validation-environment lock
+  and build lock move with `ci.yml`. The check is lexical and path-filtered:
+  it shows the names are absent from the scanned files, nothing broader.
+
+- Relocked the compiler from Ambyte `fe87531d` to `bdf320bb` (design/ambyte-language with amblicit#440, #441 and the 4 MiB application-artifact limit); the host's Echo pin is unchanged. The `jedit.text@1` lawpack, the build and subject locks and the oracle source-set digest move with it. The relock now also moves the schema-2 row runner's Echo pin (`edict/replace-range/rope/runtime`, from `0d1f74a0`) and its lockfile.
 
 - ReplaceRange's lawpack now carries its C019 key templates (amblicit#439),
   and its `outgoing` read names the edge types it reads, canonicalHead and
@@ -113,7 +139,7 @@
   the envelope, so a proposal that ensured a node twice would fail them.
 
 - Started the authored schema-2 persistent-rope `ReplaceRange` (#296).
-  `edict/replace-range/src/rope/` adds generated octet tables and a
+  `edict/replace-range/rope/src/` adds generated octet tables and a
   canonical-CBOR atom codec with exact decoding, the schema-2 identity
   module, and the arena join law (branch, rotations, joinRight/joinLeft
   folds), prefix/suffix cut, reachable fresh nodes, fromBytes, the leaf
@@ -121,8 +147,7 @@
   a generated `jedit.text@2` lawpack whose envelope constants a spec ties to
   every fold and list bound. A spec
   checks the generated source and the module pins. The modules compile to
-  Core and Target IR at Amblicit `7dbcbc23`. Execution waits on Echo's
-  checked-integer provider and on Amblicit's 64 KiB provider-response cap.
+  Core and Target IR at Ambyte `bdf320bb`.
 
 - Jim changes one atom through Echo's `tick_once`. `native/jedit-echo-host`
   gains `atom_write` and the `jim-atom-write` binary: Echo's fixed

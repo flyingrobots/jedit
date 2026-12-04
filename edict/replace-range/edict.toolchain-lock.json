@@ -16,7 +16,7 @@
     "files": [
       {
         "path": "package.json",
-        "sha256": "c28212c594be9897821f3a199bc92b09b46d59c2b94d47ef1ac88ce17d9a6dfb"
+        "sha256": "af8db5bc1d587118001d5b4eb47a93cedfd315b4fe1466258da50b6bbf516ddc"
       },
       {
         "path": "package-lock.json",
@@ -24,12 +24,12 @@
       },
       {
         "path": ".github/workflows/ci.yml",
-        "sha256": "cab4c2fd6b30a0038eee738dd295dd31c17c8bf6fefeb53e7ed3e864ddda1466"
+        "sha256": "6454ff8fe85f7eb45464f76b2299b0ecf4490ad3a05fd40d635d6c4528980ce2"
       }
     ]
   },
   "edict": {
-    "commit": "fe87531df8dfc21d6301cb364401cc6189ea8c31",
+    "commit": "bdf320bb5fa1aea75157877a31c0a5c43fcf3735",
     "cliVersion": "0.11.0-alpha.1"
   },
   "echo": {
