@@ -673,6 +673,7 @@ fn decided_payload(check: &str) -> Vec<u8> {
 
 /// Every obstructed row's refusal names its deciding check in the payload,
 /// so checks that share a stage are told apart in the receipt (jedit#460).
+/// Over-envelope rows refused at input decode carry no authored refusal.
 #[test]
 fn every_obstructed_row_names_its_deciding_check() {
     let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
@@ -690,8 +691,15 @@ fn every_obstructed_row_names_its_deciding_check() {
         }
         let check = expected["decidingCheck"].as_str().unwrap();
         let case = case(name);
+        let edit = case.edit();
+        // Refused at Echo's input decode before any program code runs (the
+        // #462 ruling), so there is no authored refusal to carry a payload;
+        // the row runner holds these rows to that decode refusal.
+        if refused_at_input_decode(&case, &edit) {
+            continue;
+        }
         let dir = tempfile::tempdir().unwrap();
-        let run = run(&case, dir.path(), &case.edit());
+        let run = run(&case, dir.path(), &edit);
         let payload = match &run.outcome {
             Some(EchoOperationActionOutcomeV1::Effect(result)) => match result.arm() {
                 warp_core::EchoOperationEffectArmV1::EvaluationRefused(refusal) => {

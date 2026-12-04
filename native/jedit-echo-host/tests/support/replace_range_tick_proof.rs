@@ -260,17 +260,18 @@ impl Proof {
 }
 
 /// The package's declared `effect_profile` bound (jedit#458).
-const CHARGE_BOUND_U: u64 = 50_516_401_070;
+const CHARGE_BOUND_U: u64 = 50_529_665_367;
 
-/// The exact runtime charge each case's receipt records at the jedit#436 pins.
+/// The exact runtime charge each case's receipt records at the jedit#460 pins
+/// (52 units above #436: the plan builds the deciding check with its code).
 /// Cold, reference and recovery runs of one case perform the same edit.
 fn expected_charge(label: &str) -> u64 {
     let (case, phase) = label.rsplit_once('/').expect("a <case>/<phase> label");
     match (case, phase) {
-        ("middle-ascii-insert", "warm") => 4_264_102,
-        ("cross-leaf-rebalance", "warm") => 24_583_429,
-        ("middle-ascii-insert", _) => 4_258_795,
-        ("cross-leaf-rebalance", _) => 54_844_303,
+        ("middle-ascii-insert", "warm") => 4_264_154,
+        ("cross-leaf-rebalance", "warm") => 24_583_481,
+        ("middle-ascii-insert", _) => 4_258_847,
+        ("cross-leaf-rebalance", _) => 54_844_355,
         _ => panic!("{label}: no pinned charge"),
     }
 }

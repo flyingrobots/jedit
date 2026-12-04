@@ -1,42 +1,34 @@
 {
   "schema": "jim.replace-range-package-provenance/v1",
-  "issue": "flyingrobots/jedit#436",
+  "issue": "flyingrobots/jedit#460",
   "package": {
     "file": "executable-operation-package.cbor",
-    "bytes": 944194,
-    "sha256": "b8315f0cc0f7b82e54d5ce4046266cd9476aab835b3296f5472dbf9ada0d25e1",
-    "effectBoundUnits": "50516401070"
+    "bytes": 954892,
+    "sha256": "5f6e137c6b0a2af38e34bd6f8a544ffd2cd1caab98d21bd7ebd45fa4032d77f8",
+    "effectBoundUnits": "50529665367"
   },
   "jedit": {
-    "commit": "0ed9f7d",
-    "source": "edict/replace-range at the relock to these pins"
+    "commit": "cbfdec5",
+    "source": "edict/replace-range/rope, the committed application, built as committed"
   },
   "echo": {
-    "commit": "2801f9d9359738251c463e4e4e1c404ad29bf335",
-    "note": "Echo main after echo#1294 (provider digest 028dd4be). The same build at Echo 4e4d0ab6 gave byte-identical package bytes."
+    "commit": "49efd28146e1058fc91111c518463c7a71ffe679",
+    "note": "Candidate: the head of echo#1320 (echo#1312, arm-payload lowering). Repinned to Echo main when it merges."
   },
   "ambyte": {
-    "commit": "bdf320bb5fa1aea75157877a31c0a5c43fcf3735",
-    "buildNote": "built with commit 01b0f4b6 merged in: the AMBLICIT_DUMP_REQUEST hook, which only writes the provider lowering request to disk"
-  },
-  "harness": {
-    "repository": "flyingrobots/echo",
-    "branch": "measure/replace-range-derive-1124",
-    "commit": "92a7002f",
-    "files": [
-      "experiments/replace-range-cost/build-request.sh",
-      "crates/echo-edict-provider-lowerer/tests/replace_range_measure.rs"
-    ]
+    "commit": "64ddf53123e1cf0b7a314ce2399e1776c720eda5",
+    "buildNote": "the design/ambyte-language merge of amblicit#449 (payloads in failure arms)"
   },
   "lowering": {
-    "maxSteps": 62392118,
-    "staticAllocatedBytesBound": 139937694,
+    "maxSteps": 62392241,
+    "staticAllocatedBytesBound": 139943700,
     "maxAllocatedBytes": 268435456,
-    "maxAllocatedBytesNote": "build-request.sh forces CONFIG_ALLOC=16777216; it was set to 268435456 (256 MiB, the echo#1278 ceiling) for this build"
+    "maxAllocatedBytesNote": "the committed lawpack's budget (jedit#465): no harness budget rewrite and no CONFIG_ALLOC override"
   },
   "commands": [
-    "build-request.sh <jedit 0ed9f7d> <echo 2801f9d9 + harness files> <ambyte binary> <out> 62392118 139937694",
-    "REPLACE_RANGE_REQUEST=<out> REPLACE_RANGE_PACKAGE=<package> cargo test --release -p echo-edict-provider-lowerer --test replace_range_measure -- --ignored"
+    "cp -R rope <scratch>/rope; cp -R <echo>/schemas/edict-provider/package/v1 <scratch>/rope/.build/echo-provider",
+    "echo '{\"schema\":\"edict.compiler.settings/v1\",\"type\":\"compilerSettings\",\"operation\":\"build\",\"application\":\"edict.application.json\"}' | <ambyte binary>  # in <scratch>/rope; writes .build/application/executable-operation-package.cbor",
+    "ECHO_REPO=<echo> node edict/replace-range/tests/rope-static-bound.mjs <ambyte binary>  # reports lowering.maxSteps and staticAllocatedBytesBound"
   ],
   "buildLockNote": "This is the effect-bound package Echo's provider lowers from the rope application (edict/replace-range/rope). It is not the flat-cut package whose rawSha256 edict.build-lock.json pins; the two are different artifacts."
 }
