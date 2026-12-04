@@ -281,11 +281,30 @@ fn committed(case: &Case, run: &Run, basis: &Snapshot, after: &Snapshot) -> Vec<
 }
 
 /// The reasons an obstructed row's consequence differs from its expectation.
-fn obstructed(case: &Case, run: &Run, basis: &Snapshot, after: &Snapshot) -> Vec<String> {
+fn obstructed(
+    case: &Case,
+    edit: &Edit,
+    run: &Run,
+    basis: &Snapshot,
+    after: &Snapshot,
+) -> Vec<String> {
     let expected = &case.case["expected"];
     let outcome = expected["typedOutcome"].as_str().unwrap();
     let mut gaps = Vec::new();
     match &run.outcome {
+        Some(EchoOperationActionOutcomeV1::Effect(result))
+            if refused_at_input_decode(case, edit) =>
+        {
+            match result.arm() {
+                warp_core::EchoOperationEffectArmV1::EvaluationRefused(refusal)
+                    if refusal.stage()
+                        == warp_core::EchoOperationEffectEvaluationStageV1::Evaluation
+                        && refusal.detail() == INPUT_DECODE_REFUSAL => {}
+                arm => gaps.push(format!(
+                    "an over-envelope replacement is not refused at input decode: {arm:?}"
+                )),
+            }
+        }
         Some(EchoOperationActionOutcomeV1::Effect(result)) => match result.arm() {
             warp_core::EchoOperationEffectArmV1::EvaluationRefused(refusal)
                 if refusal.stage()
@@ -309,6 +328,27 @@ fn obstructed(case: &Case, run: &Run, basis: &Snapshot, after: &Snapshot) -> Vec
         gaps.push("the state root moved".to_owned());
     }
     gaps
+}
+
+/// The `Replacement` input type's bound, `Bytes<max=4201>` in
+/// `edict/replace-range/rope/src/Build.edict`: the v1 envelope's
+/// replacement limit, expressed in the operation's input type.
+const MAX_REPLACEMENT_BYTES: usize = 4201;
+
+/// Echo's refusal of an invocation input that does not decode as the
+/// operation's input type. No program code runs and nothing is written.
+const INPUT_DECODE_REFUSAL: &str = "BoundedRead(Evaluation(InvalidInput))";
+
+/// DL-0159 (jedit#462 ruling): a row whose specified refusal is
+/// `ResourceLimitExceeded` at `envelope` because its replacement exceeds the
+/// input type's bound is refused earlier, at Echo's input decode. That is the
+/// executable boundary of the same envelope, ahead of the authored check
+/// order, like Echo admission. Any other row keeps its authored refusal.
+fn refused_at_input_decode(case: &Case, edit: &Edit) -> bool {
+    let expected = &case.case["expected"];
+    expected["typedOutcome"] == "ResourceLimitExceeded"
+        && expected["decidingCheck"] == "envelope"
+        && edit.replacement.len() > MAX_REPLACEMENT_BYTES
 }
 
 /// The typed outcome an evaluation refusal names: the `text.` reason kind
@@ -360,7 +400,7 @@ fn row_with(name: &str, change: impl FnOnce(&mut Edit)) -> Vec<String> {
     let mut gaps = if case.case["expected"]["posture"] == "committed" {
         committed(&case, &run, &basis, &after)
     } else {
-        obstructed(&case, &run, &basis, &after)
+        obstructed(&case, &edit, &run, &basis, &after)
     };
     gaps.extend(restart(&case, dir.path(), run, &after));
     gaps
@@ -422,22 +462,50 @@ fn every_retained_row_discharges_through_tick_once() {
 
 /// Additions whose consequence does not discharge today; same rules as
 /// [`GAPS`].
-/// The over-envelope rows refuse at input decode, because the input type
-/// bounds the replacement at 4,201 bytes (jedit#462).
-const ADDITION_GAPS: &[(&str, &str)] = &[
-    (
-        "equal-content-new-leaves",
-        "BoundedRead(Evaluation(InvalidInput))",
-    ),
-    (
-        "constructor-8193-bytes",
-        "BoundedRead(Evaluation(InvalidInput))",
-    ),
-    (
-        "constructor-8194-bytes",
-        "BoundedRead(Evaluation(InvalidInput))",
-    ),
-];
+const ADDITION_GAPS: &[(&str, &str)] = &[];
+
+/// The decode boundary precedes the authored check order: an over-envelope
+/// replacement against a stale basis is still refused at input decode, not
+/// as `BasisNotCanonical` (DL-0159, Input-decode boundary).
+#[test]
+fn an_over_envelope_replacement_on_a_stale_basis_refuses_at_input_decode() {
+    let gaps = row_with("constructor-8193-bytes", |edit| {
+        edit.basis_head = NodeId([0x55; 32]);
+    });
+    assert!(gaps.is_empty(), "{gaps:#?}");
+}
+
+/// The runner's replacement bound matches the authored source's input type.
+/// It reads `Build.edict`, not the pinned lawpack Echo enforces; a source
+/// change without a republish fails here, which is the safe direction.
+#[test]
+fn the_decode_boundary_is_the_authored_replacement_type() {
+    let build = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../edict/replace-range/rope/src/Build.edict"
+    ));
+    let declared = format!("type Replacement = Bytes<max={MAX_REPLACEMENT_BYTES}>;");
+    assert!(
+        build.lines().any(|line| line.trim() == declared),
+        "Build.edict no longer declares {declared}"
+    );
+}
+
+/// Calibration of the selection rule: only a `ResourceLimitExceeded` row at
+/// `envelope` whose replacement exceeds the bound expects the decode
+/// refusal; the same row at the bound, and any other obstruction, still
+/// needs its authored typed outcome.
+#[test]
+fn an_over_envelope_row_refuses_at_input_decode_only() {
+    let over = case("constructor-8193-bytes");
+    let edit = over.edit();
+    assert!(refused_at_input_decode(&over, &edit));
+    let mut short = over.edit();
+    short.replacement.truncate(MAX_REPLACEMENT_BYTES);
+    assert!(!refused_at_input_decode(&over, &short));
+    let stale = case("stale-basis");
+    assert!(!refused_at_input_decode(&stale, &stale.edit()));
+}
 
 /// Every schema-2 addition runs through the same Tick checks as the retained
 /// rows, so an addition's typed outcome cannot drift from the program
