@@ -38,6 +38,7 @@
 
 include!("support/replace_range_tick_harness.rs");
 include!("support/replace_range_tick_proof.rs");
+include!("support/replace_range_boundary.rs");
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -70,7 +71,8 @@ fn snapshot(store: &GraphStore) -> Snapshot {
 }
 
 /// The write set the store difference shows: new nodes; nodes whose atom is
-/// new or changed; edges that are new or retargeted.
+/// new or changed; edges that are new or retargeted. A removed basis node or
+/// edge, or a basis node whose type changed, is a problem.
 fn written(
     before: &Snapshot,
     after: &Snapshot,
@@ -89,6 +91,13 @@ fn written(
         .filter(|id| !after.edges.contains_key(*id))
     {
         problems.push(format!("basis edge {} removed", hex::encode(id)));
+    }
+    for (id, (ty, _)) in &before.nodes {
+        if let Some((now, _)) = after.nodes.get(id) {
+            if now != ty {
+                problems.push(format!("basis node {} changed type", hex::encode(id)));
+            }
+        }
     }
     let nodes = after
         .nodes
@@ -391,6 +400,7 @@ fn run_register(entries: &[Value], register: &[(&str, &str)], label: &str) -> Ve
             _ => unexpected.push(format!("{name}: {}", gaps.join("; "))),
         }
     }
+    assert!(ran > 0, "JIM_ROWS_ONLY={only:?} selects no retained row");
     println!(
         "ROWS {label} passing {passing}/{ran}; registered gaps {}",
         ran - passing
@@ -514,114 +524,6 @@ fn an_obstructed_row_refuses_another_typed_outcome() {
     );
 }
 
-// The rejecting boundary (jedit#454). The refusal receipt names the typed
-// outcome only, and the program reads the rope from its input, so Echo's
-// read footprint can tell one boundary apart: whether evaluation stopped
-// before it read the basis Head. This is conformance evidence from a frame
-// with the Tick's own aperture, edge types, budget and limits, tied to the
-// Tick by the same refusal; it does not name checks that share the stage.
-
-/// Checks that decide before the Head is read (`outcomes.mts` CHECK_ORDER).
-const BEFORE_HEAD: &[&str] = &[
-    "buffer-presence",
-    "buffer-decode",
-    "basis",
-    "range-order",
-    "replacement",
-    "envelope",
-];
-
-/// Evaluates the row's edit in a frame with the Tick's parameters and
-/// returns the refusal and the nodes the program read.
-fn frame_reads(case: &Case) -> (String, BTreeSet<Hash>) {
-    let mut proof = open(case, None, false);
-    let d = declared();
-    let absent = case.ty("nodeTypes", "Buffer");
-    let policy =
-        EchoOperationAdmissionPolicy::exact(d.identity, &d.coordinate, d.authority, d.budget)
-            .with_effect_host_policy(EchoOperationEffectHostPolicyV1::new(
-                MAX_RANGE_EDGES,
-                absent,
-                limits(),
-            ));
-    let admitted = proof
-        .host
-        .admit_echo_operation_package(&policy, PACKAGE.to_vec())
-        .unwrap();
-    let installed = proof
-        .host
-        .install_admitted_echo_operation_package(admitted)
-        .unwrap();
-    let program = installed.program().as_effect_program().unwrap().clone();
-    let input = case.input(
-        &format!("{}/boundary", case.name),
-        &case.store(),
-        &case.edit(),
-    );
-    let keys = warp_core::edict_effects::EffectKeyDeclaration::from_canonical_bytes(
-        program.effect_profile().unwrap().declaration_bytes(),
-    )
-    .unwrap()
-    .select(&input)
-    .unwrap();
-    let parent = proof
-        .host
-        .echo_operation_evaluation_basis_v1(proof.head, Proof::application(&input))
-        .unwrap();
-    let mut frame = proof
-        .host
-        .effect_evaluation_frame_v1(
-            parent,
-            &keys.range_edge_types(),
-            MAX_RANGE_EDGES,
-            d.budget,
-            limits(),
-        )
-        .unwrap()
-        .with_footprint_law(program.footprint_law().clone())
-        .unwrap();
-    let refusal = match frame.evaluate_effect(&program, &input, &keys.node_aperture(absent)) {
-        Ok(_) => "committed".to_owned(),
-        Err(error) => format!("{error:?}"),
-    };
-    let image = frame.into_read_set_image(16 << 20).unwrap();
-    let view = warp_core::edict_effects::EffectReadSetView::parse(image.as_bytes()).unwrap();
-    let nodes = view
-        .rows()
-        .iter()
-        .filter(|row| row.slot.class == 0)
-        .map(|row| row.slot.local_id)
-        .collect();
-    (refusal, nodes)
-}
-
-/// The reasons the program's reads disagree with `deciding` as the row's
-/// rejecting boundary.
-fn boundary_gaps(name: &str, deciding: &str) -> Vec<String> {
-    let case = case(name);
-    let expected = &case.case["expected"];
-    let (refusal, nodes) = frame_reads(&case);
-    let mut gaps = Vec::new();
-    if typed_outcome(&refusal).as_deref() != expected["typedOutcome"].as_str() {
-        gaps.push(format!("frame refusal {refusal}"));
-    }
-    let head = id(&case.case["invocation"]["basisHeadId"]);
-    let recorded = ids(&expected["readSet"]["nodes"]);
-    if !nodes.is_subset(&recorded) {
-        gaps.push("the program read a node outside the recorded read set".to_owned());
-    }
-    match (BEFORE_HEAD.contains(&deciding), nodes.contains(&head)) {
-        (true, true) => gaps.push(format!(
-            "{deciding} decides before the Head, but it was read"
-        )),
-        (false, false) => gaps.push(format!(
-            "{deciding} decides after the Head, but it was not read"
-        )),
-        _ => {}
-    }
-    gaps
-}
-
 #[test]
 fn every_obstructed_row_stops_at_its_boundary_stage() {
     let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
@@ -674,4 +576,24 @@ fn the_head_line_count_counter_overflows_at_u64_max() {
     assert!(gaps.is_empty(), "{gaps:#?}");
     let gaps = boundary_gaps(name, "counters");
     assert!(gaps.is_empty(), "{gaps:#?}");
+}
+
+// Calibration: an existing node whose type changes is a store problem, even
+// with its atom unchanged.
+#[test]
+fn a_changed_node_type_is_a_problem() {
+    let case = case("middle-ascii-insert");
+    let before = snapshot(&case.store());
+    let mut after = before.clone();
+    let (id, entry) = after.nodes.iter_mut().next().unwrap();
+    entry.0 = [0xee; 32];
+    let id = *id;
+    let (_, atoms, _, problems) = written(&before, &after);
+    assert!(!atoms.contains(&id), "the atom is unchanged");
+    assert!(
+        problems
+            .iter()
+            .any(|problem| problem.contains("changed type")),
+        "{problems:#?}"
+    );
 }
