@@ -50,7 +50,7 @@ export const EXPECTED_OBSTRUCTIONS = new Map([
   ['rope-utf16-length-overflow', ['FactMalformed', 'closure-validation']],
   ['rope-line-break-count-overflow', ['ArithmeticOverflow', 'closure-validation']],
   ['branch-height-u32-max-at-zero', ['MalformedRope', 'closure-validation']],
-  ['head-line-count-overflow', ['ArithmeticOverflow', 'closure-validation']],
+  ['head-line-count-overflow', ['MalformedRope', 'closure-validation']],
   ['invalid-utf8-replacement', ['ReplacementNotUtf8', 'replacement']],
   ['branch-missing-right-edge', ['MalformedRope', 'closure-validation']],
   ['branch-duplicate-left-edge', ['MalformedRope', 'closure-validation']],

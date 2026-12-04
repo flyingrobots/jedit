@@ -120,7 +120,7 @@ export function buildArtifact(retainedIds: readonly string[], oracleSha256: stri
     status: 'fixtures only: no row has been executed; a row passes only with persistent-rope execution evidence',
     retainedOracle: { path: RETAINED_ORACLE_PATH, coordinate: 'jedit.text.ReplaceRange.oracle@1',
       sha256: oracleSha256, caseCount: retainedIds.length },
-    register: { owner: 'docs/design/0159-edict-rope-representation.md', carry: 28, counterpart: 12 },
+    register: { owner: 'docs/design/0159-edict-rope-representation.md', carry: 27, counterpart: 13 },
     profile: profile(),
     rows: retainedIds.map((id, index) => {
       const row = byId.get(id);
