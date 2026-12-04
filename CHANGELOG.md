@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- ReplaceRange refuses two malformed inputs it accepted (#473). A schedule
+  row that no edge row names (an unreferenced Leaf row, for example) was never
+  validated; every row must now be named, row 0 by occurrence 0 (the Head's)
+  and each later row first by an edge row in arena order, or the schedule is
+  refused as `ClosureInsufficient` at `closure-validation`. Both schedule
+  builders already emit that order. `decodeBuffer` now refuses a schema-2
+  `bufferKey` over 4,096 bytes with `FactMalformed` at `buffer-decode`. The
+  package is rebuilt at Echo `6c02bc5e` (echo#1342) and Ambyte `1f46a521`
+  (amblicit#455), where the #460 sources rebuild byte-identical, and the
+  relock moves every pin there (`jedit.text@1` lawpack digest `b7ddcb85` to
+  `2dd5a0ab`, v1 oracle `951f478a` to `393dfdf8`, with no change to v1's
+  schema). Static bound 62,456,867 steps and 140,247,641 bytes (was
+  62,392,239 and 139,943,636 at these pins); U is 51,739,957,024 (was
+  50,529,665,367); committed edits cost 23,716 to 673,128 more units.
+
 - Every authored ReplaceRange refusal now names its deciding check (#460). Each
   `jedit.text@2` obstruction carries `jedit.text@2.Decided =
   Record<check: Bytes<max=24>>`, replacing the `Detail` string no refusal

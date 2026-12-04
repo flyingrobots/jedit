@@ -1,13 +1,13 @@
 package jedit.text.plan@1;
 
 use target echo.dpo@2 digest "sha256:4e60b1297d4d5e38bb9029d225a7074c9e0a7932792cb8644276cdf7ceeb173c" as echo;
-use module jedit.text.codec@1 digest "sha256:31bb25521604d0642c6acb8bae97dd9d130f330f9910fad82aeee96c1c65cefd" as codec;
+use module jedit.text.codec@1 digest "sha256:4978566fd030ba37cb484d2a1f313c5fffaaea47544463600504a74d3583d25e" as codec;
 use module jedit.text.identity@1 digest "sha256:2a961081b996598a5ae969aa6e683d5ad65827c477995180eef8fa0ec1bdffce" as ids;
 use module jedit.text.rope@1 digest "sha256:f7fcda669b53e2d3461c8b0bb3086ab34570b1f1d7b6e3252af5ede1b990010e" as rope;
 use module jedit.text.flat@1 digest "sha256:4342d22ed8796987b8da3136d1967a5377dc7bb8c92afb82883252e095581ae9" as flat;
-use module jedit.text.build@1 digest "sha256:2e282a4fd7f91461098faaf7ef77f8d07febf3b1957584360d2f50de995a99a5" as build;
-use module jedit.text.closure@1 digest "sha256:3491dbf14621b3bd75f02d25dbcb662bfad47514ec16ef8f8a8e08d6acf37df8" as closure;
-use module jedit.text.proposal@1 digest "sha256:59393bc3eec890eec1e34accfabec3d5c5391d6587d5e1c4cd15cbebeed22cef" as proposal;
+use module jedit.text.build@1 digest "sha256:390ee75c890e848cb2a2631da3aaf5124c77fa55ed6a32605e066c7e97358d73" as build;
+use module jedit.text.closure@1 digest "sha256:edd1e6928523fff8d069eb8d7198ef5aa3354eb3dcb0a987ce213e93e9629ad4" as closure;
+use module jedit.text.proposal@1 digest "sha256:17663f792ea1716f6418df9f147e8df315f33ec3de324afcfac6e01d5911eb2c" as proposal;
 
 // The pure ReplaceRange plan over one checked edit schedule: Head checks, the
 // validated arena, construction, character boundaries, the no-op check,

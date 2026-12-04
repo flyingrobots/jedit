@@ -259,19 +259,22 @@ impl Proof {
     }
 }
 
-/// The package's declared `effect_profile` bound (jedit#458).
-const CHARGE_BOUND_U: u64 = 50_529_665_367;
+/// The package's declared `effect_profile` bound (jedit#458), at the
+/// jedit#473 pins: 1,210,291,657 units above #460, from naming every
+/// schedule row (Closure.edict) and the bufferKey limit (Codec.edict).
+const CHARGE_BOUND_U: u64 = 51_739_957_024;
 
-/// The exact runtime charge each case's receipt records at the jedit#460 pins
-/// (52 units above #436: the plan builds the deciding check with its code).
+/// The exact runtime charge each case's receipt records at the jedit#473 pins
+/// (above #460 by 23,716 to 673,128 units: each edge row the schedule loads
+/// now also checks that its row is named in order).
 /// Cold, reference and recovery runs of one case perform the same edit.
 fn expected_charge(label: &str) -> u64 {
     let (case, phase) = label.rsplit_once('/').expect("a <case>/<phase> label");
     match (case, phase) {
-        ("middle-ascii-insert", "warm") => 4_264_154,
-        ("cross-leaf-rebalance", "warm") => 24_583_481,
-        ("middle-ascii-insert", _) => 4_258_847,
-        ("cross-leaf-rebalance", _) => 54_844_355,
+        ("middle-ascii-insert", "warm") => 4_287_904,
+        ("cross-leaf-rebalance", "warm") => 24_730_671,
+        ("middle-ascii-insert", _) => 4_282_563,
+        ("cross-leaf-rebalance", _) => 55_517_483,
         _ => panic!("{label}: no pinned charge"),
     }
 }

@@ -73,6 +73,12 @@ export const NEGATIVES = Object.freeze([
     n.nodes.push({ ...head, nodeId: flip(head.nodeId) });
     n.occurrences[0].node = n.nodes.length - 1;
   }), 'ContentIdentityMismatch'],
+  // A Leaf row no edge row names, with an empty atom (#473): every listed
+  // row must be named, so it can never escape validation.
+  ['unreferenced-leaf-row', 'middle-ascii-insert', (s) => withRows(s, (n) => {
+    const leaf = n.nodes[n.edges.map((e) => e.node).find((i) => n.nodes[i].left === '00'.repeat(32))];
+    n.nodes.push({ ...leaf, atomHex: '', nodeId: flip(leaf.nodeId) });
+  }), 'ClosureInsufficient'],
   // The edited range of a differing equal-length edit (#432 F-2, item 2).
   // Jim now leaves the range leaves out when the witness is in a boundary leaf. The
   // retired schedule that still expands them must keep committing with the

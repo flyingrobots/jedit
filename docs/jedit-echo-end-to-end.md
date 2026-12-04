@@ -353,16 +353,16 @@ At that Echo pin authored-effect Actions could not commit yet
 (flyingrobots/echo#1226, flyingrobots/echo#1227). From Echo `2801f9d9` they
 commit and recover; see the ReplaceRange section below.
 
-Reproduce: `npm run echo:atom-write:prove` (first proven at Echo `1aac89b8f831047137cfc10c0c2dbba7ec8a0b18`; it passes at the current pin, Echo `0c25cd73b08d7b48c52486bd456e90d2785f1e71`).
+Reproduce: `npm run echo:atom-write:prove` (first proven at Echo `1aac89b8f831047137cfc10c0c2dbba7ec8a0b18`; it passes at the current pin, Echo `6c02bc5e036c6396797427d3a6ca3c406d80ae97`).
 
 ## ReplaceRange through Echo's tick, with recovery
 
 `native/jedit-echo-host/tests/replace_range_tick.rs` runs Jim's compiled
 ReplaceRange as an authored-effect Action through `tick_once`, pinned to Echo
-`0c25cd73b08d7b48c52486bd456e90d2785f1e71` and Ambyte `4805882c` (#436, repinned by #460). The
+`6c02bc5e036c6396797427d3a6ca3c406d80ae97` and Ambyte `1f46a521` (#436, repinned by #460 and #473). The
 package fixture (`tests/fixtures/replace-range-candidate`) is built through
 Echo's provider path from Jim's source. Its program carries an
-`effect_profile` (`ambyte-tariff/3`, constant bound 50,529,665,367 units) and a
+`effect_profile` (`ambyte-tariff/3`, constant bound 51,739,957,024 units) and a
 `key_declaration`, and declares a 256 MiB allocation ceiling.
 Its build is recorded in the fixture's `provenance.json`, with a sha256
 sidecar. Since #460 it is built from the committed rope application with its
@@ -381,8 +381,9 @@ checks the digest, the pins and the program fields.
   an uninterrupted run, and its next tick applies nothing.
 
 Charges are Echo's receipt charges in `ambyte-tariff/3` units: one-leaf
-4,258,847; boundary 54,844,355; a warm one-byte insert 4,264,154 on a 6-byte
-document and 24,583,481 on an 8,192-byte one.
+4,282,563; boundary 55,517,483; a warm one-byte insert 4,287,904 on a 6-byte
+document and 24,730,671 on an 8,192-byte one (#473: every schedule row is
+named in order).
 
 Reproduce: `cargo test --locked --release --manifest-path native/jedit-echo-host/Cargo.toml --test replace_range_tick -- --nocapture --test-threads=1`. The warpspace `prove`
 workflow runs it at the selected pins; Jim's own CI does not.

@@ -2,11 +2,11 @@ package jedit.text.replace_range@2;
 
 use lawpack jedit.text@2 digest "sha256:1a24d08ca0012adeb23b3a8dff784c408a185d6c4fc29158b3ed879341b587c9" as text;
 use target echo.dpo@2 digest "sha256:4e60b1297d4d5e38bb9029d225a7074c9e0a7932792cb8644276cdf7ceeb173c" as echo;
-use module jedit.text.codec@1 digest "sha256:31bb25521604d0642c6acb8bae97dd9d130f330f9910fad82aeee96c1c65cefd" as codec;
+use module jedit.text.codec@1 digest "sha256:4978566fd030ba37cb484d2a1f313c5fffaaea47544463600504a74d3583d25e" as codec;
 use module jedit.text.identity@1 digest "sha256:2a961081b996598a5ae969aa6e683d5ad65827c477995180eef8fa0ec1bdffce" as ids;
-use module jedit.text.closure@1 digest "sha256:3491dbf14621b3bd75f02d25dbcb662bfad47514ec16ef8f8a8e08d6acf37df8" as closure;
-use module jedit.text.proposal@1 digest "sha256:59393bc3eec890eec1e34accfabec3d5c5391d6587d5e1c4cd15cbebeed22cef" as proposal;
-use module jedit.text.plan@1 digest "sha256:0798b63bda0896e1116c597917d6ea92de116d736401d4916dc0ac98c8b4f942" as plan;
+use module jedit.text.closure@1 digest "sha256:edd1e6928523fff8d069eb8d7198ef5aa3354eb3dcb0a987ce213e93e9629ad4" as closure;
+use module jedit.text.proposal@1 digest "sha256:17663f792ea1716f6418df9f147e8df315f33ec3de324afcfac6e01d5911eb2c" as proposal;
+use module jedit.text.plan@1 digest "sha256:6b4fc53a8b0167cf3cc26843c02be39cafce21da2f499bd331308abfcf89e8de" as plan;
 
 // The authored persistent-rope ReplaceRange (DL-0159, #296).
 //
