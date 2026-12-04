@@ -296,6 +296,86 @@ fn a_buffer_key_over_4096_bytes_is_fact_malformed() {
     );
 }
 
+/// The schedule `mutate` makes of the case's own, submitted; the outcome.
+fn submit_schedule(
+    case: &Case,
+    mutate: impl FnOnce(&mut jedit_echo_host::rope::edit_schedule::EditSchedule),
+) -> Option<EchoOperationActionOutcomeV1> {
+    let mut proof = open(case, None, true);
+    let store = case.store();
+    let edit = case.edit();
+    let schedule_edit = ScheduleEdit {
+        buffer_id: case.buffer(),
+        basis_head_id: edit.basis_head,
+        start_byte: edit.start,
+        end_byte: edit.end,
+        replacement: &edit.replacement,
+    };
+    let mut schedule = edit_schedule(&store, case.schedule_types(), &schedule_edit).unwrap();
+    mutate(&mut schedule);
+    let input = encode_input(store.warp_id(), &schedule_edit, &schedule);
+    let invocation = proof.invocation(&input);
+    submit_raw(&mut proof, case, invocation)
+}
+
+/// jedit#473: rows named out of first-reference order (rows 1 and 2 trade
+/// places, with every edge and occurrence following them) are refused, so
+/// the order that makes every row named is enforced, not assumed.
+#[test]
+fn rows_named_out_of_order_are_refused() {
+    let case = case(ROW);
+    let outcome = submit_schedule(&case, |schedule| {
+        assert!(schedule.nodes.len() > 2, "the schedule has two edge rows to swap");
+        schedule.nodes.swap(1, 2);
+        let swap = |n: u64| match n {
+            1 => 2,
+            2 => 1,
+            n => n,
+        };
+        for edge in &mut schedule.edges {
+            edge.node = swap(edge.node);
+        }
+        for occurrence in &mut schedule.occurrences {
+            occurrence.node = swap(occurrence.node);
+        }
+    });
+    let detail = authored_refusal(outcome.as_ref());
+    assert!(
+        refuses_with(&detail, "ClosureInsufficient", "closure-validation"),
+        "rows named out of order are refused: {detail}"
+    );
+}
+
+/// jedit#473: a 4,096-byte bufferKey is at the schema-2 limit and the edit
+/// still commits.
+#[test]
+fn a_buffer_key_of_4096_bytes_still_commits() {
+    let mut case = case(ROW);
+    let buffer = hex::encode(case.buffer().0);
+    let nodes = case.case["basis"]["nodes"].as_array_mut().unwrap();
+    let node = nodes.iter_mut().find(|node| node["id"] == buffer).unwrap();
+    let atom = decode(&hex::decode(node["atomHex"].as_str().unwrap()).unwrap()).unwrap();
+    let version = field(&atom, "version").clone();
+    let long = map(vec![("version", version), ("bufferKey", t(&"k".repeat(4096)))]);
+    node["atomHex"] = Value::String(hex::encode(encode(&long).unwrap()));
+    let mut proof = open(&case, None, true);
+    let input = case.input("limit", &case.store(), &case.edit());
+    let accepted = proof.accept("limit", &input);
+    proof.tick("limit");
+    let outcome = proof.host.echo_operation_action_outcome_v1(&accepted);
+    let Some(EchoOperationActionOutcomeV1::Effect(result)) = outcome else {
+        panic!("an effect outcome: {outcome:?}");
+    };
+    assert!(
+        matches!(
+            result.arm(),
+            warp_core::EchoOperationEffectArmV1::Committed { .. }
+        ),
+        "a 4,096-byte bufferKey commits: {:?}",
+        result.arm()
+    );
+}
+
 /// The sources the authored path compiles: the shared harness, proof and
 /// boundary helpers, the row runner and
 /// Jim's edit-schedule builder.
