@@ -5,7 +5,7 @@
   "toolchainLockSha256": "da0b9c62ac94aca9425fd7aaa108bef00156fe5441ef8f91311e8ec297b89700",
   "sourceClosure": {
     "schema": "jedit.edict-source-closure/v1",
-    "digest": "sha256:83f51e85ebb861e4ac8125dd43f4af9cee135684d57e18762c247dd2b76d6795",
+    "digest": "sha256:50b57ba018976f7a2b5259d31597c597cef7b110010c06f2dbd6528e275ae4e7",
     "files": [
       {
         "path": "application/edict.application.json",
@@ -41,7 +41,7 @@
       },
       {
         "path": "application/tests/proof-harness.spec.mjs",
-        "sha256": "d0391b46b85b1fb746061b7081557036ba775986831443e21e3df1c39f4f56da"
+        "sha256": "6a491a514167b9ee36c210735af69c6f586ac5c36d51a02f2b9de84ccb7735bd"
       },
       {
         "path": "application/tests/runtime/Cargo.toml",

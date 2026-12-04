@@ -8,6 +8,11 @@
   4,264,102, warm large 24,583,429) and stays at most the package's declared
   bound U = 50,516,401,070. The bounded-read README names the current Echo
   pin `2801f9d9` for the low-U mutation lock.
+- The proof harness's `repeated_public_builds_preserve_core_and_package_bytes`
+  runs two full public builds, about 70 s each on the CI runner, so its
+  timeout is now 300 s instead of 120 s (#466). Its assertions are unchanged.
+  The build lock and Edict source-closure digest move with the spec.
+
 - The schema-2 row runner runs all 40 retained oracle rows through Echo's
   Tick at Echo main `2801f9d9`, Ambyte `bdf320bb` and package `b8315f0c`
   (#296, #450): `native/jedit-echo-host/tests/replace_range_rows.rs`. Each
