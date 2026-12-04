@@ -8,6 +8,14 @@
   4,264,102, warm large 24,583,429) and stays at most the package's declared
   bound U = 50,516,401,070. The bounded-read README names the current Echo
   pin `2801f9d9` for the low-U mutation lock.
+- The five structural-edge additions now expect `ContentIdentityMismatch` at
+  `closure-validation` (#461). Under schedule v1 the program authenticates
+  each row over the edge set the schedule states, so a lawfully addressed
+  node with a non-rope edge set fails identity before structure; the
+  specification model now does the same. The row runner also runs all 27
+  additions through Echo's Tick; three over-envelope rows are registered
+  gaps until #462.
+
 - The proof harness's `repeated_public_builds_preserve_core_and_package_bytes`
   runs two full public builds, about 70 s each on the CI runner, so its
   timeout is now 300 s instead of 120 s (#466). Its assertions are unchanged.
