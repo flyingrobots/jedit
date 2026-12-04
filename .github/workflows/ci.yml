@@ -262,15 +262,17 @@ jobs:
         working-directory: jedit
         run: npm run test:edict-rope
 
-      - name: Rebuild the rope vendor outputs with the pinned compiler
+      - name: Rebuild the rope vendor outputs and hold the static bound under the budget and Echo's ceilings
         working-directory: jedit
         env:
           EDICT_REPO: ${{ github.workspace }}/edict
+          ECHO_REPO: ${{ github.workspace }}/echo
           CARGO_TARGET_DIR: ${{ github.workspace }}/runtime-target
           RUST_TOOLCHAIN: ${{ steps.toolchain.outputs.rust_toolchain }}
         run: |
           compiler=$(node --input-type=module -e "import { buildCompiler } from './edict/replace-range/tests/compiler.mjs'; console.log(buildCompiler(process.env.EDICT_REPO, process.env.RUST_TOOLCHAIN));" | tail -n 1)
           node edict/replace-range/tests/rope-vendor.mjs "$compiler"
+          node edict/replace-range/tests/rope-static-bound.mjs "$compiler"
 
       - name: Verify the authored bounded read builds to Echo's retained package
         working-directory: jedit
