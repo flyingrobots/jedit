@@ -1050,7 +1050,8 @@ edge, the state root has not moved, and a restarted host agrees.
 
 Pins: Echo main `2801f9d9`, Ambyte `bdf320bb`, and the package
 `tests/fixtures/replace-range-candidate/executable-operation-package.cbor`
-(sha256 `b8315f0c…`), the same pins as #438.
+(sha256 `b8315f0c…`), the same pins as #438. Since #460 the pins are Echo
+main `0c25cd73`, Ambyte `4805882c` and package sha256 `5f6e137c…`.
 
 Result: all 40 rows match the current checks (6 committed, 34 obstructed),
 and the test's gap register is empty. Matching these checks does not

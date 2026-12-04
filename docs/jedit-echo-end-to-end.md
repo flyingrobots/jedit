@@ -353,21 +353,21 @@ At that Echo pin authored-effect Actions could not commit yet
 (flyingrobots/echo#1226, flyingrobots/echo#1227). From Echo `2801f9d9` they
 commit and recover; see the ReplaceRange section below.
 
-Reproduce: `npm run echo:atom-write:prove` (first proven at Echo `1aac89b8f831047137cfc10c0c2dbba7ec8a0b18`; it passes at the current pin, Echo `2801f9d9359738251c463e4e4e1c404ad29bf335`).
+Reproduce: `npm run echo:atom-write:prove` (first proven at Echo `1aac89b8f831047137cfc10c0c2dbba7ec8a0b18`; it passes at the current pin, Echo `0c25cd73b08d7b48c52486bd456e90d2785f1e71`).
 
 ## ReplaceRange through Echo's tick, with recovery
 
 `native/jedit-echo-host/tests/replace_range_tick.rs` runs Jim's compiled
 ReplaceRange as an authored-effect Action through `tick_once`, pinned to Echo
-`2801f9d9359738251c463e4e4e1c404ad29bf335` and Ambyte `bdf320bb` (#436). The
+`0c25cd73b08d7b48c52486bd456e90d2785f1e71` and Ambyte `4805882c` (#436, repinned by #460). The
 package fixture (`tests/fixtures/replace-range-candidate`) is built through
 Echo's provider path from Jim's source. Its program carries an
-`effect_profile` (`ambyte-tariff/3`, constant bound 50,516,401,070 units) and a
+`effect_profile` (`ambyte-tariff/3`, constant bound 50,529,665,367 units) and a
 `key_declaration`, and declares a 256 MiB allocation ceiling.
 Its build is recorded in the fixture's `provenance.json`, with a sha256
-sidecar. The compiler binary carried Ambyte's request-dump hook (`01b0f4b6`),
-which only writes the lowering request to disk. The echo#1124 harness's
-forced 16 MiB allocation was raised to 256 MiB. `tests/replace-range-package-fixture.spec.mjs`
+sidecar. Since #460 it is built from the committed rope application with its
+committed budget (no harness rewrite), and its refusals carry the deciding
+check. `tests/replace-range-package-fixture.spec.mjs`
 checks the digest, the pins and the program fields.
 
 - A one-leaf edit (`middle-ascii-insert`) and an edit that crosses a leaf
@@ -381,8 +381,8 @@ checks the digest, the pins and the program fields.
   an uninterrupted run, and its next tick applies nothing.
 
 Charges are Echo's receipt charges in `ambyte-tariff/3` units: one-leaf
-4,258,795; boundary 54,844,303; a warm one-byte insert 4,264,102 on a 6-byte
-document and 24,583,429 on an 8,192-byte one.
+4,258,847; boundary 54,844,355; a warm one-byte insert 4,264,154 on a 6-byte
+document and 24,583,481 on an 8,192-byte one.
 
 Reproduce: `cargo test --locked --release --manifest-path native/jedit-echo-host/Cargo.toml --test replace_range_tick -- --nocapture --test-threads=1`. The warpspace `prove`
 workflow runs it at the selected pins; Jim's own CI does not.

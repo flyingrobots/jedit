@@ -55,7 +55,7 @@ dependencies = [
 [[package]]
 name = "echo-edict-canonical"
 version = "0.1.0"
-source = "git+https://github.com/flyingrobots/echo?rev=2801f9d9359738251c463e4e4e1c404ad29bf335#2801f9d9359738251c463e4e4e1c404ad29bf335"
+source = "git+https://github.com/flyingrobots/echo?rev=0c25cd73b08d7b48c52486bd456e90d2785f1e71#0c25cd73b08d7b48c52486bd456e90d2785f1e71"
 dependencies = [
  "hex",
  "sha2",
@@ -64,7 +64,7 @@ dependencies = [
 [[package]]
 name = "echo-edict-semantic-bound"
 version = "0.1.0"
-source = "git+https://github.com/flyingrobots/echo?rev=2801f9d9359738251c463e4e4e1c404ad29bf335#2801f9d9359738251c463e4e4e1c404ad29bf335"
+source = "git+https://github.com/flyingrobots/echo?rev=0c25cd73b08d7b48c52486bd456e90d2785f1e71#0c25cd73b08d7b48c52486bd456e90d2785f1e71"
 dependencies = [
  "echo-edict-canonical",
 ]

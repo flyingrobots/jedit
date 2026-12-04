@@ -9,7 +9,8 @@
   `Plan.edict` returns the check with its code, and every `else` target and
   read arm in `ReplaceRange.edict` passes it. The package is rebuilt from the
   committed rope application with its committed budget, at Ambyte `64ddf531`
-  (amblicit#449) and Echo with echo#1312's arm-payload lowering; U is now
+  (amblicit#449) and Echo `0c25cd73` (echo#1312, arm-payload lowering); the
+  relock moves every Echo and Ambyte pin there (Ambyte `4805882c`). U is now
   50,529,665,367 and each committed edit costs 52 more units.
   `every_obstructed_row_names_its_deciding_check` passes on all 47 obstructed
   rows that reach the program; the other three of the 50 are refused at input

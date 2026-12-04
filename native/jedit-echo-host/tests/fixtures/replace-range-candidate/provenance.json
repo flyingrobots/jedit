@@ -8,16 +8,16 @@
     "effectBoundUnits": "50529665367"
   },
   "jedit": {
-    "commit": "cbfdec5",
+    "commit": "094c573",
     "source": "edict/replace-range/rope, the committed application, built as committed"
   },
   "echo": {
-    "commit": "49efd28146e1058fc91111c518463c7a71ffe679",
-    "note": "Candidate: the head of echo#1320 (echo#1312, arm-payload lowering). Repinned to Echo main when it merges."
+    "commit": "0c25cd73b08d7b48c52486bd456e90d2785f1e71",
+    "note": "Echo main after echo#1312 (PR #1320, arm-payload lowering). The build at the #1320 head 49efd281 gave byte-identical package bytes."
   },
   "ambyte": {
-    "commit": "64ddf53123e1cf0b7a314ce2399e1776c720eda5",
-    "buildNote": "the design/ambyte-language merge of amblicit#449 (payloads in failure arms)"
+    "commit": "4805882c69b88cd05141b4ba79b987d358b98b50",
+    "buildNote": "design/ambyte-language after amblicit#449 (payloads in failure arms) and #453; the build at 64ddf531 gave byte-identical package bytes"
   },
   "lowering": {
     "maxSteps": 62392241,

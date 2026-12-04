@@ -34,15 +34,15 @@ and five host-resource refusals. It performs no native replacement and links
 no native rope planner. The package-chain harness runs both the boundary and
 flat-text targets, and the build closure includes both test sources.
 
-The toolchain pins the Ambyte compiler commit `bdf320bb5fa1aea75157877a31c0a5c43fcf3735`
-(flyingrobots/amblicit#401, on `design/ambyte-language`) and Echo main
-`2801f9d9359738251c463e4e4e1c404ad29bf335`. The generated
+The toolchain pins the Ambyte compiler commit `4805882c69b88cd05141b4ba79b987d358b98b50`
+(on `design/ambyte-language`, after amblicit#449 and #453) and Echo main
+`0c25cd73b08d7b48c52486bd456e90d2785f1e71` (echo#1312, jedit#460). The generated
 build and executable-subject locks bind the changed source, vendor publication,
 provider and test closure. The relock reproduces the locked package and
 verifier-report bytes on macOS; the required CI job checks the package chain on
 native Linux. Cross-platform reproduction has not been established for these pins. The
 package identity is
-`sha256:fb2aaaf1874c0f428507e1b95c2032bec401ff0d5c17024ce01b702d5e63b141`.
+`sha256:c897bdba15eb609630cac3944877c46c53f606468e4288af935d2ed3d33bce1b`.
 The package-chain gate checks the exact clean Git toolchains, rebuilds
 through the public CLI, verifies the locks, runs both runtime targets and
 refuses mutation of authoritative inputs.
@@ -181,8 +181,8 @@ compiles the committed application unchanged, which must succeed. It then
 lowers the copy's adapter budget to a 1,000-step and 1,000-byte probe,
 rebuilds the lawpack and re-pins the sources to that lawpack's digest,
 and builds again. The compiler refuses the probe and reports the
-whole-program static bound (62,392,118 steps and 139,937,694 allocated
-bytes at Ambyte `bdf320bb`). The probe differs from the committed
+whole-program static bound (62,392,241 steps and 139,943,700 allocated
+bytes at Ambyte `4805882c`). The probe differs from the committed
 application only in that budget and the lawpack digest the sources pin,
 so the bound it reports is that of the committed sources. The script then
 requires bound ≤ budget ≤ ceilings. CI runs it after the vendor rebuild.
