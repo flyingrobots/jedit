@@ -342,9 +342,40 @@ jobs:
         working-directory: jedit
         run: node scripts/ci/echo-no-text-intrinsic.mjs "$GITHUB_WORKSPACE/echo"
 
+  echo-host-tests:
+    name: echo / jedit-echo-host tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v6.0.2
+
+      - name: Read pinned Rust toolchain
+        id: toolchain
+        run: echo "rust=$(jq -er .rust.toolchain edict/replace-range/edict.toolchain-lock.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Setup pinned Rust
+        run: rustup toolchain install '${{ steps.toolchain.outputs.rust }}' --profile minimal
+
+      - name: Cache Cargo registry, git and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/jedit-echo-host/target
+          key: echo-host-${{ runner.os }}-${{ steps.toolchain.outputs.rust }}-${{ hashFiles('native/jedit-echo-host/Cargo.lock') }}
+          restore-keys: echo-host-${{ runner.os }}-${{ steps.toolchain.outputs.rust }}-
+
+      # #469: the charge pins (replace_range_tick), schema-2 rows
+      # (replace_range_rows) and negative cases run on every pull request.
+      # The ignored tests need a package the edict job builds; they stay there.
+      - name: Run the jedit-echo-host tests
+        run: cargo +${{ steps.toolchain.outputs.rust }} test --locked --no-fail-fast --manifest-path native/jedit-echo-host/Cargo.toml
+
   check:
     name: check
-    needs: [ plan, build, test-shards, quality, release-gate, edict-replace-range, echo-no-text-intrinsic ]
+    needs: [ plan, build, test-shards, quality, release-gate, edict-replace-range, echo-no-text-intrinsic, echo-host-tests ]
     if: always()
     runs-on: ubuntu-latest
 
@@ -358,6 +389,7 @@ jobs:
           RELEASE_GATE_RESULT: ${{ needs.release-gate.result }}
           EDICT_REPLACE_RANGE_RESULT: ${{ needs.edict-replace-range.result }}
           ECHO_NO_TEXT_INTRINSIC_RESULT: ${{ needs.echo-no-text-intrinsic.result }}
+          ECHO_HOST_TESTS_RESULT: ${{ needs.echo-host-tests.result }}
         run: |
           failed=0
           for result in "$PLAN_RESULT" "$BUILD_RESULT" "$QUALITY_RESULT" "$EDICT_REPLACE_RANGE_RESULT"; do
@@ -366,6 +398,9 @@ jobs:
             fi
           done
           if [[ "$ECHO_NO_TEXT_INTRINSIC_RESULT" != "success" ]]; then
+            failed=1
+          fi
+          if [[ "$ECHO_HOST_TESTS_RESULT" != "success" ]]; then
             failed=1
           fi
           if [[ "$TEST_SHARDS_RESULT" != "success" && "$TEST_SHARDS_RESULT" != "skipped" ]]; then
@@ -386,5 +421,6 @@ jobs:
             echo "| release gate | $RELEASE_GATE_RESULT |"
             echo "| edict / replace-range package chain | $EDICT_REPLACE_RANGE_RESULT |"
             echo "| echo / no text intrinsic | $ECHO_NO_TEXT_INTRINSIC_RESULT |"
+            echo "| echo / jedit-echo-host tests | $ECHO_HOST_TESTS_RESULT |"
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$failed"

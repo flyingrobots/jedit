@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- CI runs the `native/jedit-echo-host` Rust tests on every pull request in a
+  new `echo / jedit-echo-host tests` job, required through the `check`
+  aggregate (#469). The ReplaceRange charge pins, schema-2 rows and negative
+  cases no longer run only locally. The bounded-read wiring check and the
+  proof harness pin the new job; the toolchain lock, build lock and Edict
+  source-closure digest move with `ci.yml`.
+
 - The rope ReplaceRange lawpack (`jedit.text@2`) now declares Echo's
   authored-effect ceilings as its budget, 2^29 steps and 256 MiB, where it
   declared 16 MiB (below its own 139,937,694-byte static bound) and
@@ -21,6 +28,7 @@
   4,264,102, warm large 24,583,429) and stays at most the package's declared
   bound U = 50,516,401,070. The bounded-read README names the current Echo
   pin `2801f9d9` for the low-U mutation lock.
+
 - The five structural-edge additions now expect `ContentIdentityMismatch` at
   `closure-validation` (#461). Under schedule v1 the program authenticates
   each row over the edge set the schedule states, so a lawfully addressed

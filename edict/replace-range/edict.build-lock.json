@@ -2,10 +2,10 @@
   "schema": "jedit.edict-build-lock/v1",
   "applicationCoordinate": "jedit.text.replace_range@1",
   "operationCoordinate": "jedit.text.replace_range@1.replaceRange",
-  "toolchainLockSha256": "5cad85d29a5a7754d8b42e7b6ee4c1a68f34f7a05de37555cf20a3ddde023c9d",
+  "toolchainLockSha256": "9a5dea8194dd21d63584cbc0fec09d378318fb24f33a9f30d5d57a6ee5f1631e",
   "sourceClosure": {
     "schema": "jedit.edict-source-closure/v1",
-    "digest": "sha256:51430258b44de2eee17acdd451eecb0641a0803f052a5423b4a5c2ae378598a6",
+    "digest": "sha256:85c1022e18b09117fbe5f9258f3c9a1a40f6b411afbc2fcae848ce43128f7121",
     "files": [
       {
         "path": "application/edict.application.json",
@@ -17,7 +17,7 @@
       },
       {
         "path": "application/edict.toolchain-lock.json",
-        "sha256": "5cad85d29a5a7754d8b42e7b6ee4c1a68f34f7a05de37555cf20a3ddde023c9d"
+        "sha256": "9a5dea8194dd21d63584cbc0fec09d378318fb24f33a9f30d5d57a6ee5f1631e"
       },
       {
         "path": "application/src/ReplaceRange.edict",
@@ -41,7 +41,7 @@
       },
       {
         "path": "application/tests/proof-harness.spec.mjs",
-        "sha256": "6a491a514167b9ee36c210735af69c6f586ac5c36d51a02f2b9de84ccb7735bd"
+        "sha256": "9dd6e12b5223e58c87b4c295d3694189117dbf0c827c98906cca871b0922e4c0"
       },
       {
         "path": "application/tests/runtime/Cargo.toml",
@@ -85,7 +85,7 @@
       },
       {
         "path": "project/.github/workflows/ci.yml",
-        "sha256": "1b94379311d0f408ba47d936803794a774c84460043179f685ddc1900ff14cd9"
+        "sha256": "972be1a69561f3e57481da1a9101e4d3cd82e905a34512d50ed0276a7fc4cece"
       },
       {
         "path": "project/package.json",
