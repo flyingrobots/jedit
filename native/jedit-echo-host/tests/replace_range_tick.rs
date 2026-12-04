@@ -1,5 +1,5 @@
 //! Jim's ReplaceRange through Echo's Tick (jedit#436, goal items 3 and 4),
-//! against pinned candidates.
+//! pinned to Echo main and Ambyte `bdf320bb` (see `Cargo.toml`).
 //!
 //! A schema-2 rope from the fixture set is seeded in Echo's graph store as the
 //! worldline's state. Jim's `rope::edit_schedule` builds the edit schedule,
@@ -36,24 +36,7 @@
 )]
 
 include!("support/replace_range_tick_harness.rs");
-
-/// The fixture's edit, cold: a fresh host, the package admitted and
-/// prepared, one Tick.
-fn cold(name: &str) -> (Case, Proof, Hash) {
-    let case = case(name);
-    let total = Instant::now();
-    let mut proof = open(&case, None, true);
-    let basis = case.store();
-    assert_eq!(
-        case.rope_text(&basis),
-        case.text("beforeHex"),
-        "the seeded rope holds the fixture's text"
-    );
-    let input = case.input(&format!("{name}/cold"), &basis, &case.edit());
-    let submission = proof.submit(&format!("{name}/cold"), &input);
-    println!("PHASE {name}/cold total {}", total.elapsed().as_micros());
-    (case, proof, submission)
-}
+include!("support/replace_range_tick_proof.rs");
 
 /// Item 3: an edit inside one leaf.
 #[test]

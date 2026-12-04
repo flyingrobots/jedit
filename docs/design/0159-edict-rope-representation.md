@@ -803,8 +803,8 @@ supplies differential text/outcome evidence only in its shared supported
 semantic domain; it cannot discharge branch, leaf, or sharing obligations for
 the persistent target. A Reference-only pass never closes a persistent row.
 
-The mapping below is an obligation register, not a result table. Its 28 `carry`
-and 12 `counterpart` rows are all **unproved**. `carry` means the fault or operation has a direct
+The mapping below is an obligation register, not a result table. Its 27 `carry`
+and 13 `counterpart` rows are all **unproved**. `carry` means the fault or operation has a direct
 schema-2 obligation; it does not assert the fixture or runner exists.
 `counterpart` means the old representation-specific fixture cannot be copied
 literally and its replacement still needs an explicit decision and independent
@@ -852,7 +852,7 @@ passing merely because the old field no longer exists.
 | rope-utf16-length-overflow | counterpart | Stored UTF-16 metric is removed; resolve derived-reading versus operation coverage explicitly |
 | rope-line-break-count-overflow | carry | Checked aggregate line-break count |
 | branch-height-u32-max-at-zero | counterpart | Height is bounded U8, not U32; specify malformed height/codec and child consistency checks |
-| head-line-count-overflow | carry | Checked line-break count plus one |
+| head-line-count-overflow | counterpart | Checked line-break count plus one; unreachable on a consistent rope (decision below, #453) |
 
 Content-identical Heads may be shared by two Buffers under ContentAddressV1.
 The foreign-basis fixture must therefore use a different head id; sharing the
@@ -895,6 +895,30 @@ must adopt this representation-specific comparison explicitly, with the
 counterpart decisions reviewed before any affected row can pass. Until then,
 full oracle acceptance remains unresolved, even if individual source helpers
 compile or some graph edits succeed.
+
+### Echo carries no text intrinsic
+
+The obligation that Echo production has no ReplaceRange, rope,
+split/join/balance, Buffer or TextWindow branch or intrinsic is checked, by
+name only, in jedit CI by `scripts/ci/echo-no-text-intrinsic.mjs` (job `echo / no text
+intrinsic`). It reads every Echo commit that a jedit `Cargo.lock` or the
+replace-range toolchain lock pins, so a repin cannot skip it. In Rust, a name
+in a comment or a `#[cfg(test)]` item is not production code, but a name in a
+string literal is, because an intrinsic is named by a string. JavaScript and
+TypeScript package sources are scanned whole, comments included, so no lexing
+gap can hide code from the scan. "Production sources"
+means every Rust file outside a crate root's own `tests/`, `benches/` or
+`examples/` target directory (so `build.rs`, nested crates, `xtask/` and module
+folders under `src` count), and `packages/*/src/**` minus test paths
+(`__tests__/`, `*.spec|test.*` and the like). Harness crates nested under
+Echo's top-level `tests/` are test tooling and excluded; a target-directory
+file that production code names in `#[path]` or `include!` is scanned. Any other Rust file is
+skipped only when its parent module declares it and every declaration is
+`#[cfg(test)]` or sits in a test-only parent, and no `#[path]` or `include!`
+names it; a file loaded by an ungated `mod` is scanned (#455). The check is
+lexical: it shows the names are absent from the scanned sources, not that no
+code computes rope structure under another name. It complements, and does not replace, the package
+evidence that the edit runs as an authored package.
 
 ### Executable fixtures and counterpart decisions
 
@@ -981,11 +1005,8 @@ from the final production composition.
 
 `native/jedit-echo-host/tests/replace_range_rows.rs` runs all 40 retained
 rows as authored-effect Actions through `tick_once` on a filesystem-WAL host,
-with the compiler-produced package and Jim's edit schedule. Pins: Echo
-candidate `301390f3` (`candidate/jedit-436-3`), the package
-`tests/fixtures/replace-range-candidate/executable-operation-package.cbor`
-(sha256 `78a82a53…`), and the #438 harness. The evidence repins to merged
-Echo once echo#1279 and its queue land.
+with the compiler-produced package and Jim's edit schedule. The pins are
+listed below.
 
 A committed row passes only when the receipt commits at the history tip;
 the canonical head is the expected Head; the Buffer version is bumped;
@@ -998,30 +1019,76 @@ the receipt is an evaluation refusal whose authored reason kind is the
 row's typed outcome, the store is the basis node for node and edge for
 edge, the state root has not moved, and a restarted host agrees.
 
-Result: 38 of 40 rows match the current checks (all 6 committed, 32 of 34
-obstructed). Matching these checks is not the same as discharging a row's
-obligation: the rejecting boundary below is still open for every
-obstructed row. Two rows disagree, listed in the test's register:
+Pins: Echo main `2801f9d9`, Ambyte `bdf320bb`, and the package
+`tests/fixtures/replace-range-candidate/executable-operation-package.cbor`
+(sha256 `b8315f0c…`), the same pins as #438.
 
-| Row | Observed | Expected | Diagnosis |
-| --- | --- | --- | --- |
-| `malformed-buffer` | `BoundedRead(Evaluation(StepBudgetExceeded))` | `FactMalformed` at `buffer-decode` | After the failed decode, tariff/3 charges the rest of the program as a charge-only continuation (`execution/shared.rs`, `charge_independent`). It allocates 16,777,324 bytes against the 16 MiB allocation ceiling (steps 337,802) and is reported as a step refusal (#452). |
-| `head-line-count-overflow` | `text.MalformedRope` | `ArithmeticOverflow` at `counters` | The fixture's Branch claims `u64::MAX` line breaks over two leaves with none, so the shape check rejects it before the head line count can overflow; the independent reader (`rope-reader.mts`) also rejects that Branch. The expected outcome is kept (#453). |
+Result: all 40 rows match the current checks (6 committed, 34 obstructed),
+and the test's gap register is empty. Matching these checks does not
+discharge a row's rejecting boundary; see the boundary ruling below.
 
-`missing-buffer` matched once the host configuration was corrected: the
-effect host policy named an absent-node type
-(`jim.replace-range.absent`) that the footprint law does not permit, so
-Echo refused the absent Buffer read with `Read(FootprintLawViolation)`.
-The host now types an absent node as the Buffer, the only node the
-program reads by id (#451).
+- `malformed-buffer` now gives `FactMalformed`. Before echo#1286 and the
+  256 MiB package declaration it was reported as
+  `BoundedRead(Evaluation(StepBudgetExceeded))` (#452).
+- `missing-buffer` matched once the host configuration was corrected: the
+  effect host policy named an absent-node type
+  (`jim.replace-range.absent`) that the footprint law does not permit, so
+  Echo refused the absent Buffer read with `Read(FootprintLawViolation)`.
+  The host now types an absent node as the Buffer, the only node the
+  program reads by id (#451).
 
-The rejecting boundary (`decidingCheck`) is not yet observed. The refusal
-receipt carries the reason kind with an empty payload, and an obstructed
-evaluation records no read set, so a row's typed outcome cannot show which
-check decided it where two checks share a reason (`ArithmeticOverflow`,
-`FactMalformed`, and the final `MalformedRope` fallback). Until the program
-reports its deciding check, the boundary half of each obstructed row stays
-open. The count above is therefore not a closure of the full-operation gate.
+#### Counterpart decision: `head-line-count-overflow` (#453)
+
+Decided without counsel; codex re-review queued. The row moves from `carry`
+to `counterpart`. The original expectation was "`ArithmeticOverflow` at
+`counters`" for the obligation "Checked line-break count plus one".
+
+- That obligation is unreachable on a consistent schema-2 rope: a root with
+  `u64::MAX` line breaks would need that many newline bytes.
+- The retained fixture is kept. Its Branch claims `u64::MAX` line breaks
+  over two leaves with none. The shape check (`Plan.edict`, `!shape`) decides
+  it as `MalformedRope` at `closure-validation`. The specification model now
+  applies the same precedence: a root whose line breaks plus one leave U64
+  cannot match the Head's stored line count, so the Head is malformed. No
+  later check fails, so the row records no competing check.
+- The overflow is discharged by direct tests of the checked
+  `lineBreaks + 1` at `u64::MAX`, where the new root holds exactly
+  `u64::MAX` line breaks: in the authored source through Echo's Tick
+  (`the_head_line_count_counter_overflows_at_u64_max`, on the
+  `new-head-line-count-overflow` fixture) and in the independent reader
+  (`tests/replace-range-schema-2-builder.spec.mjs`). Both require
+  `ArithmeticOverflow` at `counters`.
+
+#### Rejecting-boundary evidence (#454)
+
+Decided without counsel; codex re-review queued.
+
+The refusal receipt carries the reason kind with an empty payload (`0xa0`).
+Its failed observation carries only a digest of the read footprint. A frame
+with the Tick's own aperture, range edge types, budget and limits shows what
+that footprint can say: the program reads only the Buffer and, past the
+early checks, the basis Head. The rope comes in the input, so the read set
+is the same for every check after `range-bounds`.
+
+Two designs were weighed:
+
+- (a) The operation names its deciding check in the obstruction payload.
+  This is observable in the production receipt, but it changes the
+  `jedit.text` outcome types and the authored source, so it needs a new
+  lawpack publication and a rebuilt, re-pinned package.
+- (b) Read-set evidence. A frame export can show only one boundary: whether
+  evaluation stopped before it read the Head.
+
+Ruling: adopt (b) now, as conformance evidence for that one boundary, and
+route (a) as the change that names every check. The row runner
+(`every_obstructed_row_stops_at_its_boundary_stage`) runs each obstructed
+row in that frame. It requires that the frame refuses with the row's typed
+outcome, that the program reads no node outside the row's recorded read
+set, and that the Head is read exactly when the deciding check comes after
+`head-decode`. The calibration test turns a row red when its deciding check
+is moved to the other side of the Head. Checks that share a stage, such as
+`closure-validation`, `character-boundary`, `no-op` and `counters`, stay
+unnamed until (a) lands (#460).
 
 The negative gates are in `tests/replace_range_negative.rs`: altered or
 re-encoded packages are refused at package admission; an invocation

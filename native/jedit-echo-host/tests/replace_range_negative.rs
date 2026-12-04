@@ -25,6 +25,7 @@
 )]
 
 include!("support/replace_range_tick_harness.rs");
+include!("support/replace_range_tick_proof.rs");
 
 const ROW: &str = "middle-ascii-insert";
 
@@ -45,7 +46,11 @@ fn exact_policy(declared: &Declared) -> EchoOperationAdmissionPolicy {
 
 /// Submits raw invocation bytes as an Action, ticks, and returns the
 /// outcome; the state must be the basis afterwards.
-fn submit_raw(proof: &mut Proof, case: &Case, invocation: Vec<u8>) -> Option<EchoOperationActionOutcomeV1> {
+fn submit_raw(
+    proof: &mut Proof,
+    case: &Case,
+    invocation: Vec<u8>,
+) -> Option<EchoOperationActionOutcomeV1> {
     let before = proof.basis();
     let Ok(envelope) = warp_core::echo_operation_action_envelope_v1(
         IngressTarget::ExactHead { key: proof.head },
@@ -54,17 +59,32 @@ fn submit_raw(proof: &mut Proof, case: &Case, invocation: Vec<u8>) -> Option<Ech
         // Refused before it can become an Action.
         return None;
     };
-    let submission = proof.host.app().submit_intent(envelope).expect("submitted").submission_id;
+    let submission = proof
+        .host
+        .app()
+        .submit_intent(envelope)
+        .expect("submitted")
+        .submission_id;
     proof.tick("negative");
     assert_eq!(proof.basis().0, before.0, "the state root did not move");
-    assert_eq!(case.rope_text(&proof.store()), case.text("beforeHex"), "the rope is the basis");
-    proof.host.echo_operation_action_outcome_v1(&submission).cloned()
+    assert_eq!(
+        case.rope_text(&proof.store()),
+        case.text("beforeHex"),
+        "the rope is the basis"
+    );
+    proof
+        .host
+        .echo_operation_action_outcome_v1(&submission)
+        .cloned()
 }
 
 fn not_committed(outcome: Option<&EchoOperationActionOutcomeV1>) {
     if let Some(EchoOperationActionOutcomeV1::Effect(result)) = outcome {
         assert!(
-            !matches!(result.arm(), warp_core::EchoOperationEffectArmV1::Committed { .. }),
+            !matches!(
+                result.arm(),
+                warp_core::EchoOperationEffectArmV1::Committed { .. }
+            ),
             "nothing commits: {result:?}"
         );
     }
@@ -77,7 +97,9 @@ fn a_package_with_altered_bytes_is_refused_at_admission() {
     let mut forged = PACKAGE.to_vec();
     let last = forged.len() - 1;
     forged[last] ^= 0x01;
-    let refused = proof.host.admit_echo_operation_package(&exact_policy(&proof.declared), forged);
+    let refused = proof
+        .host
+        .admit_echo_operation_package(&exact_policy(&proof.declared), forged);
     assert!(refused.is_err(), "an altered package is refused");
 }
 
@@ -93,13 +115,20 @@ fn a_reencoded_package_with_a_changed_field_is_refused_by_the_exact_policy() {
         .find(|(key, _)| *key == t("budget_ceiling"))
         .map(|(_, value)| value)
         .unwrap();
-    let V::Map(limits) = ceiling else { panic!("ceiling map") };
-    let steps = limits.iter_mut().find(|(key, _)| *key == t("steps")).unwrap();
+    let V::Map(limits) = ceiling else {
+        panic!("ceiling map")
+    };
+    let steps = limits
+        .iter_mut()
+        .find(|(key, _)| *key == t("steps"))
+        .unwrap();
     steps.1 = V::Integer((int(&steps.1) - 1).into());
     let forged = encode(&V::Map(fields)).unwrap();
     assert_ne!(forged, PACKAGE, "the forgery differs");
     assert!(decode(&forged).is_ok(), "the forgery is canonical CBOR");
-    let refused = proof.host.admit_echo_operation_package(&exact_policy(&proof.declared), forged);
+    let refused = proof
+        .host
+        .admit_echo_operation_package(&exact_policy(&proof.declared), forged);
     assert!(refused.is_err(), "the exact policy refuses another package");
 }
 
@@ -113,11 +142,18 @@ fn an_invocation_carrying_a_caller_patch_is_refused() {
     };
     let patch = map(vec![("op", t("UpsertNode")), ("node", b([0xab; 32]))]);
     fields.push((t("patch"), V::Array(vec![patch])));
-    fields.sort_by(|left, right| encode(&left.0).unwrap().cmp(&encode(&right.0).unwrap()));
+    fields.sort_by_key(|field| encode(&field.0).unwrap());
     let invocation = encode(&V::Map(fields)).unwrap();
-    let policy = EchoOperationInvocationAdmissionPolicy::new(proof.declared.authority, GRANT, proof.declared.budget);
+    let policy = EchoOperationInvocationAdmissionPolicy::new(
+        proof.declared.authority,
+        GRANT,
+        proof.declared.budget,
+    );
     assert!(
-        proof.host.admit_echo_operation_invocation(&policy, &invocation).is_err(),
+        proof
+            .host
+            .admit_echo_operation_invocation(&policy, &invocation)
+            .is_err(),
         "invocation admission refuses a patch field"
     );
     not_committed(submit_raw(&mut proof, &case, invocation).as_ref());
@@ -133,7 +169,7 @@ fn input_carrying_caller_effects_is_refused_by_the_program() {
     };
     let effect = map(vec![("kind", t("EnsureNode")), ("nodeId", b([0xab; 32]))]);
     fields.push((t("effects"), V::Array(vec![effect])));
-    fields.sort_by(|left, right| encode(&left.0).unwrap().cmp(&encode(&right.0).unwrap()));
+    fields.sort_by_key(|field| encode(&field.0).unwrap());
     let forged = encode(&V::Map(fields)).unwrap();
     let invocation = proof.invocation(&forged);
     let outcome = submit_raw(&mut proof, &case, invocation);
@@ -157,11 +193,26 @@ fn without_the_package_no_fallback_commits_the_edit() {
 /// The sources the authored path compiles: this harness, the row runner and
 /// Jim's edit-schedule builder.
 const AUTHORED_PATH: &[(&str, &str)] = &[
-    ("tests/support/replace_range_tick_harness.rs", include_str!("support/replace_range_tick_harness.rs")),
-    ("tests/replace_range_rows.rs", include_str!("replace_range_rows.rs")),
-    ("tests/replace_range_tick.rs", include_str!("replace_range_tick.rs")),
-    ("src/rope/edit_schedule.rs", include_str!("../src/rope/edit_schedule.rs")),
-    ("src/rope/edit_schedule/consumed.rs", include_str!("../src/rope/edit_schedule/consumed.rs")),
+    (
+        "tests/support/replace_range_tick_harness.rs",
+        include_str!("support/replace_range_tick_harness.rs"),
+    ),
+    (
+        "tests/replace_range_rows.rs",
+        include_str!("replace_range_rows.rs"),
+    ),
+    (
+        "tests/replace_range_tick.rs",
+        include_str!("replace_range_tick.rs"),
+    ),
+    (
+        "src/rope/edit_schedule.rs",
+        include_str!("../src/rope/edit_schedule.rs"),
+    ),
+    (
+        "src/rope/edit_schedule/consumed.rs",
+        include_str!("../src/rope/edit_schedule/consumed.rs"),
+    ),
 ];
 
 /// Names of the transitional host's planner, a native rule or callback, and
@@ -202,8 +253,14 @@ fn the_edit_schedule_builder_reaches_no_other_rope_module() {
     // In edit_schedule.rs `super` is the transitional rope module; in its
     // submodule `super` is the builder itself.
     let files = [
-        (include_str!("../src/rope/edit_schedule.rs"), &["crate::", "super::"][..]),
-        (include_str!("../src/rope/edit_schedule/consumed.rs"), &["crate::", "super::super"][..]),
+        (
+            include_str!("../src/rope/edit_schedule.rs"),
+            &["crate::", "super::"][..],
+        ),
+        (
+            include_str!("../src/rope/edit_schedule/consumed.rs"),
+            &["crate::", "super::super"][..],
+        ),
     ];
     for (source, outside) in files {
         for line in source.lines().filter(|line| line.starts_with("use ")) {

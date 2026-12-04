@@ -36,6 +36,7 @@
 )]
 
 include!("support/replace_range_tick_harness.rs");
+include!("support/replace_range_tick_proof.rs");
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -359,19 +360,7 @@ fn row_with(name: &str, change: impl FnOnce(&mut Edit)) -> Vec<String> {
 /// refusal and where the gap is routed. A listed row is a gap, never a pass:
 /// the test fails if one starts passing (update the register) or a passing
 /// row regresses.
-const GAPS: &[(&str, &str)] = &[
-    // #452: after the failed decode, tariff/3 charges the rest of the
-    // program as a charge-only continuation; it allocates 16,777,324 bytes
-    // against the 16 MiB ceiling, reported as StepBudgetExceeded.
-    (
-        "malformed-buffer",
-        "BoundedRead(Evaluation(StepBudgetExceeded))",
-    ),
-    // #453: the fixture's Branch claims u64::MAX line breaks over children
-    // with none, so the shape check rejects it (MalformedRope) before the
-    // head line count can overflow; the expected outcome is kept.
-    ("head-line-count-overflow", "text.MalformedRope"),
-];
+const GAPS: &[(&str, &str)] = &[];
 
 #[test]
 fn every_retained_row_discharges_through_tick_once() {
@@ -479,4 +468,166 @@ fn an_obstructed_row_refuses_another_typed_outcome() {
             .any(|gap| gap.contains("does not name RangeOrderInvalid")),
         "{gaps:#?}"
     );
+}
+
+// The rejecting boundary (jedit#454). The refusal receipt names the typed
+// outcome only, and the program reads the rope from its input, so Echo's
+// read footprint can tell one boundary apart: whether evaluation stopped
+// before it read the basis Head. This is conformance evidence from a frame
+// with the Tick's own aperture, edge types, budget and limits, tied to the
+// Tick by the same refusal; it does not name checks that share the stage.
+
+/// Checks that decide before the Head is read (`outcomes.mts` CHECK_ORDER).
+const BEFORE_HEAD: &[&str] = &[
+    "buffer-presence",
+    "buffer-decode",
+    "basis",
+    "range-order",
+    "replacement",
+    "envelope",
+];
+
+/// Evaluates the row's edit in a frame with the Tick's parameters and
+/// returns the refusal and the nodes the program read.
+fn frame_reads(case: &Case) -> (String, BTreeSet<Hash>) {
+    let mut proof = open(case, None, false);
+    let d = declared();
+    let absent = case.ty("nodeTypes", "Buffer");
+    let policy =
+        EchoOperationAdmissionPolicy::exact(d.identity, &d.coordinate, d.authority, d.budget)
+            .with_effect_host_policy(EchoOperationEffectHostPolicyV1::new(
+                MAX_RANGE_EDGES,
+                absent,
+                limits(),
+            ));
+    let admitted = proof
+        .host
+        .admit_echo_operation_package(&policy, PACKAGE.to_vec())
+        .unwrap();
+    let installed = proof
+        .host
+        .install_admitted_echo_operation_package(admitted)
+        .unwrap();
+    let program = installed.program().as_effect_program().unwrap().clone();
+    let input = case.input(
+        &format!("{}/boundary", case.name),
+        &case.store(),
+        &case.edit(),
+    );
+    let keys = warp_core::edict_effects::EffectKeyDeclaration::from_canonical_bytes(
+        program.effect_profile().unwrap().declaration_bytes(),
+    )
+    .unwrap()
+    .select(&input)
+    .unwrap();
+    let parent = proof
+        .host
+        .echo_operation_evaluation_basis_v1(proof.head, Proof::application(&input))
+        .unwrap();
+    let mut frame = proof
+        .host
+        .effect_evaluation_frame_v1(
+            parent,
+            &keys.range_edge_types(),
+            MAX_RANGE_EDGES,
+            d.budget,
+            limits(),
+        )
+        .unwrap()
+        .with_footprint_law(program.footprint_law().clone())
+        .unwrap();
+    let refusal = match frame.evaluate_effect(&program, &input, &keys.node_aperture(absent)) {
+        Ok(_) => "committed".to_owned(),
+        Err(error) => format!("{error:?}"),
+    };
+    let image = frame.into_read_set_image(16 << 20).unwrap();
+    let view = warp_core::edict_effects::EffectReadSetView::parse(image.as_bytes()).unwrap();
+    let nodes = view
+        .rows()
+        .iter()
+        .filter(|row| row.slot.class == 0)
+        .map(|row| row.slot.local_id)
+        .collect();
+    (refusal, nodes)
+}
+
+/// The reasons the program's reads disagree with `deciding` as the row's
+/// rejecting boundary.
+fn boundary_gaps(name: &str, deciding: &str) -> Vec<String> {
+    let case = case(name);
+    let expected = &case.case["expected"];
+    let (refusal, nodes) = frame_reads(&case);
+    let mut gaps = Vec::new();
+    if typed_outcome(&refusal).as_deref() != expected["typedOutcome"].as_str() {
+        gaps.push(format!("frame refusal {refusal}"));
+    }
+    let head = id(&case.case["invocation"]["basisHeadId"]);
+    let recorded = ids(&expected["readSet"]["nodes"]);
+    if !nodes.is_subset(&recorded) {
+        gaps.push("the program read a node outside the recorded read set".to_owned());
+    }
+    match (BEFORE_HEAD.contains(&deciding), nodes.contains(&head)) {
+        (true, true) => gaps.push(format!(
+            "{deciding} decides before the Head, but it was read"
+        )),
+        (false, false) => gaps.push(format!(
+            "{deciding} decides after the Head, but it was not read"
+        )),
+        _ => {}
+    }
+    gaps
+}
+
+#[test]
+fn every_obstructed_row_stops_at_its_boundary_stage() {
+    let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
+    let mut unexpected = Vec::new();
+    for entry in fixtures["rows"].as_array().unwrap() {
+        if entry["expected"]["posture"] == "committed" {
+            continue;
+        }
+        let name = entry["id"].as_str().unwrap();
+        let deciding = entry["expected"]["decidingCheck"].as_str().unwrap();
+        let gaps = boundary_gaps(name, deciding);
+        println!(
+            "BOUNDARY {name} {deciding}: {}",
+            if gaps.is_empty() {
+                "ok".to_owned()
+            } else {
+                gaps.join("; ")
+            }
+        );
+        if !gaps.is_empty() {
+            unexpected.push(format!("{name}: {}", gaps.join("; ")));
+        }
+    }
+    assert!(unexpected.is_empty(), "{unexpected:#?}");
+}
+
+// Calibration: naming the wrong stage turns a row red, both ways.
+#[test]
+fn a_boundary_from_the_wrong_stage_is_refused() {
+    assert!(boundary_gaps("out-of-bounds-range", "range-order")
+        .iter()
+        .any(|gap| gap.contains("decides before the Head")),);
+    assert!(boundary_gaps("reversed-range", "range-bounds")
+        .iter()
+        .any(|gap| gap.contains("decides after the Head")),);
+}
+
+// jedit#453 counterpart: the checked `lineBreaks + 1` of the new Head, at
+// u64::MAX, through the authored program and Echo's Tick. The sibling claims
+// u64::MAX - 1 line breaks and the edit inserts one more, so the new root
+// holds u64::MAX and the head line count overflows: ArithmeticOverflow, after
+// the Head was read (the counters check is after head-decode).
+#[test]
+fn the_head_line_count_counter_overflows_at_u64_max() {
+    let name = "new-head-line-count-overflow";
+    let case = case(name);
+    assert_eq!(case.case["expected"]["typedOutcome"], "ArithmeticOverflow");
+    assert_eq!(case.case["expected"]["decidingCheck"], "counters");
+    let gaps = row(name);
+    assert!(gaps.is_empty(), "{gaps:#?}");
+    let gaps = boundary_gaps(name, "counters");
+    assert!(gaps.is_empty(), "{gaps:#?}");
 }

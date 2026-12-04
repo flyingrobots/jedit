@@ -16,7 +16,7 @@
     "files": [
       {
         "path": "package.json",
-        "sha256": "c28212c594be9897821f3a199bc92b09b46d59c2b94d47ef1ac88ce17d9a6dfb"
+        "sha256": "af8db5bc1d587118001d5b4eb47a93cedfd315b4fe1466258da50b6bbf516ddc"
       },
       {
         "path": "package-lock.json",
@@ -24,31 +24,31 @@
       },
       {
         "path": ".github/workflows/ci.yml",
-        "sha256": "cab4c2fd6b30a0038eee738dd295dd31c17c8bf6fefeb53e7ed3e864ddda1466"
+        "sha256": "6454ff8fe85f7eb45464f76b2299b0ecf4490ad3a05fd40d635d6c4528980ce2"
       }
     ]
   },
   "edict": {
-    "commit": "fe87531df8dfc21d6301cb364401cc6189ea8c31",
+    "commit": "bdf320bb5fa1aea75157877a31c0a5c43fcf3735",
     "cliVersion": "0.11.0-alpha.1"
   },
   "echo": {
-    "commit": "1aac89b8f831047137cfc10c0c2dbba7ec8a0b18",
+    "commit": "2801f9d9359738251c463e4e4e1c404ad29bf335",
     "provider": {
       "coordinate": "echo.edict-provider@1",
-      "digest": "sha256:47bcf3178b421aa07615f9eaccc475d98679d2691c06f25e842152487c402de2",
-      "manifestSha256": "f79676a3779bec4cd26ec43ae2edf95089f9e45dd513dbe58d59bab9cad5682e",
+      "digest": "sha256:028dd4bead6c5eb3a0cf1275721d1fd168985136d66e137d3aa9e6508c5a3043",
+      "manifestSha256": "f1ff8759b71ddb1a86a01eef3e3f8175f05cb10ac193664d0276e7ac9031cbf3",
       "targetProfile": {
         "coordinate": "echo.dpo@1",
         "digest": "sha256:2e2494121aecf5e6a2d920f5fb85408825d394765fad41484c416397c920fb04"
       },
       "lowerer": {
         "coordinate": "echo.dpo.lowerer/component@1",
-        "sha256": "53994814def677ae3fb0616f57662c076f0035fe7c383208b1f9f2c637120b01"
+        "sha256": "ce094b9b37a22f6c99f5a8b865c8528e24d84fc250e8b3fa06a11681f3f7a559"
       },
       "verifier": {
         "coordinate": "echo.dpo.verifier/component@1",
-        "sha256": "876399a453afa423becb9379d7f3fd4cd8f9472ff797b8e3709b4d5d043447ec",
+        "sha256": "a8280c7e26d03898f4c2c5fcdb65db2e797fc79222f2756f7b207acef73201d8",
         "contract": {
           "coordinate": "echo.dpo.verifier/v1",
           "digest": "sha256:ca96b190728de3d668072ec1bd37d24e5197e7bd9bd54f70966d8c566b9b67f2"

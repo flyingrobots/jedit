@@ -458,7 +458,7 @@ test("required_ci_executes_the_exact_package_chain", async () => {
   assert.match(workflow, /git rev-parse HEAD/);
   assert.match(
     workflow,
-    /needs: \[ plan, build, test-shards, quality, release-gate, edict-replace-range \]/,
+    /needs: \[ plan, build, test-shards, quality, release-gate, edict-replace-range, echo-no-text-intrinsic \]/,
   );
 });
 

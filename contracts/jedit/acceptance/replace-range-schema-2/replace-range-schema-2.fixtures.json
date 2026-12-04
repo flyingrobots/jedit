@@ -5,13 +5,13 @@
   "retainedOracle": {
     "path": "contracts/jedit/lawpacks/replace-range-v1/replace-range-v1.oracle.json",
     "coordinate": "jedit.text.ReplaceRange.oracle@1",
-    "sha256": "be7d874c92defac12ac707f352a8b61b3104dc90a450b67491f2a62bfd665d38",
+    "sha256": "c8dbee9fbb4756f449267884bf313ab2880da408782764e1225e3e79d9a57299",
     "caseCount": 40
   },
   "register": {
     "owner": "docs/design/0159-edict-rope-representation.md",
-    "carry": 28,
-    "counterpart": 12
+    "carry": 27,
+    "counterpart": 13
   },
   "profile": {
     "status": "fixture-declared until the jedit.text@2 lawpack and the authored outcome type are published (#296)",
@@ -10606,11 +10606,11 @@
     },
     {
       "id": "head-line-count-overflow",
-      "mapping": "carry",
+      "mapping": "counterpart",
       "retainedCaseIndex": 39,
-      "obligation": "Checked line-break count plus one",
+      "obligation": "Checked line-break count plus one, unreachable on a consistent rope; discharged by a direct counter test",
       "retainedSemanticCode": "arithmetic-overflow",
-      "decision": null,
+      "decision": "A root with u64::MAX line breaks needs that many newline bytes, so no consistent schema-2 rope reaches the head line-count addition. The retained fixture keeps its Branch, which claims u64::MAX line breaks over children with none: the shape check (Plan.edict, closure-validation) rejects it as MalformedRope and decides the row. The original expectation, \"ArithmeticOverflow at counters\", is discharged by a direct test of the checked lineBreaks + 1 at u64::MAX in the authored source and the independent reader (jedit#453).",
       "movedObligations": [],
       "status": "unexecuted",
       "target": "persistent-rope",
@@ -10749,7 +10749,7 @@
       },
       "expected": {
         "posture": "obstructed",
-        "typedOutcome": "ArithmeticOverflow",
+        "typedOutcome": "MalformedRope",
         "decidingCheck": "closure-validation",
         "precedence": {
           "passed": [
