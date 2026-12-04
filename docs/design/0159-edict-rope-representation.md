@@ -1133,7 +1133,11 @@ specification model change. The model computes identity over the stated
 edge set before it checks edge counts; the five rows expect
 `ContentIdentityMismatch` at `closure-validation` and cite this decision.
 The obligation still holds: a non-rope edge set is refused at closure
-validation and writes nothing.
+validation and writes nothing. That rests on Echo admission, which hashes
+the complete edge set. The program sees only the statement, so a node whose
+id covered only one left and one right edge, with an extra edge stored
+beside them, would pass it; admission makes that node unreachable, and the
+specification model would refuse it as `MalformedRope`.
 
 Rejected: carry each row's complete outgoing edge set in the schedule so the
 program can report `MalformedRope`. It changes the schedule format, the

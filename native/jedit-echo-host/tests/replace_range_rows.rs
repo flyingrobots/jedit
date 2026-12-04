@@ -415,9 +415,18 @@ fn every_retained_row_discharges_through_tick_once() {
 /// The over-envelope rows refuse at input decode, because the input type
 /// bounds the replacement at 4,201 bytes (jedit#462).
 const ADDITION_GAPS: &[(&str, &str)] = &[
-    ("equal-content-new-leaves", "InvalidInput"),
-    ("constructor-8193-bytes", "InvalidInput"),
-    ("constructor-8194-bytes", "InvalidInput"),
+    (
+        "equal-content-new-leaves",
+        "BoundedRead(Evaluation(InvalidInput))",
+    ),
+    (
+        "constructor-8193-bytes",
+        "BoundedRead(Evaluation(InvalidInput))",
+    ),
+    (
+        "constructor-8194-bytes",
+        "BoundedRead(Evaluation(InvalidInput))",
+    ),
 ];
 
 /// Every schema-2 addition runs through the same Tick checks as the retained
