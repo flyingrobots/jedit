@@ -28,9 +28,16 @@ export const FORBIDDEN = Object.freeze([
   { name: 'split/join of rope structure', pattern: /(split|join)_?(leaf|leaves|node|nodes|rope|text|spine|branch)/i },
 ]);
 
-const RUST_SOURCE = /^crates\/[^/]+\/src\/.+\.rs$/;
+// Every Rust file is production unless it sits in a Cargo test, bench or
+// example target directory, which never links into a library or binary. That
+// covers `build.rs`, nested crates and `xtask/`. A test-named file under `src`
+// (`tests.rs`, `*_tests.rs`) is production too, unless `testOnlyModule` shows
+// that every `mod` loading it is `#[cfg(test)]` (#455).
+const RUST_SOURCE = /\.rs$/;
+const RUST_TEST_PATH = /(^|\/)(tests|benches|examples|fixtures)\//;
+const RUST_TEST_NAME = /(^|\/)(tests|[^/]+_tests?)\.rs$/;
 const PACKAGE_SOURCE = /^packages\/[^/]+\/src\/.+\.(ts|tsx|js|mjs)$/;
-const TEST_PATH = /(^|\/)(tests|__tests__|benches|examples|fixtures)\/|(^|\/)tests\.rs$|_tests?\.rs$|\.(test|spec)\.(ts|tsx|js|mjs)$/;
+const PACKAGE_TEST_PATH = /(^|\/)(tests|__tests__|benches|examples|fixtures)\/|\.(test|spec)\.(ts|tsx|js|mjs)$/;
 
 /** Every Echo commit the jedit checkout at `root` pins, from Cargo.lock files and the toolchain lock. */
 export function pinnedEchoRevisions(root) {
@@ -45,7 +52,8 @@ export function pinnedEchoRevisions(root) {
 }
 
 export function isProductionSource(file) {
-  return (RUST_SOURCE.test(file) || PACKAGE_SOURCE.test(file)) && !TEST_PATH.test(file);
+  if (RUST_SOURCE.test(file)) return !RUST_TEST_PATH.test(file);
+  return PACKAGE_SOURCE.test(file) && !PACKAGE_TEST_PATH.test(file);
 }
 
 // Replaces comments with spaces (keeping line breaks) and drops every item
@@ -172,13 +180,50 @@ export function forbiddenNames(source, file = 'x.rs') {
   return hits;
 }
 
+/**
+ * True when the test-named Rust file `file` is loaded only by `#[cfg(test)]`
+ * module declarations. `read(path)` returns a file's text or null. The parent
+ * module file must declare `mod <stem>;` at least once, no declaration may
+ * survive `#[cfg(test)]` stripping, and neither a parent's production text nor
+ * `pathText` (the production text of every Rust file with a `#[path]`
+ * attribute) may name the file. Anything else is not proven, so it is scanned.
+ */
+export function testOnlyModule(file, read, pathText = '') {
+  if (!RUST_TEST_NAME.test(file)) return false;
+  // Any `#[path]` text naming this file name (`"tests.rs"`, `"b/tests.rs"`) leaves it unproven.
+  if (new RegExp(`["/\\\\]${file.split('/').pop().replace('.', '\\.')}"`).test(pathText)) return false;
+  const parts = file.split('/');
+  const leaf = parts.pop();
+  const stem = leaf.slice(0, -3);
+  const dir = parts.join('/');
+  const parent = parts.slice(0, -1).join('/');
+  const last = parts[parts.length - 1];
+  const join = (...segments) => segments.filter(Boolean).join('/');
+  const parents = [join(dir, 'lib.rs'), join(dir, 'main.rs'), join(dir, 'mod.rs'), join(parent, `${last}.rs`)];
+  const declaration = new RegExp(`(^|[^A-Za-z0-9_])mod\\s+${stem}\\s*;`);
+  let declared = false;
+  for (const candidate of parents) {
+    const source = read(candidate);
+    if (source === null) continue;
+    const production = productionText(source);
+    if (declaration.test(production) || production.includes(leaf)) return false;
+    if (declaration.test(source)) declared = true;
+  }
+  return declared;
+}
+
 /** Scans Echo's production sources at `revision`; returns { files, hits }. */
 export function scanEchoRevision(echoRepository, revision) {
   const run = (...args) => execFileSync('git', args, { cwd: echoRepository, encoding: 'utf8', maxBuffer: 1 << 28 });
-  const files = run('ls-tree', '-r', '--name-only', revision).split('\n').filter(isProductionSource);
+  const tree = run('ls-tree', '-r', '--name-only', revision).split('\n').filter(Boolean);
+  const present = new Set(tree);
+  const read = (file) => (present.has(file) ? run('show', `${revision}:${file}`) : null);
+  const pathText = tree.filter((file) => file.endsWith('.rs')).map(read)
+    .filter((source) => source.includes('#[path')).map(productionText).join('\n');
+  const files = tree.filter((file) => isProductionSource(file) && !testOnlyModule(file, read, pathText));
   const hits = [];
   for (const file of files) {
-    for (const hit of forbiddenNames(run('show', `${revision}:${file}`), file)) hits.push({ file, ...hit });
+    for (const hit of forbiddenNames(read(file), file)) hits.push({ file, ...hit });
   }
   return { files: files.length, hits };
 }

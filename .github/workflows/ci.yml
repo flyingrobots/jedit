@@ -336,7 +336,7 @@ jobs:
       # production sources, at every pinned commit, must carry no text
       # concept: no ReplaceRange, rope, split/join/balance, Buffer or
       # TextWindow branch or intrinsic.
-      - name: Verify pinned Echo production code has no text branch or intrinsic
+      - name: Check the listed text names are absent from pinned Echo production sources
         working-directory: jedit
         run: node scripts/ci/echo-no-text-intrinsic.mjs "$GITHUB_WORKSPACE/echo"
 

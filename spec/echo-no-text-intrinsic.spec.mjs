@@ -99,11 +99,55 @@ test('comments and cfg(test) items are not production code', () => {
 test('test, bench and example paths are not production sources', () => {
   assert.equal(isProductionSource('crates/warp-core/src/engine.rs'), true);
   assert.equal(isProductionSource('packages/echo-renderer-three/src/core/scene.ts'), true);
-  for (const file of ['crates/warp-core/tests/rope.rs', 'crates/warp-core/src/engine/tests.rs',
-    'crates/warp-core/src/engine_tests.rs', 'crates/warp-core/benches/x.rs',
+  for (const file of ['crates/warp-core/tests/rope.rs', 'crates/warp-core/benches/x.rs',
+    'crates/warp-core/examples/x.rs', 'xtask/tests/x.rs', 'crates/a/b/tests/x.rs',
     'packages/echo-renderer-three/src/__tests__/x.ts', 'packages/p/src/x.spec.ts', 'docs/rope.md']) {
     assert.equal(isProductionSource(file), false, file);
   }
+});
+
+// #455: production is not decided by a test-like file name or by the crate layout.
+test('test-named files under src, build scripts, nested crates and xtask are production sources', () => {
+  for (const file of ['crates/warp-core/src/engine/tests.rs', 'crates/warp-core/src/engine_tests.rs',
+    'crates/warp-core/build.rs', 'crates/a/b/src/lib.rs', 'crates/a/b/build.rs', 'build.rs',
+    'xtask/src/main.rs', 'xtask/build.rs']) {
+    assert.equal(isProductionSource(file), true, file);
+  }
+});
+
+test('an ungated production item in a test-named src file is reported', () => {
+  const { echo, revision } = fixture({
+    'crates/x/src/lib.rs': `${GENERIC}mod foo_tests;\n`,
+    'crates/x/src/foo_tests.rs': 'pub fn replace_range() {}\n#[cfg(test)]\nmod t { fn rope() {} }\n',
+  });
+  const { hits } = scanEchoRevision(echo, revision);
+  assert.deepEqual(hits.map((hit) => [hit.file, hit.line, hit.name]), [['crates/x/src/foo_tests.rs', 1, 'ReplaceRange']]);
+});
+
+test('a test-named file is skipped only when every mod loading it is cfg(test)', () => {
+  const rope = 'pub fn rope() {}\n';
+  const { echo, revision } = fixture({
+    'crates/x/src/lib.rs': `${GENERIC}#[cfg(test)]\nmod gated_tests;\nmod a;\n#[path = "b/inner_tests.rs"]\nmod renamed;\n`,
+    'crates/x/src/gated_tests.rs': rope,
+    'crates/x/src/undeclared_tests.rs': rope,
+    'crates/x/src/a.rs': '#[cfg(test)]\npub(crate) mod tests;\n',
+    'crates/x/src/a/tests.rs': rope,
+    'crates/x/src/b/mod.rs': '#[cfg(test)]\nmod inner_tests;\n',
+    'crates/x/src/b/inner_tests.rs': rope,
+  });
+  const { files, hits } = scanEchoRevision(echo, revision);
+  assert.equal(files, 5);
+  assert.deepEqual(hits.map((hit) => hit.file).sort(), ['crates/x/src/b/inner_tests.rs', 'crates/x/src/undeclared_tests.rs']);
+});
+
+test('build scripts and xtask are scanned', () => {
+  const { echo, revision } = fixture({
+    'crates/x/build.rs': 'fn main() { let _ = "rope"; }\n',
+    'xtask/src/main.rs': 'fn split_leaf() {}\n',
+  });
+  const { files, hits } = scanEchoRevision(echo, revision);
+  assert.equal(files, 2);
+  assert.deepEqual(hits.map((hit) => [hit.file, hit.name]), [['crates/x/build.rs', 'rope'], ['xtask/src/main.rs', 'split/join of rope structure']]);
 });
 
 test('the scan reports the files it read', () => {
