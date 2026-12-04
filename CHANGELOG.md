@@ -8,11 +8,12 @@
   `src` are covered (#455). A module is skipped only when every `mod` loading
   it is `#[cfg(test)]` or sits in a test-only parent. Harness crates under
   Echo's top-level `tests/` stay excluded as test tooling, unless production
-  code pulls a file in with `#[path]` or `include!`.
+  code pulls a file in with `#[path]` or `include!` (an unresolvable argument
+  makes the whole crate scanned).
   Its step is renamed to "Check the listed text names are absent from pinned
   Echo production sources", and the toolchain lock, build lock and Edict
   source-closure digest move with `ci.yml`. The pin `1aac89b8` stays clean
-  (380 files scanned).
+  (379 files scanned).
 
 - CI now checks that the listed text names are absent from Echo's scanned
   production sources (#296). The new required job

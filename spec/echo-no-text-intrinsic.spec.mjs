@@ -204,6 +204,63 @@ test('a package source with regex characters in its name is scanned', () => {
   assert.deepEqual(scanEchoRevision(echo, revision), { files: 1, hits: [] });
 });
 
+// #455 review round 4 (Codex and CodeRabbit on 5f29af7).
+const ropeHits = (files) => {
+  const { echo, revision } = fixture(files);
+  return scanEchoRevision(echo, revision).hits.map((hit) => hit.file).sort();
+};
+const ROPE = 'pub fn rope() {}\n';
+
+test('a [[test]] target path is not promoted to production', () => {
+  assert.deepEqual(ropeHits({
+    'crates/x/Cargo.toml': '[[test]]\nname = "suite"\npath = "tests/suite.rs"\n',
+    'crates/x/src/lib.rs': GENERIC, 'crates/x/tests/suite.rs': ROPE,
+  }), []);
+});
+
+test('an include! the scan cannot resolve keeps the whole crate scanned', () => {
+  assert.deepEqual(ropeHits({
+    'crates/x/Cargo.toml': '',
+    'crates/x/src/lib.rs': `${GENERIC}mod host;\n#[cfg(test)]\nmod engine;\n`,
+    'crates/x/src/host.rs': 'include!(concat!("engine", ".rs"));\n',
+    'crates/x/src/engine.rs': ROPE, 'crates/x/tests/t.rs': ROPE,
+  }), ['crates/x/src/engine.rs', 'crates/x/tests/t.rs']);
+});
+
+test('an inline production module keeps its file children production', () => {
+  assert.deepEqual(ropeHits({
+    'crates/x/src/lib.rs': `${GENERIC}#[cfg(test)]\nmod a;\n#[cfg(not(test))]\nmod a { pub mod b; }\n`,
+    'crates/x/src/a.rs': 'pub mod b;\n', 'crates/x/src/a/b.rs': ROPE,
+  }), ['crates/x/src/a/b.rs']);
+});
+
+test('a path inside an inline module with a directory override is followed', () => {
+  assert.deepEqual(ropeHits({
+    'crates/x/Cargo.toml': '',
+    'crates/x/src/lib.rs': `${GENERIC}#[path = "../tests"]\nmod shared {\n    #[path = "engine.rs"]\n    pub mod engine;\n}\n`,
+    'crates/x/tests/engine.rs': ROPE,
+  }), ['crates/x/tests/engine.rs']);
+});
+
+test('children of a pulled-in target-directory module are production', () => {
+  assert.deepEqual(ropeHits({
+    'crates/x/Cargo.toml': '',
+    'crates/x/src/lib.rs': `${GENERIC}#[path = "../tests/helper/mod.rs"]\nmod helper;\n`,
+    'crates/x/tests/helper/mod.rs': 'pub mod child;\n', 'crates/x/tests/helper/child.rs': ROPE,
+  }), ['crates/x/tests/helper/child.rs']);
+});
+
+test('an auto-discovered binary is production even if a cfg(test) mod loads it', () => {
+  assert.deepEqual(ropeHits({
+    'crates/x/src/bin/main.rs': '#[cfg(test)]\nmod worker;\nfn main() {}\n',
+    'crates/x/src/bin/worker.rs': `${ROPE}fn main() {}\n`,
+  }), ['crates/x/src/bin/worker.rs']);
+});
+
+test('a Rust file whose name is not an identifier does not crash the scan', () => {
+  assert.deepEqual(ropeHits({ 'crates/x/src/lib.rs': GENERIC, 'crates/x/src/[.rs': ROPE }), ['crates/x/src/[.rs']);
+});
+
 test('build scripts and xtask are scanned', () => {
   const { echo, revision } = fixture({
     'crates/x/build.rs': 'fn main() { let _ = "rope"; }\n',
