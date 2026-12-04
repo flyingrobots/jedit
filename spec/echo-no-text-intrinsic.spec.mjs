@@ -169,3 +169,8 @@ test('a comma in a test-only item header does not end the item', () => {
   assert.deepEqual(forbiddenNames('#[cfg(test)]\nimpl<A, B> Pair<A, B> { fn rope() {} }\npub fn ok() {}\n'), []);
   assert.deepEqual(forbiddenNames('#[cfg(test)]\nfn f<T>() where T: Clone, T: Copy { rope() }\npub fn ok() {}\n'), []);
 });
+
+test('a raw C string literal does not hide code', () => {
+  const source = 'const A: &CStr = cr"\\";\nconst B: &str = "/*";\npub fn replace_range() {}\n// */\n';
+  assert.deepEqual(forbiddenNames(source).map((hit) => hit.line), [3]);
+});

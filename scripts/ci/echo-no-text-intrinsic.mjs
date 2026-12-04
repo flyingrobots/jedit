@@ -150,7 +150,7 @@ function templateEnd(source, index) {
 
 // The end of a string or char literal starting at `index`, or `index` if none starts there.
 function literalEnd(source, index, javascript) {
-  const raw = /^b?r(#*)"/.exec(source.slice(index, index + 260));
+  const raw = /^[bc]?r(#*)"/.exec(source.slice(index, index + 260));
   if (raw !== null && (index === 0 || !/[A-Za-z0-9_]/.test(source[index - 1]))) {
     const close = source.indexOf(`"${raw[1]}`, index + raw[0].length);
     return close === -1 ? source.length : close + 1 + raw[1].length;
