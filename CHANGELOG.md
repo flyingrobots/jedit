@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Every ReplaceRange refusal now names its deciding check (#460). Each
+- Every authored ReplaceRange refusal now names its deciding check (#460). Each
   `jedit.text@2` obstruction carries `jedit.text@2.Decided =
   Record<check: Bytes<max=24>>`, replacing the `Detail` string no refusal
   ever carried; for example `text.ArithmeticOverflow({ check: b"counters" })`.
