@@ -349,8 +349,9 @@ and leaves the atom and state root unchanged.
 
 This is Echo's fixed operation, not an Ambyte-compiled authored effect. Its
 package's semantic closure names the write's labels, not compiled Jim source.
-Authored-effect Actions cannot commit yet: flyingrobots/echo#1226 (commit and
-receipt) and flyingrobots/echo#1227 (WAL and recovery).
+At that Echo pin authored-effect Actions could not commit yet
+(flyingrobots/echo#1226, flyingrobots/echo#1227). From Echo `4e4d0ab6` they
+commit and recover; see the ReplaceRange section below.
 
 Reproduce: `npm run echo:atom-write:prove` (Echo `1aac89b8f831047137cfc10c0c2dbba7ec8a0b18`).
 
@@ -363,6 +364,11 @@ package fixture (`tests/fixtures/replace-range-candidate`) is built through
 Echo's provider path from Jim's source. Its program carries an
 `effect_profile` (`ambyte-tariff/3`, constant bound 50,516,401,070 units) and a
 `key_declaration`, and declares a 256 MiB allocation ceiling.
+Its build is recorded in the fixture's `provenance.json`, with a sha256
+sidecar. The compiler binary carried Ambyte's request-dump hook (`01b0f4b6`),
+which only writes the lowering request to disk. The echo#1124 harness's
+forced 16 MiB allocation was raised to 256 MiB. `tests/replace-range-package-fixture.spec.mjs`
+checks the digest, the pins and the program fields.
 
 - A one-leaf edit (`middle-ascii-insert`) and an edit that crosses a leaf
   boundary and rebalances (`cross-leaf-rebalance`) both commit. Each receipt's
@@ -378,4 +384,5 @@ Charges are Echo's receipt charges in `ambyte-tariff/3` units: one-leaf
 4,258,795; boundary 54,844,303; a warm one-byte insert 4,264,102 on a 6-byte
 document and 24,583,429 on an 8,192-byte one.
 
-Reproduce: `npm run echo:replace-range:prove`.
+Reproduce: `cargo test --locked --release --manifest-path native/jedit-echo-host/Cargo.toml --test replace_range_tick -- --nocapture --test-threads=1`. The warpspace `prove`
+workflow runs it at the selected pins; Jim's own CI does not.
