@@ -1209,15 +1209,30 @@ Dependencies:
   `text.FactMalformed` and `text.ResourceLimitExceeded` are raised from
   arms, so the single schema needs amblicit#448. That issue also asks the
   compiler to check every payload against `payloadSchema`.
-- Echo's provider lowerer already costs arm and terminal payload records, so
-  no Echo change is expected. The rebuilt package confirms this.
+- Echo's provider lowerer refused any arm with a payload, so Echo did change:
+  echo#1312 lowers, prices and runs arm payloads. Terminal `require ... else`
+  payloads needed only echo#1307's pricing.
 - The rebuild changes the package digest, so the warpspace `prove` pins
   follow (jim#11).
 
+Which check each refusal names follows the precedence: the Buffer read's
+`missing` arm is `buffer-presence` and its other arms and the decode are
+`buffer-decode`; the canonicalHead read and the basis comparison are
+`basis`; the anchor read, the schedule version, a malformed Head and every
+fault found loading the stated closure are `closure-validation`. After
+loading, a construction, no-op or proposal fault is `envelope` when the fold
+ran out of rounds or capacity, `counters` on an overflow, and
+`closure-validation` otherwise.
+
 The test is `every_obstructed_row_names_its_deciding_check` in
 `tests/replace_range_rows.rs`. It requires each obstructed row's payload to
-be the encoded `{ check }` of its `decidingCheck`. It fails today on all 47
-obstructed rows, each with the empty payload `0xa0`.
+be the encoded `{ check }` of its `decidingCheck`. Before the change it
+failed on all 47 obstructed rows, each with the empty payload `0xa0`. The
+three over-envelope rows refused at input decode (see *Input-decode
+boundary*) run no program, so they carry no payload; the test skips them
+with the same predicate the row runner uses (ruled without counsel; codex
+re-review queued). The other 44 pass. The plan's `{ code, check }` record
+adds 52 units to each committed edit's runtime charge.
 
 ## Tests To Write First
 

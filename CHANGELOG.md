@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Every ReplaceRange refusal now names its deciding check (#460). Each
+  `jedit.text@2` obstruction carries `jedit.text@2.Decided =
+  Record<check: Bytes<max=24>>`, replacing the `Detail` string no refusal
+  ever carried; for example `text.ArithmeticOverflow({ check: b"counters" })`.
+  `Plan.edict` returns the check with its code, and every `else` target and
+  read arm in `ReplaceRange.edict` passes it. The package is rebuilt from the
+  committed rope application with its committed budget, at Ambyte `64ddf531`
+  (amblicit#449) and Echo with echo#1312's arm-payload lowering; U is now
+  50,529,665,367 and each committed edit costs 52 more units.
+  `every_obstructed_row_names_its_deciding_check` passes on all 44 obstructed
+  rows that reach the program; the three refused at input decode (#462) carry
+  no payload.
+
 - The three over-envelope additions (`equal-content-new-leaves`,
   `constructor-8193-bytes`, `constructor-8194-bytes`) now discharge through
   Echo's Tick and leave the gap register (#462). Ruling: the `Replacement`
