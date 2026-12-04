@@ -232,6 +232,7 @@ impl Proof {
             result.charge().tariff(),
             result.charge().units()
         );
+        assert_charge(label, result.charge().units());
         let warp_core::EchoOperationEffectArmV1::Committed { .. } = result.arm() else {
             panic!("FIRST FAILURE {label} tick: effect arm {:?}", result.arm());
         };
@@ -252,6 +253,30 @@ impl Proof {
         );
         outcome.cloned().unwrap()
     }
+}
+
+/// The package's declared `effect_profile` bound (jedit#458).
+const CHARGE_BOUND_U: u64 = 50_516_401_070;
+
+/// The exact runtime charge each case's receipt records at the jedit#436 pins.
+/// Cold, reference and recovery runs of one case perform the same edit.
+fn expected_charge(label: &str) -> u64 {
+    let (case, phase) = label.rsplit_once('/').expect("a <case>/<phase> label");
+    match (case, phase) {
+        ("middle-ascii-insert", "warm") => 4_264_102,
+        ("cross-leaf-rebalance", "warm") => 24_583_429,
+        ("middle-ascii-insert", _) => 4_258_795,
+        ("cross-leaf-rebalance", _) => 54_844_303,
+        _ => panic!("{label}: no pinned charge"),
+    }
+}
+
+fn assert_charge(label: &str, units: u64) {
+    assert!(
+        units <= CHARGE_BOUND_U,
+        "{label}: charge {units} exceeds the declared bound {CHARGE_BOUND_U}"
+    );
+    assert_eq!(units, expected_charge(label), "{label}: pinned charge");
 }
 
 /// Result correctness: the text read back from the committed rope is the
