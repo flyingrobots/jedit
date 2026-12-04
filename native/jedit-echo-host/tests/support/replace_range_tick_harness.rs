@@ -35,7 +35,7 @@ const CEILING_ALLOCATED_BYTES: u64 = 256 * 1024 * 1024;
 const TARIFF: &str = "ambyte-tariff/3";
 /// The package's `effect_profile` bound `U` in tariff/3 units; the semantic
 /// budget covers it exactly.
-const SEMANTIC_UNITS: u64 = 50_516_401_069;
+const SEMANTIC_UNITS: u64 = 50_516_401_070;
 const MAX_RANGE_EDGES: u64 = 256;
 const GRANT: Hash = [0x36; 32];
 
