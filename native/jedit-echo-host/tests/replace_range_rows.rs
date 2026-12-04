@@ -666,3 +666,68 @@ fn the_head_line_count_counter_overflows_at_u64_max() {
     let gaps = boundary_gaps(name, "counters");
     assert!(gaps.is_empty(), "{gaps:#?}");
 }
+
+/// The payload bytes of an authored obstruction's refusal detail.
+fn obstruction_payload(detail: &str) -> Option<Vec<u8>> {
+    let rest = detail.split_once("payload: [")?.1;
+    let list = &rest[..rest.find(']')?];
+    if list.trim().is_empty() {
+        return Some(Vec::new());
+    }
+    list.split(',')
+        .map(|byte| byte.trim().parse().ok())
+        .collect()
+}
+
+/// The canonical encoding of the `jedit.text@2.Decided` payload
+/// `{ check: <name> }`: a one-entry map from the text key `check` to the
+/// check's ASCII name as bytes.
+fn decided_payload(check: &str) -> Vec<u8> {
+    let mut payload = vec![0xa1, 0x65];
+    payload.extend_from_slice(b"check");
+    let length = u8::try_from(check.len()).unwrap();
+    assert!(length < 24, "check names are short");
+    payload.push(0x40 | length);
+    payload.extend_from_slice(check.as_bytes());
+    payload
+}
+
+/// Every obstructed row's refusal names its deciding check in the payload,
+/// so checks that share a stage are told apart in the receipt (jedit#460).
+#[test]
+fn every_obstructed_row_names_its_deciding_check() {
+    let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
+    let entries = fixtures["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(fixtures["additions"].as_array().unwrap());
+    let mut wrong = Vec::new();
+    for entry in entries {
+        let name = entry["id"].as_str().unwrap();
+        let expected = &entry["expected"];
+        if expected["posture"] == "committed" || ADDITION_GAPS.iter().any(|(gap, _)| *gap == name) {
+            continue;
+        }
+        let check = expected["decidingCheck"].as_str().unwrap();
+        let case = case(name);
+        let dir = tempfile::tempdir().unwrap();
+        let run = run(&case, dir.path(), &case.edit());
+        let payload = match &run.outcome {
+            Some(EchoOperationActionOutcomeV1::Effect(result)) => match result.arm() {
+                warp_core::EchoOperationEffectArmV1::EvaluationRefused(refusal) => {
+                    obstruction_payload(refusal.detail())
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        if payload.as_deref() != Some(decided_payload(check).as_slice()) {
+            wrong.push(format!("{name}: expected {check}, payload {payload:?}"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "rows whose payload does not name the deciding check: {wrong:#?}"
+    );
+}

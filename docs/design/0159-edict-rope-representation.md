@@ -1146,6 +1146,45 @@ The row runner now also runs every addition through the Tick
 refuse at input decode instead of at `envelope`; they are registered gaps
 until #462 rules on them.
 
+#### The deciding check in the refusal payload (#460)
+
+Decided without counsel; codex re-review queued.
+
+Every `jedit.text@2` obstruction carries one payload type,
+`jedit.text@2.Decided = Record<check: Bytes<max=24>>`. `check` holds the
+ASCII name of the deciding check, in the precedence order above
+(`buffer-presence` through `counters`), exactly as a row's `decidingCheck`
+spells it. For example, a refusal at the counters check is
+`text.ArithmeticOverflow({ check: b"counters" })`, encoded as
+`{"check": h'636f756e74657273'}`. `Plan.edict` returns the check with its
+code, so every `else if` arm names its check once, and `ReplaceRange.edict`
+passes it through.
+
+- It replaces `Detail = String<max=256>`. No refusal ever carried a string:
+  every refusal encodes the empty record `0xa0`, and no tool checks a payload
+  against its declared schema.
+- A name, not a number: the receipt reads without a table, and a reordered
+  precedence can't silently renumber old receipts.
+- Coordinates and authority classes are unchanged. Only the payload schema
+  changes, which is a new `jedit.text@2` publication, a new lawpack digest
+  and a rebuilt, re-pinned package.
+
+Dependencies:
+
+- Ambyte refuses payloads in failure-mapping arms. `text.FactMissing`,
+  `text.FactMalformed` and `text.ResourceLimitExceeded` are raised from
+  arms, so the single schema needs amblicit#448. That issue also asks the
+  compiler to check every payload against `payloadSchema`.
+- Echo's provider lowerer already costs arm and terminal payload records, so
+  no Echo change is expected. The rebuilt package confirms this.
+- The rebuild changes the package digest, so the warpspace `prove` pins
+  follow (jim#11).
+
+The test is `every_obstructed_row_names_its_deciding_check` in
+`tests/replace_range_rows.rs`. It requires each obstructed row's payload to
+be the encoded `{ check }` of its `decidingCheck`. It fails today on all 47
+obstructed rows, each with the empty payload `0xa0`.
+
 ## Tests To Write First
 
 Representation gate:
