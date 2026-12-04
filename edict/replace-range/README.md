@@ -169,7 +169,8 @@ and the effect bindings for `echo.dpo@2`: node-atom and outgoing-edge reads,
 and node and edge ensures and replaces. The graph schema and footprint law
 come from the #404 fixture profile's type ids. The profile, Target IR and
 intrinsic catalog pins in `rope/echo-dpo-2-profile.json` are Echo
-`2801f9d9`'s `echo.dpo@2` profile and its `/v3` intrinsic catalog, and
+`2801f9d9`'s `echo.dpo@2` profile and its `/v3` intrinsic catalog, which
+Echo `0c25cd73` (the current pin) publishes unchanged, and
 `rope/edict.application.json` builds under `edict.core-cost/v2` (#465).
 Its budget is Echo's authored-effect ceilings, 2^29 steps and 256 MiB of
 allocation (`EFFECT_STEP_CEILING_V1`, `EFFECT_ALLOCATION_CEILING_V1`,
@@ -243,7 +244,7 @@ retained public link package end to end.
 `tests/rope-sources.spec.mjs` checks that the generated tables and every pin
 are current.
 
-What the public compiler does with these modules at Ambyte `bdf320bb`:
+What the public compiler did with these modules at Ambyte `bdf320bb` (historical):
 
 - The modules compile to Core and Target IR.
 - Echo `d527f47`'s provider refuses the package, because it does not support

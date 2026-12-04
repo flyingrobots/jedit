@@ -10,7 +10,8 @@
   read arm in `ReplaceRange.edict` passes it. The package is rebuilt from the
   committed rope application with its committed budget, at Ambyte `64ddf531`
   (amblicit#449) and Echo `0c25cd73` (echo#1312, arm-payload lowering); the
-  relock moves every Echo and Ambyte pin there (Ambyte `4805882c`). The relock
+  relock moves the toolchain and Cargo pins there (Ambyte `4805882c`); the rope
+  profile pins stay at Echo `2801f9d9`'s, which `0c25cd73` publishes unchanged. The relock
   also moves the `jedit.text@1` lawpack digest (`682dafac` to `b7ddcb85`), the
   v1 oracle digest it carries and the schema-2 fixtures that record it, with
   no change to v1's schema. U is now
