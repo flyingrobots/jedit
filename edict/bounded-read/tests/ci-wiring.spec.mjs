@@ -21,6 +21,10 @@ const MUTATION_STEP = "W9 low-U mutation run (echo#1085 option 3)";
 const WIRING_JOB = "quality";
 const WIRING_COMMAND = "node --test edict/bounded-read/tests/ci-wiring.spec.mjs";
 const AGGREGATE_JOB = "check";
+// #469: the jedit-echo-host tests (charge pins, schema-2 rows, negatives).
+const HOST_TESTS_JOB = "echo-host-tests";
+const HOST_TESTS_COMMAND =
+  "cargo +${{ steps.toolchain.outputs.rust }} test --locked --no-fail-fast --manifest-path native/jedit-echo-host/Cargo.toml";
 const AGGREGATE_STEP = "Verify required jobs";
 
 async function workflowText() {
@@ -32,11 +36,12 @@ function assertWired(workflow) {
   assertRequiredStep(workflow, CHAIN_JOB, MUTATION_COMMAND);
   assertRequiredStep(workflow, CHAIN_JOB, CALIBRATION_COMMAND);
   assertRequiredStep(workflow, WIRING_JOB, WIRING_COMMAND);
+  assertRequiredStep(workflow, HOST_TESTS_JOB, HOST_TESTS_COMMAND);
   const needs = jobNeeds(workflow, AGGREGATE_JOB);
-  for (const job of [CHAIN_JOB, WIRING_JOB]) {
+  for (const job of [CHAIN_JOB, WIRING_JOB, HOST_TESTS_JOB]) {
     assert.ok(needs.includes(job), `the ${AGGREGATE_JOB} aggregate must need ${job}`);
   }
-  assertAggregatePropagates(workflow, AGGREGATE_JOB, AGGREGATE_STEP, [CHAIN_JOB, WIRING_JOB]);
+  assertAggregatePropagates(workflow, AGGREGATE_JOB, AGGREGATE_STEP, [CHAIN_JOB, WIRING_JOB, HOST_TESTS_JOB]);
 }
 
 test("the required aggregate depends on the bounded-read chain step and on this check", async () => {
@@ -72,6 +77,9 @@ test("the wiring check refuses each way of bypassing the chain step", async () =
     // A trailing space after the backslash ends the line, so `exit 0` runs.
     ["trailing whitespace", workflow.replace('          exit "$failed"\n', '          echo \\ \n          exit 0\n          exit "$failed"\n'), /^the Verify required jobs step must fail when edict-replace-range fails/],
     ["aggregate job default shell", workflow.replace("    if: always()\n", `    if: always()\n    defaults:\n      run:\n        shell: ${ignoringShell}\n`), /^job check must use the default shell/],
+    ["host tests not required", workflow.replace(needs[0], needs[0].replace(`, ${HOST_TESTS_JOB}`, "")), /^the check aggregate must need echo-host-tests/],
+    ["host tests result ignored", workflow.replace('[[ "$ECHO_HOST_TESTS_RESULT" != "success" ]]', '[[ "$ECHO_HOST_TESTS_RESULT" == "never" ]]'), /^the Verify required jobs step must fail when echo-host-tests fails/],
+    ["host tests removed", workflow.replace(`        run: ${HOST_TESTS_COMMAND}\n`, "        run: cargo --version\n"), /^job echo-host-tests must run .* in exactly one step\n/],
     ["wiring check removed", workflow.replace(`        run: ${WIRING_COMMAND}\n`, "        run: node --version\n"), /^job quality must run .* in exactly one step\n/],
   ]) {
     assert.notEqual(mutated, workflow, label);
