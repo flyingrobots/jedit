@@ -98,6 +98,7 @@ export function productionText(source) {
     const toComma = !ITEM.test(text.slice(cursor, cursor + 400));
     let depth = 0;
     let angles = 0;
+    let firstComma = -1;
     let end = text.length;
     for (; cursor < text.length; cursor += 1) {
       if (inLiteral(cursor)) continue;
@@ -105,16 +106,24 @@ export function productionText(source) {
       // Brackets and parentheses nest too, so `[&str; 1]` does not end the item.
       if ('{[('.includes(character)) depth += 1;
       // Generic arguments nest for a field's comma: `Result<u8, Rope>,`.
-      else if (toComma && character === '<') angles += 1;
+      // A `<` opens generic arguments only right after a name (`G<`, `::<`), so
+      // a shift (`1 << 2`) or a spaced comparison does not.
+      else if (toComma && character === '<' && /[A-Za-z0-9_:]/.test(text[cursor - 1] ?? '') && !'<='.includes(text[cursor + 1])) angles += 1;
       else if (toComma && character === '>' && !'-='.includes(text[cursor - 1])) angles = Math.max(0, angles - 1);
       else if ('}])'.includes(character)) {
         depth -= 1;
         // A closer of the enclosing item ends a last variant or field before it.
-        if (depth < 0) { end = cursor; break; }
-        if (depth === 0 && character === '}' && !toSemicolon) { end = cursor + 1; break; }
+        // If an unclosed `<` carried removal this far, fall back to the first
+        // top-level comma, so removal never runs past the variant or field.
+        if (depth < 0) { end = angles > 0 && firstComma >= 0 ? firstComma + 1 : cursor; break; }
+        // A const-generic brace (`G<{1}>`) does not end a field.
+        if (depth === 0 && character === '}' && !toSemicolon && !(toComma && angles > 0)) { end = cursor + 1; break; }
       } else if (character === ';' && depth === 0) { end = cursor + 1; break; }
       // An enum variant, field or argument ends at its comma.
-      else if (character === ',' && depth === 0 && angles === 0 && toComma) { end = cursor + 1; break; }
+      else if (character === ',' && depth === 0 && toComma) {
+        if (firstComma < 0) firstComma = cursor;
+        if (angles === 0) { end = cursor + 1; break; }
+      }
     }
     blank(match.index, end);
     marker.lastIndex = end;
@@ -126,7 +135,8 @@ export function productionText(source) {
 // attributes and visibility.
 const SEMICOLON_ITEM = /^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:const(?!\s+(?:unsafe\s+|async\s+|extern\s+(?:"[^"]*"\s+)?)*fn\b)|static|type|let)\s/;
 
-const ITEM = /^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:const|static|type|let|fn|impl|mod|struct|enum|trait|union|use|extern|macro_rules!|unsafe|async|default)\b/;
+const ITEM = /^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:const|static|type|let|fn|impl|mod|struct|enum|trait|use|extern|macro_rules!|unsafe|async)\b|^(?:\s|#\[[^\]]*\])*(?:pub(?:\([^)]*\))?\s+)?(?:union|default)\s+[A-Za-z_]/;
+// `union` and `default` are keywords only before a name, so `union: u8` is a field.
 
 // The end of a string or char literal starting at `index`, or `index` if none starts there.
 function literalEnd(source, index) {

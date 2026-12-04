@@ -210,3 +210,20 @@ test('a cfg(test) field with a generic type ends at its own comma', () => {
   assert.deepEqual(forbiddenNames('pub struct S {\n#[cfg(test)] field: Result<u8, Rope>,\npub value: u8 }\n'), []);
   assert.deepEqual(forbiddenNames('pub struct S {\n#[cfg(test)] f: fn(u8) -> Option<u8>,\npub rope: u8 }\n').map((hit) => hit.line), [3]);
 });
+
+// Review round 6 (CodeRabbit and Codex on #447, head 592a6e4).
+test('a shifted discriminant does not open generic arguments', () => {
+  assert.deepEqual(forbiddenNames('enum K {\n#[cfg(test)]\nTest = 1 << 2,\nReplaceRange,\n}\n').map((hit) => hit.line), [4]);
+  // Even an unbalanced `<` cannot carry removal past the enclosing brace.
+  assert.deepEqual(forbiddenNames('enum K {\n#[cfg(test)]\nTest = A<B,\nReplaceRange,\n}\n').map((hit) => hit.line), [4]);
+});
+
+test('a const-generic brace does not end a test-only field', () => {
+  assert.deepEqual(forbiddenNames('pub struct S {\n#[cfg(test)] field: G<{1}, Rope>,\npub value: u8 }\n'), []);
+});
+
+test('a field named union or default is a field, not an item', () => {
+  assert.deepEqual(forbiddenNames('pub struct S {\n#[cfg(test)]\nunion: u8,\npub rope: u8,\n}\n').map((hit) => hit.line), [4]);
+  assert.deepEqual(forbiddenNames('pub struct S {\n#[cfg(test)]\ndefault: u8,\npub rope: u8,\n}\n').map((hit) => hit.line), [4]);
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\nunion U { a: u8, b: u16 }\npub fn replace_range() {}\n').map((hit) => hit.line), [3]);
+});
