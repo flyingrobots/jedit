@@ -369,7 +369,7 @@ jobs:
       # (replace_range_rows) and negative cases run on every pull request.
       # The ignored tests need a package the edict job builds; they stay there.
       - name: Run the jedit-echo-host tests
-        run: cargo +${{ steps.toolchain.outputs.rust }} test --locked --manifest-path native/jedit-echo-host/Cargo.toml
+        run: cargo +${{ steps.toolchain.outputs.rust }} test --locked --no-fail-fast --manifest-path native/jedit-echo-host/Cargo.toml
 
   check:
     name: check
@@ -390,12 +390,15 @@ jobs:
           ECHO_HOST_TESTS_RESULT: ${{ needs.echo-host-tests.result }}
         run: |
           failed=0
-          for result in "$PLAN_RESULT" "$BUILD_RESULT" "$QUALITY_RESULT" "$EDICT_REPLACE_RANGE_RESULT" "$ECHO_HOST_TESTS_RESULT"; do
+          for result in "$PLAN_RESULT" "$BUILD_RESULT" "$QUALITY_RESULT" "$EDICT_REPLACE_RANGE_RESULT"; do
             if [[ "$result" != "success" ]]; then
               failed=1
             fi
           done
           if [[ "$ECHO_NO_TEXT_INTRINSIC_RESULT" != "success" ]]; then
+            failed=1
+          fi
+          if [[ "$ECHO_HOST_TESTS_RESULT" != "success" ]]; then
             failed=1
           fi
           if [[ "$TEST_SHARDS_RESULT" != "success" && "$TEST_SHARDS_RESULT" != "skipped" ]]; then

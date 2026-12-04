@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- CI runs the `native/jedit-echo-host` Rust tests on every pull request in a
+  new `echo / jedit-echo-host tests` job, required through the `check`
+  aggregate (#469). The ReplaceRange charge pins, schema-2 rows and negative
+  cases no longer run only locally. The bounded-read wiring check and the
+  proof harness pin the new job; the toolchain lock, build lock and Edict
+  source-closure digest move with `ci.yml`.
+
 - The five structural-edge additions now expect `ContentIdentityMismatch` at
   `closure-validation` (#461). Under schedule v1 the program authenticates
   each row over the edge set the schedule states, so a lawfully addressed
