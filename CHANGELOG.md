@@ -14,6 +14,13 @@
   against `Build.edict`. No lawpack, package or pin changes. DL-0159 records
   the ruling.
 
+- ReplaceRange charges are asserted (#458): `replace_range_tick.rs` now fails
+  unless every cold, warm, reference and recovery receipt records its exact
+  pinned charge (one-leaf 4,258,795, boundary 54,844,303, warm small
+  4,264,102, warm large 24,583,429) and stays at most the package's declared
+  bound U = 50,516,401,070. The bounded-read README names the current Echo
+  pin `2801f9d9` for the low-U mutation lock.
+
 - The five structural-edge additions now expect `ContentIdentityMismatch` at
   `closure-validation` (#461). Under schedule v1 the program authenticates
   each row over the edge set the schedule states, so a lawfully addressed
