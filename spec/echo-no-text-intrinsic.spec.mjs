@@ -1,0 +1,236 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { cleanGitEnv, git } from './git-fixture-helpers.mjs';
+import { forbiddenNames, isProductionSource, pinnedEchoRevisions, scanEchoRevision } from '../scripts/ci/echo-no-text-intrinsic.mjs';
+
+const GATE = fileURLToPath(new URL('../scripts/ci/echo-no-text-intrinsic.mjs', import.meta.url));
+
+// A scratch Echo repository holding `files`, plus a scratch jedit root pinning its head.
+function fixture(files) {
+  const base = mkdtempSync(path.join(tmpdir(), 'echo-no-text-'));
+  const echo = path.join(base, 'echo');
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(echo, file)), { recursive: true });
+    writeFileSync(path.join(echo, file), text);
+  }
+  git(base, 'init', '-q', echo);
+  git(echo, 'add', '.');
+  git(echo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'fixture');
+  const revision = git(echo, 'rev-parse', 'HEAD');
+  const jedit = path.join(base, 'jedit');
+  mkdirSync(path.join(jedit, 'edict/replace-range'), { recursive: true });
+  writeFileSync(path.join(jedit, 'edict/replace-range/edict.toolchain-lock.json'), JSON.stringify({ echo: { commit: revision } }));
+  writeFileSync(path.join(jedit, 'Cargo.lock'),
+    `source = "git+https://github.com/flyingrobots/echo?rev=${revision}#${revision}"\n`);
+  git(base, 'init', '-q', jedit);
+  git(jedit, 'add', '.');
+  return { echo, jedit, revision };
+}
+
+function gate({ echo, jedit }) {
+  return spawnSync(process.execPath, [GATE, echo, jedit], { encoding: 'utf8', env: cleanGitEnv() });
+}
+
+const GENERIC = 'pub fn apply(bytes: &[u8]) -> usize { bytes.len() }\n';
+
+test('the gate passes an Echo whose production code has no text concepts', () => {
+  const result = gate(fixture({ 'crates/warp-core/src/lib.rs': GENERIC }));
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /1 production source files scanned, 0 text names/);
+});
+
+test('the gate fails on a ReplaceRange branch in Echo production code', () => {
+  const result = gate(fixture({
+    'crates/warp-core/src/lib.rs': `${GENERIC}pub fn dispatch(op: &str) { if op == "edit" { replace_range(); } }\n`,
+  }));
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /crates\/warp-core\/src\/lib\.rs:2 ReplaceRange/);
+});
+
+test('the gate fails on a text intrinsic named only in a string literal', () => {
+  const result = gate(fixture({ 'crates/echo-edict-pure/src/intrinsics.rs': 'const NAMES: &[&str] = &["jedit.text.splitLeaf"];\n' }));
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /Jim text namespace/);
+});
+
+test('the gate fails when no production source is found to scan', () => {
+  const result = gate(fixture({ 'README.md': 'rope\n' }));
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /0 production source files scanned/);
+});
+
+test('every forbidden concept is recognised in code', () => {
+  const names = (line) => forbiddenNames(`${line}\n`).map((hit) => hit.name);
+  assert.deepEqual(names('struct RopeNode;'), ['rope']);
+  assert.deepEqual(names('fn to_text_window() {}'), ['TextWindow']);
+  assert.deepEqual(names('enum Kind { Buffer }'), ['Buffer']);
+  assert.deepEqual(names('fn rebalance() {}'), ['balance']);
+  assert.deepEqual(names('fn split_leaf() {}'), ['split/join of rope structure']);
+  assert.deepEqual(names('fn join_nodes() {}'), ['split/join of rope structure']);
+});
+
+test('generic byte buffers, property names and string splitting are not text concepts', () => {
+  assert.deepEqual(forbiddenNames('let mut buffer = ContentBuffer::new(); let p = property; s.split(","); path.join("a");\n'), []);
+});
+
+test('comments and cfg(test) items are not production code', () => {
+  const source = [
+    '// ReplaceRange is Jim\'s operation, not Echo\'s.',
+    '/* a rope */',
+    'pub fn apply() {}',
+    '#[cfg(test)]',
+    'mod tests {',
+    '    const NAME: &str = "replaceRange}";',
+    '    #[test] fn rope() { let _ = \'{\'; }',
+    '}',
+    '#[cfg(test)]',
+    'use crate::Rope;',
+    'pub fn after() { split_leaf(); }',
+  ].join('\n');
+  assert.deepEqual(forbiddenNames(source).map((hit) => [hit.line, hit.name]), [[11, 'split/join of rope structure']]);
+});
+
+test('test, bench and example paths are not production sources', () => {
+  assert.equal(isProductionSource('crates/warp-core/src/engine.rs'), true);
+  assert.equal(isProductionSource('packages/echo-renderer-three/src/core/scene.ts'), true);
+  for (const file of ['crates/warp-core/tests/rope.rs', 'crates/warp-core/src/engine/tests.rs',
+    'crates/warp-core/src/engine_tests.rs', 'crates/warp-core/benches/x.rs',
+    'packages/echo-renderer-three/src/__tests__/x.ts', 'packages/p/src/x.spec.ts', 'docs/rope.md']) {
+    assert.equal(isProductionSource(file), false, file);
+  }
+});
+
+test('the scan reports the files it read', () => {
+  const { echo, revision } = fixture({ 'crates/a/src/lib.rs': GENERIC, 'crates/a/tests/t.rs': 'fn rope() {}\n' });
+  assert.deepEqual(scanEchoRevision(echo, revision), { files: 1, hits: [] });
+});
+
+// Review round 1 (CodeRabbit on #447): three ways the stripping failed open.
+test('characters outside the BMP in a comment do not hide the next line', () => {
+  assert.deepEqual(forbiddenNames('// 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\nrope();\n').map((hit) => hit.line), [2]);
+});
+
+test('a comment opener inside a single-quoted JavaScript string does not hide code', () => {
+  assert.deepEqual(forbiddenNames("const value = '/*';\nreplaceRange();\n", 'x.ts').map((hit) => hit.line), [2]);
+  assert.deepEqual(forbiddenNames("export const name = '// ReplaceRange';\n", 'x.ts').map((hit) => hit.name), ['ReplaceRange']);
+});
+
+test('a cfg(test) item ends at its own semicolon, not one inside brackets', () => {
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\nconst NAMES: [&str; 1] = ["rope"];\npub fn ok() {}\n'), []);
+});
+
+test('JavaScript block comments do not nest', () => {
+  assert.deepEqual(forbiddenNames('/* a /* b */\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+});
+
+test('a comment opener inside a JavaScript regex literal does not hide code', () => {
+  assert.deepEqual(forbiddenNames('const punctuation = /[/*]/;\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+  assert.deepEqual(forbiddenNames('const p = /\\/\\*/g;\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+  // Division is not a regex: `a / b / rope` still reports rope.
+  assert.deepEqual(forbiddenNames('const q = a / b / rope;\n', 'x.ts').map((hit) => hit.name), ['rope']);
+});
+
+// Review round 3 (CodeRabbit and Codex on #447, head 20144fb).
+test('a test-only constant runs through its initializer blocks to its semicolon', () => {
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\nconst NAME: &str = if true { "ok" } else { "rope" };\npub fn ok() {}\n'), []);
+});
+
+test('a cfg(test) enum variant or field ends at its comma or the closing brace', () => {
+  const lines = (source) => forbiddenNames(source).map((hit) => hit.line);
+  assert.deepEqual(lines('pub enum Kind {\n#[cfg(test)] TestOnly,\nReplaceRange }\npub fn replace_range() {}\n'), [3, 4]);
+  assert.deepEqual(lines('pub enum Kind {\nA,\n#[cfg(test)] Rope }\npub fn replace_range() {}\n'), [4]);
+});
+
+test('nested template literals do not hide code', () => {
+  assert.deepEqual(forbiddenNames('const value = `${`/*`}`;\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+  assert.deepEqual(forbiddenNames('const s = `outer ${`inner /*`} end`;\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+  assert.deepEqual(forbiddenNames('const s = `a ${ { k: "}" }.k } b`;\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+});
+
+test('a Cargo source without a query still names its Echo revision', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'pins-'));
+  git(root, 'init', '-q');
+  const sha = 'a'.repeat(40);
+  const lock = 'b'.repeat(40);
+  writeFileSync(path.join(root, 'Cargo.lock'), `source = "git+https://github.com/flyingrobots/echo#${sha}"\n`);
+  mkdirSync(path.join(root, 'edict/replace-range'), { recursive: true });
+  writeFileSync(path.join(root, 'edict/replace-range/edict.toolchain-lock.json'), JSON.stringify({ echo: { commit: lock } }));
+  git(root, 'add', '.');
+  assert.deepEqual(pinnedEchoRevisions(root), [sha, lock]);
+});
+
+test('a comma in a test-only item header does not end the item', () => {
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\nimpl<A, B> Pair<A, B> { fn rope() {} }\npub fn ok() {}\n'), []);
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\nfn f<T>() where T: Clone, T: Copy { rope() }\npub fn ok() {}\n'), []);
+});
+
+test('a raw C string literal does not hide code', () => {
+  const source = 'const A: &CStr = cr"\\";\nconst B: &str = "/*";\npub fn replace_range() {}\n// */\n';
+  assert.deepEqual(forbiddenNames(source).map((hit) => hit.line), [3]);
+});
+
+// Review round 4 (Codex on #447, head e6625c4).
+test('a test-only const fn ends at its own brace', () => {
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\nconst fn helper() -> usize { 1 }\npub fn replace_range() {}\n').map((hit) => hit.line), [3]);
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\npub const unsafe fn h() {}\npub fn replace_range() {}\n').map((hit) => hit.line), [3]);
+});
+
+test('a regex statement after a control-flow condition does not hide code', () => {
+  assert.deepEqual(forbiddenNames('if (true) /[/*]/.test("x");\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+  assert.deepEqual(forbiddenNames('while (a) /[/*]/.exec(b);\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+  // A call's closing parenthesis is still followed by division.
+  assert.deepEqual(forbiddenNames('const q = f(a) / rope;\n', 'x.ts').map((hit) => hit.name), ['rope']);
+});
+
+// Superseded by the round-5 ruling below: package comments are scanned, so a
+// name in one fails closed rather than being stripped.
+test('template substitutions cannot hide code', () => {
+  assert.deepEqual(forbiddenNames('const s = `${1 /* rope */}`;\n', 'x.ts').map((hit) => hit.name), ['rope']);
+  assert.deepEqual(forbiddenNames('const s = `a ${x // rope\n} b`;\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [1, 3]);
+  assert.deepEqual(forbiddenNames('const s = `rope ${x}`;\n', 'x.ts').map((hit) => hit.name), ['rope']);
+});
+
+// Review round 5 (Codex on #447, head ffd6288). Ruling: JavaScript and
+// TypeScript sources are scanned raw, without comment stripping, so no
+// lexing gap (regex context, JSX text, templates) can hide code. A name in a
+// package comment fails closed.
+test('JavaScript sources are scanned raw, so a lexing gap cannot hide code', () => {
+  assert.deepEqual(forbiddenNames('const p = /* punctuation */ /[/*]/;\nreplaceRange();\n', 'x.ts').map((hit) => hit.line), [2]);
+  assert.deepEqual(forbiddenNames('const label = <span>/*</span>;\nreplaceRange();\n', 'label.tsx').map((hit) => hit.line), [2]);
+  assert.deepEqual(forbiddenNames('// rope\n', 'x.ts').map((hit) => hit.name), ['rope']);
+});
+
+test('a cfg(test) field with a generic type ends at its own comma', () => {
+  assert.deepEqual(forbiddenNames('pub struct S {\n#[cfg(test)] field: Result<u8, Rope>,\npub value: u8 }\n'), []);
+  assert.deepEqual(forbiddenNames('pub struct S {\n#[cfg(test)] f: fn(u8) -> Option<u8>,\npub rope: u8 }\n').map((hit) => hit.line), [3]);
+});
+
+// Review round 6 (CodeRabbit and Codex on #447, head 592a6e4).
+test('a shifted discriminant does not open generic arguments', () => {
+  assert.deepEqual(forbiddenNames('enum K {\n#[cfg(test)]\nTest = 1 << 2,\nReplaceRange,\n}\n').map((hit) => hit.line), [4]);
+  // Even an unbalanced `<` cannot carry removal past the enclosing brace.
+  assert.deepEqual(forbiddenNames('enum K {\n#[cfg(test)]\nTest = A<B,\nReplaceRange,\n}\n').map((hit) => hit.line), [4]);
+});
+
+test('a const-generic brace does not end a test-only field', () => {
+  assert.deepEqual(forbiddenNames('pub struct S {\n#[cfg(test)] field: G<{1}, Rope>,\npub value: u8 }\n'), []);
+});
+
+test('a field named union or default is a field, not an item', () => {
+  assert.deepEqual(forbiddenNames('pub struct S {\n#[cfg(test)]\nunion: u8,\npub rope: u8,\n}\n').map((hit) => hit.line), [4]);
+  assert.deepEqual(forbiddenNames('pub struct S {\n#[cfg(test)]\ndefault: u8,\npub rope: u8,\n}\n').map((hit) => hit.line), [4]);
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\nunion U { a: u8, b: u16 }\npub fn replace_range() {}\n').map((hit) => hit.line), [3]);
+});
+
+// Review round 7 (Codex on #447, head 123b0a9).
+test('a const-generic brace in a test-only signature does not end the item', () => {
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\nfn helper() -> G<{ 1 }> { let rope = (); G }\npub fn replace_range() {}\n').map((hit) => hit.line), [3]);
+  // A comparison inside the body does not open generic arguments.
+  assert.deepEqual(forbiddenNames('#[cfg(test)]\nfn t(a: u8, b: u8) -> bool { a<b }\npub fn replace_range() {}\n').map((hit) => hit.line), [3]);
+});
