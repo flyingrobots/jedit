@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- The three over-envelope additions (`equal-content-new-leaves`,
+  `constructor-8193-bytes`, `constructor-8194-bytes`) now discharge through
+  Echo's Tick and leave the gap register (#462). Ruling: the `Replacement`
+  input type's `Bytes<max=4201>` is the v1 envelope's replacement limit, so
+  Echo refusing the input at decode (`BoundedRead(Evaluation(InvalidInput))`,
+  nothing written) is that envelope's executable boundary. The fixtures keep
+  their specified `ResourceLimitExceeded` at `envelope`; the row runner
+  expects the decode refusal only for a `ResourceLimitExceeded`/`envelope`
+  row whose replacement exceeds the type's bound, and checks that bound
+  against `Build.edict`. No lawpack, package or pin changes. DL-0159 records
+  the ruling.
+
 - The five structural-edge additions now expect `ContentIdentityMismatch` at
   `closure-validation` (#461). Under schedule v1 the program authenticates
   each row over the edge set the schedule states, so a lawfully addressed

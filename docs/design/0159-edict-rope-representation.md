@@ -374,7 +374,29 @@ Anything outside the envelope, including a published edit that would exceed
 partial publication. The schema-2 additions that insert more than 4,201
 bytes (`equal-content-new-leaves`, `constructor-8193-bytes`,
 `constructor-8194-bytes`) now expect that refusal at the envelope check. The
-retained 40 rows are unchanged. Taller trees and large files remain open
+retained 40 rows are unchanged.
+
+**Input-decode boundary (#462 ruling, 2026-12-04, without counsel; codex
+re-review queued).** The executable operation carries the replacement limit in
+its input type: `type Replacement = Bytes<max=4201>` in
+`rope/src/Build.edict`. Echo decodes the invocation input before any program
+code runs, so a replacement above 4,201 bytes is refused there as
+`BoundedRead(Evaluation(InvalidInput))`, with nothing read past the input and
+nothing written. That refusal is the envelope's executable boundary, earlier
+than the authored check order, like Echo admission; it is not a separate
+failure class. The fixtures keep the specified outcome
+(`ResourceLimitExceeded` at `envelope`), which is what the specification model
+and any program that decodes larger inputs must report. The Tick row runner
+accepts the decode refusal in its place for exactly those rows: a
+`ResourceLimitExceeded`/`envelope` row whose replacement exceeds the type's
+bound. Consequence: an over-envelope replacement with a stale basis or a
+reversed range is refused at decode, not as `BasisNotCanonical` or
+`InvalidRange`; the precedence order below applies to inputs that decode.
+
+Rejected: widen the input type so the program decodes larger replacements and
+refuses them itself. It needs a lawpack publication and a repin, and it raises
+the decoded-input bound, and with it the static bound `U`, of every edit only
+to refuse more of them (echo#1123). Taller trees and large files remain open
 work (#382). This envelope does not support GiB-scale files.
 
 ### Flat cut bound (#296)
@@ -947,7 +969,8 @@ envelope: at most the Buffer plus `text.maxClosureNodes` nodes, at a closure
 depth of at most `text.maxTreeHeight` plus the Head. Exact equality would
 fail a correct program, and an unbounded superset would hide over-reading.
 
-Obstructed rows are decided by the first failing check in this order: Buffer
+Obstructed rows whose input decodes are decided by the first failing check
+in this order: Buffer
 presence, Buffer decode, basis, range order, replacement validity, envelope,
 Head decode, range bounds against the Head's claimed length, closure
 validation, character boundaries, no-op, counters. Closure validation covers
@@ -1150,8 +1173,9 @@ make unreachable for ropes Jim writes.
 
 The row runner now also runs every addition through the Tick
 (`every_addition_discharges_through_tick_once`). Three over-envelope rows
-refuse at input decode instead of at `envelope`; they are registered gaps
-until #462 rules on them.
+refuse at input decode instead of at `envelope`; under the #462 ruling (see
+*Input-decode boundary*) that is their executable boundary, and all 27
+additions discharge with an empty gap register.
 
 ## Tests To Write First
 
