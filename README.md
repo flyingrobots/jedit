@@ -185,7 +185,7 @@ Runtime identity follows [the Echo identity doctrine](docs/design/echo-identity-
 
 ### Roadmap
 
-The active goalpost is [Jim.edict](https://github.com/flyingrobots/jedit/issues/295). In order:
+The active goalpost is [Jim.edict](https://github.com/flyingrobots/jim-editor/issues/295). In order:
 
 1. Keep the narrow create/replace/checkpoint/read corridor green against Echo-owned WAL, admission, scheduling, graph state, receipts, and restart recovery.
 2. Avoid restoring broad editor feature parity through transitional APIs.

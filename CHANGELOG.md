@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The repository moves to `flyingrobots/jim-editor` and the compiler to
+  `ambyte-lang/ambyte` (flyingrobots/jim#31). Issue templates, the pinned
+  compiler checkout in CI and maintained docs name the new locations. Format
+  identifiers such as `jedit.text@2` and package names do not change.
+
 - ReplaceRange refuses two malformed inputs it accepted (#473). A schedule
   row that no edge row names (an unreferenced Leaf row, for example) was never
   validated; every row must now be named, row 0 by occurrence 0 (the Head's)
