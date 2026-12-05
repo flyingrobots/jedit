@@ -72,7 +72,7 @@ export function isProductionSource(file, isCrateRoot = DEFAULT_CRATE_ROOT) {
 // marked `#[cfg(test)]`. String literals stay, because an intrinsic is named
 // by a string. Raw strings, chars and lifetimes are recognised well enough to
 // keep brace counting inside test items correct.
-export function productionText(source) {
+export function productionText(source, stripTestItems = true) {
   // UTF-16 code units, the unit of `length`, `slice` and `indexOf`.
   const out = source.split('');
   const blank = (from, to) => {
@@ -102,6 +102,7 @@ export function productionText(source) {
       if (literal > index) { code.push([index, literal]); index = literal; } else index += 1;
     }
   }
+  if (!stripTestItems) return out.join('');
   const inLiteral = (position) => code.some(([from, to]) => position >= from && position < to);
   // Pass 2: `#[cfg(test)]` items.
   const text = out.join('');
@@ -279,9 +280,10 @@ export function manifestTargets(manifest, text) {
  * parent's production text may mention `mod <name>` at all (an ungated or
  * inline declaration) or the file's name, and a parent that does not gate the
  * declaration must itself be test-only. `rootsIn(dir)` lists the Cargo
- * target roots in `dir`, which are parents too. A `path` attribute that
- * names the file exactly (`pathDeclared(file)`) also declares it: production
- * text naming it pins the file, so a remaining one is test-only (#477).
+ * target roots in `dir`, which are parents too. `pathDeclared(file)` also
+ * declares it: true only when a `path` attribute outside comments names the
+ * file and no production text in its crate mentions `mod <name>` (#477).
+ * Production `path` text naming the file pins it.
  * Anything else is not proven, so the file is scanned.
  */
 export function testOnlyModule(file, read, pinned = () => false, memo = new Map(), rootsIn = () => [],
@@ -357,13 +359,28 @@ export function scanEchoRevision(echoRepository, revision) {
   // by an expression the scan cannot resolve is `opaque`: all of its Rust files
   // are scanned. Each round can only add, so this reaches a fixed point.
   const rootsIn = (dir) => [...targets].filter((file) => path.posix.dirname(file) === (dir || '.'));
-  // Files any `#[path]` attribute names, gated or not; production ones are pinned below.
+  // Files a `#[path]` attribute outside comments names, gated or not;
+  // production ones are pinned below. Such a file counts as declared only if
+  // no production text in its crate mentions `mod <name>`: an inline module
+  // (`mod inner { mod x; }`) can load it where the parent check does not look.
   const pathNamed = new Set();
   for (const file of rust) {
     const source = read(file);
-    if (/\bpath\b/.test(source)) for (const target of exactPathAttributeTargets(file, source)) pathNamed.add(target);
+    if (!/\bpath\b/.test(source)) continue;
+    for (const target of exactPathAttributeTargets(file, productionText(source, false))) pathNamed.add(target);
   }
-  const pathDeclared = (file) => pathNamed.has(file);
+  const moduleName = (file) => {
+    const parts = file.split('/');
+    const leaf = parts.pop();
+    return leaf === 'mod.rs' ? parts.pop() : leaf.slice(0, -3);
+  };
+  const pathDeclared = (file) => {
+    if (!pathNamed.has(file)) return false;
+    const name = moduleName(file);
+    if (name === undefined || !IDENTIFIER.test(name)) return false;
+    const mention = new RegExp(`(^|[^A-Za-z0-9_])mod\\s+${name}(?![A-Za-z0-9_])`);
+    return !(crateFiles.get(crateOf(file)) ?? []).some((other) => mention.test(text(other)));
+  };
   let named = new Set();
   let opaque = new Set();
   let files;
