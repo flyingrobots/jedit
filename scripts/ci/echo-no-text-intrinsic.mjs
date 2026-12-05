@@ -359,16 +359,22 @@ export function scanEchoRevision(echoRepository, revision) {
   // by an expression the scan cannot resolve is `opaque`: all of its Rust files
   // are scanned. Each round can only add, so this reaches a fixed point.
   const rootsIn = (dir) => [...targets].filter((file) => path.posix.dirname(file) === (dir || '.'));
-  // Files a `#[path]` attribute outside comments names, gated or not;
-  // production ones are pinned below. Such a file counts as declared only if
-  // no production text in its crate mentions `mod <name>`: an inline module
-  // (`mod inner { mod x; }`) can load it where the parent check does not look.
+  // Files a `#[cfg(test)]`-gated `#[path]` attribute names: present outside
+  // comments, absent from production text. Such a file counts as declared only
+  // if no production text in its crate mentions `mod <name>` (an inline module,
+  // `mod inner { mod x; }`, can load it where the parent check does not look)
+  // and none declares a module the regex cannot read: a raw identifier
+  // (`mod r#x;`) or a macro fragment (`mod $n;`).
   const pathNamed = new Set();
   for (const file of rust) {
     const source = read(file);
     if (!/\bpath\b/.test(source)) continue;
-    for (const target of exactPathAttributeTargets(file, productionText(source, false))) pathNamed.add(target);
+    const ungated = exactPathAttributeTargets(file, text(file));
+    for (const target of exactPathAttributeTargets(file, productionText(source, false))) {
+      if (!ungated.has(target)) pathNamed.add(target);
+    }
   }
+  const OPAQUE_MOD = /(^|[^A-Za-z0-9_])mod\s+(?![A-Za-z_][A-Za-z0-9_]*\s*[;{])/;
   const moduleName = (file) => {
     const parts = file.split('/');
     const leaf = parts.pop();
@@ -379,7 +385,7 @@ export function scanEchoRevision(echoRepository, revision) {
     const name = moduleName(file);
     if (name === undefined || !IDENTIFIER.test(name)) return false;
     const mention = new RegExp(`(^|[^A-Za-z0-9_])mod\\s+${name}(?![A-Za-z0-9_])`);
-    return !(crateFiles.get(crateOf(file)) ?? []).some((other) => mention.test(text(other)));
+    return !(crateFiles.get(crateOf(file)) ?? []).some((other) => mention.test(text(other)) || OPAQUE_MOD.test(text(other)));
   };
   let named = new Set();
   let opaque = new Set();
