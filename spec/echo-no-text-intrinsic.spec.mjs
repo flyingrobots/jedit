@@ -156,6 +156,25 @@ test('a file loaded only by a gated path attribute is skipped; an ungated or und
   assert.deepEqual(hits.map((hit) => hit.file).sort(), ['crates/x/src/nested/gated_tests.rs', 'crates/x/src/open_tests.rs']);
 });
 
+// #478 review: a commented or gated path attribute never hides a file that an
+// inline production module loads.
+test('a path attribute does not hide a file an inline production module loads', () => {
+  const rope = 'pub fn rope() {}\n';
+  const cases = [
+    ['crates/x/src/lib.rs', `${GENERIC}pub mod inner { pub mod x; }\n#[cfg(test)]\n#[path = "inner/x.rs"]\nmod x_test;\n`,
+      'crates/x/src/inner/x.rs'],
+    ['crates/x/src/lib.rs', `${GENERIC}// see #[path = "inner/x.rs"]\npub mod inner { pub mod x; }\n`, 'crates/x/src/inner/x.rs'],
+    ['crates/x/src/a.rs', `${GENERIC}pub mod deep { pub mod x; }\n#[cfg(test)]\n#[path = "deep/x.rs"]\nmod t;\n`,
+      'crates/x/src/a/deep/x.rs'],
+  ];
+  for (const [declarer, source, loaded] of cases) {
+    const files = { 'crates/x/Cargo.toml': '', [declarer]: source, [loaded]: rope };
+    if (declarer !== 'crates/x/src/lib.rs') files['crates/x/src/lib.rs'] = `${GENERIC}mod a;\n`;
+    const { echo, revision } = fixture(files);
+    assert.deepEqual(scanEchoRevision(echo, revision).hits.map((hit) => hit.file), [loaded], declarer);
+  }
+});
+
 // #455 review round 1: only a crate root's own tests/, benches/ and examples/
 // are test targets; a module folder of that name under src is not.
 test('a test-like folder under src is production', () => {
