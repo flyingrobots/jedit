@@ -6,7 +6,7 @@ labels: lane:inbox, type:spike
 
 ```yaml
 .dag: issue-dag/2
-.id: flyingrobots/jedit#NEW
+.id: flyingrobots/jim-editor#NEW
 .kind: task
 .type: research
 .blocked_by: []

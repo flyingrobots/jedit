@@ -344,7 +344,7 @@ re-reads the document just before its atomic rename and refuses changes observed
 at that read. A write between that read and rename can still be lost. The
 leader-key adapter has no such re-read check, so concurrent saves from two
 processes can lose an update through either writer. Consolidating both is
-tracked in [#391](https://github.com/flyingrobots/jedit/issues/391).
+tracked in [#391](https://github.com/flyingrobots/jim-editor/issues/391).
 
 The model changes after a successful save. A failed save reports an error and
 retains the previous layout. Other Appearance settings keep their current
@@ -753,7 +753,7 @@ external identities, immutable content references, intents, and observations;
 it does not acquire ambient host paths as application authority.
 
 The current compatibility corridor implements the refusal half of that policy
-([#350](https://github.com/flyingrobots/jedit/issues/350)). Every open sends
+([#350](https://github.com/flyingrobots/jim-editor/issues/350)). Every open sends
 the path's host basis: the SHA-256 digest and length of the file's raw bytes,
 or the absence of a file. Creating a buffer records a
 `jedit.text.ImportAnchor.v1` fact in the same admitted Tick, binding the path,
@@ -767,7 +767,7 @@ no anchor, which includes every buffer recovered from a WAL written before
 anchors existed. The file layer of buffer durability is clean only against the
 anchored head. Explicit reconciliation (re-import, keep-buffer, discard) and
 re-anchoring on save are not implemented
-([#357](https://github.com/flyingrobots/jedit/issues/357)). Until they are, an open
+([#357](https://github.com/flyingrobots/jim-editor/issues/357)). Until they are, an open
 is refused for as long as the path's basis differs from the anchor, or the buffer
 has no anchor; restoring the anchored bytes makes the buffer reusable again.
 The target moves this decision into `jim.external-policy`.

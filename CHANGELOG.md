@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The repository moves to `flyingrobots/jim-editor` and the compiler to
+  `ambyte-lang/ambyte` (flyingrobots/jim#31). Issue templates, the pinned
+  compiler checkout in CI, the README and the roadmap planning guide name the
+  new locations; the toolchain and build locks are regenerated for the CI
+  change. Dated design records and drafts keep their original links, which
+  redirect. Format identifiers such as `jedit.text@2` and package names do not
+  change.
+
 - The `echo / no text intrinsic` scan now proves a Rust file test-only when
   only a `#[path]` attribute declares it and no production text names it
   (#477). Echo `d1701c13` loads `shared_bound_tests.rs` with

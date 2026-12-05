@@ -26,7 +26,7 @@ Use these documents for current planning posture:
 - The README's [Current posture](../README.md#current-posture) for current truth and the roadmap.
 - [`docs/method/roadmap-planning.md`](method/roadmap-planning.md) for roadmap
   process.
-- [#128](https://github.com/flyingrobots/jedit/issues/128) for the Jim/Vim
+- [#128](https://github.com/flyingrobots/jim-editor/issues/128) for the Jim/Vim
   power-move work.
 - [`docs/jedit-echo-end-to-end.md`](jedit-echo-end-to-end.md) for the current
   jedit plus Echo proof path.

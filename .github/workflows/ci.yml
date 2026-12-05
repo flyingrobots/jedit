@@ -213,7 +213,7 @@ jobs:
       - name: Checkout pinned Edict
         uses: actions/checkout@v6.0.2
         with:
-          repository: flyingrobots/edict
+          repository: ambyte-lang/ambyte
           ref: ${{ steps.toolchain.outputs.edict_commit }}
           path: edict
 
