@@ -140,6 +140,22 @@ test('a test-named file is skipped only when every mod loading it is cfg(test)',
   assert.deepEqual(hits.map((hit) => hit.file).sort(), ['crates/x/src/b/inner_tests.rs', 'crates/x/src/undeclared_tests.rs']);
 });
 
+// #477: Echo loads a test module from a sibling file with a gated `#[path]`
+// (`#[cfg(test)] #[path = "shared_bound_tests.rs"] mod shared_bound_tests;`).
+test('a file loaded only by a gated path attribute is skipped; an ungated or undeclared one is scanned', () => {
+  const rope = 'pub fn rope() {}\n';
+  const { echo, revision } = fixture({
+    'crates/x/src/lib.rs': `${GENERIC}mod ops;\n`,
+    'crates/x/src/ops.rs': `${GENERIC}#[cfg(test)]\n#[path = "gated_tests.rs"]\nmod gated_tests;\n`
+      + '#[path = "open_tests.rs"]\nmod open_tests;\n',
+    'crates/x/src/gated_tests.rs': rope,
+    'crates/x/src/open_tests.rs': rope,
+    'crates/x/src/nested/gated_tests.rs': rope,
+  });
+  const { hits } = scanEchoRevision(echo, revision);
+  assert.deepEqual(hits.map((hit) => hit.file).sort(), ['crates/x/src/nested/gated_tests.rs', 'crates/x/src/open_tests.rs']);
+});
+
 // #455 review round 1: only a crate root's own tests/, benches/ and examples/
 // are test targets; a module folder of that name under src is not.
 test('a test-like folder under src is production', () => {
