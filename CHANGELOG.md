@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The `echo / no text intrinsic` scan now proves a Rust file test-only when
+  only a `#[path]` attribute declares it and no production text names it
+  (#477). Echo `d1701c13` loads `shared_bound_tests.rs` with
+  `#[cfg(test)] #[path = "shared_bound_tests.rs"] mod shared_bound_tests;` in
+  its lowerer and verifier, and the scan reported that test code as 14 text
+  names. An ungated `#[path]` still pins the file it names, and a file no
+  declaration names is still scanned.
+
 - Jedit is relocked to Echo main `d1701c13` (#475): the batched promotion
   `d0a6e1cd` (echo#1327 arm-payload schema check, echo#1331/#1332 shared byte
   bound), the echo#1325 runtime allocation check `0e86d844` and the echo#1355
