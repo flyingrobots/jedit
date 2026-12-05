@@ -1076,7 +1076,7 @@ Pins: Echo main `2801f9d9`, Ambyte `bdf320bb`, and the package
 `tests/fixtures/replace-range-candidate/executable-operation-package.cbor`
 (sha256 `b8315f0c…`), the same pins as #438. Since #460 the pins are Echo
 main `0c25cd73`, Ambyte `4805882c` and package sha256 `5f6e137c…`; since
-#473, Echo main `6c02bc5e`, Ambyte `1f46a521` and package sha256 `5d1bacbd…`.
+#473, Echo main `6c02bc5e`, Ambyte `1f46a521` and package sha256 `5d1bacbd…`; since #475, Echo main `d1701c13` with the same Ambyte and package.
 
 Result: all 40 rows match the current checks (6 committed, 34 obstructed),
 and the test's gap register is empty. Matching these checks does not
