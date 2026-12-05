@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The `echo / no text intrinsic` scan now proves a Rust file test-only when
+  only a `#[path]` attribute declares it and no production text names it
+  (#477). Echo `d1701c13` loads `shared_bound_tests.rs` with
+  `#[cfg(test)] #[path = "shared_bound_tests.rs"] mod shared_bound_tests;` in
+  its lowerer and verifier, and the scan reported that test code as 14 text
+  names. An ungated `#[path]` still pins the file it names, and a file no
+  declaration names is still scanned.
+
 - ReplaceRange refuses two malformed inputs it accepted (#473). A schedule
   row that no edge row names (an unreferenced Leaf row, for example) was never
   validated; every row must now be named, row 0 by occurrence 0 (the Head's)
