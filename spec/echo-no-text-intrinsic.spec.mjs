@@ -169,6 +169,8 @@ test('a path attribute does not hide a file an inline production module loads', 
     ['crates/x/src/lib.rs', `${GENERIC}pub mod r#x;\n#[cfg(test)]\n#[path = "x.rs"]\nmod t;\n`, 'crates/x/src/x.rs'],
     ['crates/x/src/lib.rs', `${GENERIC}macro_rules! m { ($n:ident) => { pub mod $n; } }\nm!(x);\n#[cfg(test)]\n#[path = "x.rs"]\nmod t;\n`,
       'crates/x/src/x.rs'],
+    ['crates/x/src/lib.rs', `${GENERIC}macro_rules! m { ($k:tt) => { pub $k x; } }\nm!(mod);\n#[cfg(test)]\n#[path = "x.rs"]\nmod t;\n`,
+      'crates/x/src/x.rs'],
   ];
   for (const [declarer, source, loaded] of cases) {
     const files = { 'crates/x/Cargo.toml': '', [declarer]: source, [loaded]: rope };
@@ -176,6 +178,17 @@ test('a path attribute does not hide a file an inline production module loads', 
     const { echo, revision } = fixture(files);
     assert.deepEqual(scanEchoRevision(echo, revision).hits.map((hit) => hit.file), [loaded], declarer);
   }
+});
+
+test("a path attribute does not hide a file another crate's included text declares", () => {
+  const { echo, revision } = fixture({
+    'crates/x/Cargo.toml': '',
+    'crates/y/Cargo.toml': '',
+    'crates/y/decl.rs': 'pub mod x;\n',
+    'crates/x/src/lib.rs': `${GENERIC}include!("../../y/decl.rs");\n#[cfg(test)]\n#[path = "x.rs"]\nmod t;\n`,
+    'crates/x/src/x.rs': 'pub fn rope() {}\n',
+  });
+  assert.ok(scanEchoRevision(echo, revision).hits.some((hit) => hit.file === 'crates/x/src/x.rs'));
 });
 
 // #455 review round 1: only a crate root's own tests/, benches/ and examples/
