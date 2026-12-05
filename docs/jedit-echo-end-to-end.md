@@ -353,13 +353,13 @@ At that Echo pin authored-effect Actions could not commit yet
 (flyingrobots/echo#1226, flyingrobots/echo#1227). From Echo `2801f9d9` they
 commit and recover; see the ReplaceRange section below.
 
-Reproduce: `npm run echo:atom-write:prove` (first proven at Echo `1aac89b8f831047137cfc10c0c2dbba7ec8a0b18`; it passes at the current pin, Echo `6c02bc5e036c6396797427d3a6ca3c406d80ae97`).
+Reproduce: `npm run echo:atom-write:prove` (first proven at Echo `1aac89b8f831047137cfc10c0c2dbba7ec8a0b18`; it passes at the current pin, Echo `d1701c135ee8eec577303408483317de3867d9c0`).
 
 ## ReplaceRange through Echo's tick, with recovery
 
 `native/jedit-echo-host/tests/replace_range_tick.rs` runs Jim's compiled
 ReplaceRange as an authored-effect Action through `tick_once`, pinned to Echo
-`6c02bc5e036c6396797427d3a6ca3c406d80ae97` and Ambyte `1f46a521` (#436, repinned by #460 and #473). The
+`d1701c135ee8eec577303408483317de3867d9c0` and Ambyte `1f46a521` (#436, repinned by #460, #473 and #475). The
 package fixture (`tests/fixtures/replace-range-candidate`) is built through
 Echo's provider path from Jim's source. Its program carries an
 `effect_profile` (`ambyte-tariff/3`, constant bound 51,739,957,024 units) and a

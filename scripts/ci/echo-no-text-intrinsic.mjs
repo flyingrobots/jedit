@@ -72,7 +72,7 @@ export function isProductionSource(file, isCrateRoot = DEFAULT_CRATE_ROOT) {
 // marked `#[cfg(test)]`. String literals stay, because an intrinsic is named
 // by a string. Raw strings, chars and lifetimes are recognised well enough to
 // keep brace counting inside test items correct.
-export function productionText(source) {
+export function productionText(source, stripTestItems = true) {
   // UTF-16 code units, the unit of `length`, `slice` and `indexOf`.
   const out = source.split('');
   const blank = (from, to) => {
@@ -102,6 +102,7 @@ export function productionText(source) {
       if (literal > index) { code.push([index, literal]); index = literal; } else index += 1;
     }
   }
+  if (!stripTestItems) return out.join('');
   const inLiteral = (position) => code.some(([from, to]) => position >= from && position < to);
   // Pass 2: `#[cfg(test)]` items.
   const text = out.join('');
@@ -197,6 +198,8 @@ const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const PATH_OR_INCLUDE = /#\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=|\binclude(?:_str|_bytes)?\s*!/;
 // The same, with an argument that is not a plain string literal (`concat!`, `env!`).
 const UNRESOLVED_PATH = /#\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=\s*(?![\s"])|\binclude(?:_str|_bytes)?\s*!\s*[([{]\s*(?![\s"])/;
+// The plain string literal a `path` attribute (not `include!`) names.
+const PATH_ATTRIBUTE_LITERAL = /#\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=\s*"([^"\\\n]+)"/g;
 // The plain string literal a `path` attribute or `include!` names.
 const PATH_LITERAL = /(?:#\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=|\binclude(?:_str|_bytes)?\s*!\s*[([{])\s*"([^"\\\n]+)"/g;
 
@@ -233,6 +236,25 @@ export function pathTargets(namer, text, crateFiles) {
   return targets;
 }
 
+/**
+ * The `.rs` files a `#[path]` attribute anywhere in `namer` names exactly,
+ * resolved against the namer's directory and, for a non-`mod.rs` namer, its
+ * module directory. Unlike `pathTargets` this does not over-approximate,
+ * because it can only prove a file test-only (#477).
+ */
+export function exactPathAttributeTargets(namer, text) {
+  const dir = path.posix.dirname(namer);
+  const stem = path.posix.basename(namer, '.rs');
+  const bases = [dir];
+  if (!['mod', 'lib', 'main'].includes(stem)) bases.push(path.posix.join(dir, stem));
+  const targets = new Set();
+  for (const match of text.matchAll(PATH_ATTRIBUTE_LITERAL)) {
+    if (!match[1].endsWith('.rs')) continue;
+    for (const base of bases) targets.add(path.posix.normalize(path.posix.join(base, match[1])));
+  }
+  return targets;
+}
+
 /** The `.rs` files a Cargo manifest builds as a library, binary or build script (not tests, benches or examples). */
 export function manifestTargets(manifest, text) {
   const targets = [];
@@ -258,10 +280,14 @@ export function manifestTargets(manifest, text) {
  * parent's production text may mention `mod <name>` at all (an ungated or
  * inline declaration) or the file's name, and a parent that does not gate the
  * declaration must itself be test-only. `rootsIn(dir)` lists the Cargo
- * target roots in `dir`, which are parents too. Anything else is not proven, so the
- * file is scanned.
+ * target roots in `dir`, which are parents too. `pathDeclared(file)` also
+ * declares it: true only when a `path` attribute outside comments names the
+ * file and no production text in its crate mentions `mod <name>` (#477).
+ * Production `path` text naming the file pins it.
+ * Anything else is not proven, so the file is scanned.
  */
-export function testOnlyModule(file, read, pinned = () => false, memo = new Map(), rootsIn = () => []) {
+export function testOnlyModule(file, read, pinned = () => false, memo = new Map(), rootsIn = () => [],
+  pathDeclared = () => false) {
   if (!file.endsWith('.rs') || pinned(file)) return false;
   if (memo.has(file)) return memo.get(file);
   memo.set(file, false);
@@ -286,9 +312,10 @@ export function testOnlyModule(file, read, pinned = () => false, memo = new Map(
     if (source === null || !mention.test(source)) continue;
     const production = productionText(source);
     if (production.includes(`${name}.rs`) || production.includes(`${name}/`)) return false;
-    if (mention.test(production) && !testOnlyModule(candidate, read, pinned, memo, rootsIn)) return false;
+    if (mention.test(production) && !testOnlyModule(candidate, read, pinned, memo, rootsIn, pathDeclared)) return false;
     if (declaration.test(source)) declared = true;
   }
+  if (pathDeclared(file)) declared = true;
   memo.set(file, declared);
   return declared;
 }
@@ -332,6 +359,41 @@ export function scanEchoRevision(echoRepository, revision) {
   // by an expression the scan cannot resolve is `opaque`: all of its Rust files
   // are scanned. Each round can only add, so this reaches a fixed point.
   const rootsIn = (dir) => [...targets].filter((file) => path.posix.dirname(file) === (dir || '.'));
+  // Files a `#[cfg(test)]`-gated `#[path]` attribute names: present outside
+  // comments, absent from production text. Such a file counts as declared only
+  // if no production text in its crate mentions `mod <name>` (an inline module,
+  // `mod inner { mod x; }`, can load it where the parent check does not look)
+  // and that production text declares no module the regex cannot read: it
+  // must have no `macro_rules!` or `include!`, and every `mod` keyword must be
+  // followed by a plain identifier and `;` or `{` (so not `mod r#x;`,
+  // `mod $n;` or `mod` passed as a token). Production text here is that of the
+  // crate's files the scan keeps without this proof (a module a gated `mod`
+  // chain proves test-only can only declare test-only children).
+  const pathNamed = new Set();
+  for (const file of rust) {
+    const source = read(file);
+    if (!/\bpath\b/.test(source)) continue;
+    const ungated = exactPathAttributeTargets(file, text(file));
+    for (const target of exactPathAttributeTargets(file, productionText(source, false))) {
+      if (!ungated.has(target)) pathNamed.add(target);
+    }
+  }
+  // `mod.rs` in a path literal is not the keyword; `include_str!` and
+  // `include_bytes!` cannot declare a module.
+  const OPAQUE_MOD = /\bmod\b(?!\.rs\b)(?!\s+[A-Za-z_][A-Za-z0-9_]*\s*[;{])|\bmacro_rules\s*!|\binclude\s*!/;
+  const moduleName = (file) => {
+    const parts = file.split('/');
+    const leaf = parts.pop();
+    return leaf === 'mod.rs' ? parts.pop() : leaf.slice(0, -3);
+  };
+  const pathDeclaredWith = (kept) => (file) => {
+    if (!pathNamed.has(file)) return false;
+    const name = moduleName(file);
+    if (name === undefined || !IDENTIFIER.test(name)) return false;
+    const mention = new RegExp(`(^|[^A-Za-z0-9_])mod\\s+${name}(?![A-Za-z0-9_])`);
+    return !(crateFiles.get(crateOf(file)) ?? []).some((other) => kept(other)
+      && (mention.test(text(other)) || OPAQUE_MOD.test(text(other))));
+  };
   let named = new Set();
   let opaque = new Set();
   let files;
@@ -340,8 +402,11 @@ export function scanEchoRevision(echoRepository, revision) {
     const [currentNamed, currentOpaque] = [named, opaque];
     const pinned = (file) => targets.has(file) || currentNamed.has(file) || /(^|\/)src\/bin\//.test(file)
       || currentOpaque.has(crateOf(file));
-    files = tree.filter((file) => (byPath(file) || currentNamed.has(file) || (file.endsWith('.rs') && currentOpaque.has(crateOf(file))))
-      && !testOnlyModule(file, read, pinned, memo, rootsIn));
+    const candidate = (file) => byPath(file) || currentNamed.has(file) || (file.endsWith('.rs') && currentOpaque.has(crateOf(file)));
+    const keptMemo = new Map();
+    const kept = (file) => candidate(file) && !testOnlyModule(file, read, pinned, keptMemo, rootsIn);
+    const pathDeclared = pathDeclaredWith(kept);
+    files = tree.filter((file) => candidate(file) && !testOnlyModule(file, read, pinned, memo, rootsIn, pathDeclared));
     const nextNamed = new Set();
     const nextOpaque = new Set();
     for (const file of files) {

@@ -140,6 +140,57 @@ test('a test-named file is skipped only when every mod loading it is cfg(test)',
   assert.deepEqual(hits.map((hit) => hit.file).sort(), ['crates/x/src/b/inner_tests.rs', 'crates/x/src/undeclared_tests.rs']);
 });
 
+// #477: Echo loads a test module from a sibling file with a gated `#[path]`
+// (`#[cfg(test)] #[path = "shared_bound_tests.rs"] mod shared_bound_tests;`).
+test('a file loaded only by a gated path attribute is skipped; an ungated or undeclared one is scanned', () => {
+  const rope = 'pub fn rope() {}\n';
+  const { echo, revision } = fixture({
+    'crates/x/src/lib.rs': `${GENERIC}mod ops;\n`,
+    'crates/x/src/ops.rs': `${GENERIC}#[cfg(test)]\n#[path = "gated_tests.rs"]\nmod gated_tests;\n`
+      + '#[path = "open_tests.rs"]\nmod open_tests;\n',
+    'crates/x/src/gated_tests.rs': rope,
+    'crates/x/src/open_tests.rs': rope,
+    'crates/x/src/nested/gated_tests.rs': rope,
+  });
+  const { hits } = scanEchoRevision(echo, revision);
+  assert.deepEqual(hits.map((hit) => hit.file).sort(), ['crates/x/src/nested/gated_tests.rs', 'crates/x/src/open_tests.rs']);
+});
+
+// #478 review: a commented or gated path attribute never hides a file that an
+// inline production module loads.
+test('a path attribute does not hide a file an inline production module loads', () => {
+  const rope = 'pub fn rope() {}\n';
+  const cases = [
+    ['crates/x/src/lib.rs', `${GENERIC}pub mod inner { pub mod x; }\n#[cfg(test)]\n#[path = "inner/x.rs"]\nmod x_test;\n`,
+      'crates/x/src/inner/x.rs'],
+    ['crates/x/src/lib.rs', `${GENERIC}// see #[path = "inner/x.rs"]\npub mod inner { pub mod x; }\n`, 'crates/x/src/inner/x.rs'],
+    ['crates/x/src/a.rs', `${GENERIC}pub mod deep { pub mod x; }\n#[cfg(test)]\n#[path = "deep/x.rs"]\nmod t;\n`,
+      'crates/x/src/a/deep/x.rs'],
+    ['crates/x/src/lib.rs', `${GENERIC}pub mod r#x;\n#[cfg(test)]\n#[path = "x.rs"]\nmod t;\n`, 'crates/x/src/x.rs'],
+    ['crates/x/src/lib.rs', `${GENERIC}macro_rules! m { ($n:ident) => { pub mod $n; } }\nm!(x);\n#[cfg(test)]\n#[path = "x.rs"]\nmod t;\n`,
+      'crates/x/src/x.rs'],
+    ['crates/x/src/lib.rs', `${GENERIC}macro_rules! m { ($k:tt) => { pub $k x; } }\nm!(mod);\n#[cfg(test)]\n#[path = "x.rs"]\nmod t;\n`,
+      'crates/x/src/x.rs'],
+  ];
+  for (const [declarer, source, loaded] of cases) {
+    const files = { 'crates/x/Cargo.toml': '', [declarer]: source, [loaded]: rope };
+    if (declarer !== 'crates/x/src/lib.rs') files['crates/x/src/lib.rs'] = `${GENERIC}mod a;\n`;
+    const { echo, revision } = fixture(files);
+    assert.deepEqual(scanEchoRevision(echo, revision).hits.map((hit) => hit.file), [loaded], declarer);
+  }
+});
+
+test("a path attribute does not hide a file another crate's included text declares", () => {
+  const { echo, revision } = fixture({
+    'crates/x/Cargo.toml': '',
+    'crates/y/Cargo.toml': '',
+    'crates/y/decl.rs': 'pub mod x;\n',
+    'crates/x/src/lib.rs': `${GENERIC}include!("../../y/decl.rs");\n#[cfg(test)]\n#[path = "x.rs"]\nmod t;\n`,
+    'crates/x/src/x.rs': 'pub fn rope() {}\n',
+  });
+  assert.ok(scanEchoRevision(echo, revision).hits.some((hit) => hit.file === 'crates/x/src/x.rs'));
+});
+
 // #455 review round 1: only a crate root's own tests/, benches/ and examples/
 // are test targets; a module folder of that name under src is not.
 test('a test-like folder under src is production', () => {
