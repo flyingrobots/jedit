@@ -363,8 +363,12 @@ export function scanEchoRevision(echoRepository, revision) {
   // comments, absent from production text. Such a file counts as declared only
   // if no production text in its crate mentions `mod <name>` (an inline module,
   // `mod inner { mod x; }`, can load it where the parent check does not look)
-  // and none declares a module the regex cannot read: a raw identifier
-  // (`mod r#x;`) or a macro fragment (`mod $n;`).
+  // and that production text declares no module the regex cannot read: it
+  // must have no `macro_rules!` or `include!`, and every `mod` keyword must be
+  // followed by a plain identifier and `;` or `{` (so not `mod r#x;`,
+  // `mod $n;` or `mod` passed as a token). Production text here is that of the
+  // crate's files the scan keeps without this proof (a module a gated `mod`
+  // chain proves test-only can only declare test-only children).
   const pathNamed = new Set();
   for (const file of rust) {
     const source = read(file);
@@ -374,18 +378,21 @@ export function scanEchoRevision(echoRepository, revision) {
       if (!ungated.has(target)) pathNamed.add(target);
     }
   }
-  const OPAQUE_MOD = /(^|[^A-Za-z0-9_])mod\s+(?![A-Za-z_][A-Za-z0-9_]*\s*[;{])/;
+  // `mod.rs` in a path literal is not the keyword; `include_str!` and
+  // `include_bytes!` cannot declare a module.
+  const OPAQUE_MOD = /\bmod\b(?!\.rs\b)(?!\s+[A-Za-z_][A-Za-z0-9_]*\s*[;{])|\bmacro_rules\s*!|\binclude\s*!/;
   const moduleName = (file) => {
     const parts = file.split('/');
     const leaf = parts.pop();
     return leaf === 'mod.rs' ? parts.pop() : leaf.slice(0, -3);
   };
-  const pathDeclared = (file) => {
+  const pathDeclaredWith = (kept) => (file) => {
     if (!pathNamed.has(file)) return false;
     const name = moduleName(file);
     if (name === undefined || !IDENTIFIER.test(name)) return false;
     const mention = new RegExp(`(^|[^A-Za-z0-9_])mod\\s+${name}(?![A-Za-z0-9_])`);
-    return !(crateFiles.get(crateOf(file)) ?? []).some((other) => mention.test(text(other)) || OPAQUE_MOD.test(text(other)));
+    return !(crateFiles.get(crateOf(file)) ?? []).some((other) => kept(other)
+      && (mention.test(text(other)) || OPAQUE_MOD.test(text(other))));
   };
   let named = new Set();
   let opaque = new Set();
@@ -395,8 +402,11 @@ export function scanEchoRevision(echoRepository, revision) {
     const [currentNamed, currentOpaque] = [named, opaque];
     const pinned = (file) => targets.has(file) || currentNamed.has(file) || /(^|\/)src\/bin\//.test(file)
       || currentOpaque.has(crateOf(file));
-    files = tree.filter((file) => (byPath(file) || currentNamed.has(file) || (file.endsWith('.rs') && currentOpaque.has(crateOf(file))))
-      && !testOnlyModule(file, read, pinned, memo, rootsIn, pathDeclared));
+    const candidate = (file) => byPath(file) || currentNamed.has(file) || (file.endsWith('.rs') && currentOpaque.has(crateOf(file)));
+    const keptMemo = new Map();
+    const kept = (file) => candidate(file) && !testOnlyModule(file, read, pinned, keptMemo, rootsIn);
+    const pathDeclared = pathDeclaredWith(kept);
+    files = tree.filter((file) => candidate(file) && !testOnlyModule(file, read, pinned, memo, rootsIn, pathDeclared));
     const nextNamed = new Set();
     const nextOpaque = new Set();
     for (const file of files) {
