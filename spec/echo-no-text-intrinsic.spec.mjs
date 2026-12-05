@@ -166,6 +166,9 @@ test('a path attribute does not hide a file an inline production module loads', 
     ['crates/x/src/lib.rs', `${GENERIC}// see #[path = "inner/x.rs"]\npub mod inner { pub mod x; }\n`, 'crates/x/src/inner/x.rs'],
     ['crates/x/src/a.rs', `${GENERIC}pub mod deep { pub mod x; }\n#[cfg(test)]\n#[path = "deep/x.rs"]\nmod t;\n`,
       'crates/x/src/a/deep/x.rs'],
+    ['crates/x/src/lib.rs', `${GENERIC}pub mod r#x;\n#[cfg(test)]\n#[path = "x.rs"]\nmod t;\n`, 'crates/x/src/x.rs'],
+    ['crates/x/src/lib.rs', `${GENERIC}macro_rules! m { ($n:ident) => { pub mod $n; } }\nm!(x);\n#[cfg(test)]\n#[path = "x.rs"]\nmod t;\n`,
+      'crates/x/src/x.rs'],
   ];
   for (const [declarer, source, loaded] of cases) {
     const files = { 'crates/x/Cargo.toml': '', [declarer]: source, [loaded]: rope };
