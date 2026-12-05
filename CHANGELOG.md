@@ -12,8 +12,11 @@
   flat-cut package (executable subject `4633b590` to `fc696d1a`). The
   effect-bound ReplaceRange package rebuilt from the committed application is
   byte-identical (sha256 `5d1bacbd`, U 51,739,957,024). Its static bound falls
-  to 62,448,675 steps and 140,027,481 bytes (was 62,456,867 and 140,247,641),
-  the figure Echo records for these sources (echo#1355).
+  to 62,448,675 steps and 140,027,481 bytes (was 62,456,867 and 140,247,641)
+  because the lowerer and verifier promoted in `d0a6e1cd` (echo#1331/#1332,
+  after the echo#1326 ruling that a branch arm's statement result costs no
+  cell) price the same program lower; the figure equals the one Echo's
+  cross-check records for these sources (echo#1355).
   The tick charges are unchanged: the runtime meters the same package.
 
 - ReplaceRange refuses two malformed inputs it accepted (#473). A schedule
