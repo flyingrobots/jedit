@@ -33,22 +33,22 @@
     "cliVersion": "0.11.0-alpha.1"
   },
   "echo": {
-    "commit": "6c02bc5e036c6396797427d3a6ca3c406d80ae97",
+    "commit": "d1701c135ee8eec577303408483317de3867d9c0",
     "provider": {
       "coordinate": "echo.edict-provider@1",
-      "digest": "sha256:35bed8f5f6e2b402650e6744fc09d3004817d1d69e85aacdec502c2d1eb4b9e8",
-      "manifestSha256": "de69ab29841434be6e77bd7a09b931e3833e118b93ac70c2fb6fc282cc40fdb2",
+      "digest": "sha256:ba3937dc44fcf561d5cb5aa1eff1ed006806708a7387e7b2816880ede48583fb",
+      "manifestSha256": "a3872fde001c575c9f118999cb636a8941e7e6e088cda175f1c3f2069ef940e6",
       "targetProfile": {
         "coordinate": "echo.dpo@1",
         "digest": "sha256:2e2494121aecf5e6a2d920f5fb85408825d394765fad41484c416397c920fb04"
       },
       "lowerer": {
         "coordinate": "echo.dpo.lowerer/component@1",
-        "sha256": "343a12821ba8372445221270b0814f0a7dfbbce04486222ed300854037d78687"
+        "sha256": "4559a84f5e003ef1b3eae1452869a7cd41f03e8115a30e7049dc325aa2103e2e"
       },
       "verifier": {
         "coordinate": "echo.dpo.verifier/component@1",
-        "sha256": "2e14dd12c8619ba0e8d996369a76527b435509b2f2b98d43a965faa6d68114bd",
+        "sha256": "6be2887f08628e076491bf0b925dd0b51540844cc2d0b0700fcca6d9638855fc",
         "contract": {
           "coordinate": "echo.dpo.verifier/v1",
           "digest": "sha256:ca96b190728de3d668072ec1bd37d24e5197e7bd9bd54f70966d8c566b9b67f2"

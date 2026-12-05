@@ -10,6 +10,23 @@
   names. An ungated `#[path]` still pins the file it names, and a file no
   declaration names is still scanned.
 
+- Jedit is relocked to Echo main `d1701c13` (#475): the batched promotion
+  `d0a6e1cd` (echo#1327 arm-payload schema check, echo#1331/#1332 shared byte
+  bound), the echo#1325 runtime allocation check `0e86d844` and the echo#1355
+  cross-check refresh. Ambyte stays at `1f46a521`, the commit Echo pins.
+  `scripts/deps/echo-edict-relock.mjs` moves every pin: the promoted provider
+  package (`35bed8f5` to `ba3937dc`) moves the `jedit.text@1` lawpack digest
+  (`2dd5a0ab` to `90913770`), the v1 oracle (`393dfdf8` to `319f22f4`) and the
+  flat-cut package (executable subject `4633b590` to `fc696d1a`). The
+  effect-bound ReplaceRange package rebuilt from the committed application is
+  byte-identical (sha256 `5d1bacbd`, U 51,739,957,024). Its static bound falls
+  to 62,448,675 steps and 140,027,481 bytes (was 62,456,867 and 140,247,641)
+  because the lowerer and verifier promoted in `d0a6e1cd` (echo#1331/#1332,
+  after the echo#1326 ruling that a branch arm's statement result costs no
+  cell) price the same program lower; the figure equals the one Echo's
+  cross-check records for these sources (echo#1355).
+  The tick charges are unchanged: the runtime meters the same package.
+
 - ReplaceRange refuses two malformed inputs it accepted (#473). A schedule
   row that no edge row names (an unreferenced Leaf row, for example) was never
   validated; every row must now be named, row 0 by occurrence 0 (the Head's)
