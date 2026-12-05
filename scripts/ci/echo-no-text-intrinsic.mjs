@@ -197,6 +197,8 @@ const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const PATH_OR_INCLUDE = /#\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=|\binclude(?:_str|_bytes)?\s*!/;
 // The same, with an argument that is not a plain string literal (`concat!`, `env!`).
 const UNRESOLVED_PATH = /#\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=\s*(?![\s"])|\binclude(?:_str|_bytes)?\s*!\s*[([{]\s*(?![\s"])/;
+// The plain string literal a `path` attribute (not `include!`) names.
+const PATH_ATTRIBUTE_LITERAL = /#\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=\s*"([^"\\\n]+)"/g;
 // The plain string literal a `path` attribute or `include!` names.
 const PATH_LITERAL = /(?:#\s*\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=|\binclude(?:_str|_bytes)?\s*!\s*[([{])\s*"([^"\\\n]+)"/g;
 
@@ -233,6 +235,25 @@ export function pathTargets(namer, text, crateFiles) {
   return targets;
 }
 
+/**
+ * The `.rs` files a `#[path]` attribute anywhere in `namer` names exactly,
+ * resolved against the namer's directory and, for a non-`mod.rs` namer, its
+ * module directory. Unlike `pathTargets` this does not over-approximate,
+ * because it can only prove a file test-only (#477).
+ */
+export function exactPathAttributeTargets(namer, text) {
+  const dir = path.posix.dirname(namer);
+  const stem = path.posix.basename(namer, '.rs');
+  const bases = [dir];
+  if (!['mod', 'lib', 'main'].includes(stem)) bases.push(path.posix.join(dir, stem));
+  const targets = new Set();
+  for (const match of text.matchAll(PATH_ATTRIBUTE_LITERAL)) {
+    if (!match[1].endsWith('.rs')) continue;
+    for (const base of bases) targets.add(path.posix.normalize(path.posix.join(base, match[1])));
+  }
+  return targets;
+}
+
 /** The `.rs` files a Cargo manifest builds as a library, binary or build script (not tests, benches or examples). */
 export function manifestTargets(manifest, text) {
   const targets = [];
@@ -258,10 +279,13 @@ export function manifestTargets(manifest, text) {
  * parent's production text may mention `mod <name>` at all (an ungated or
  * inline declaration) or the file's name, and a parent that does not gate the
  * declaration must itself be test-only. `rootsIn(dir)` lists the Cargo
- * target roots in `dir`, which are parents too. Anything else is not proven, so the
- * file is scanned.
+ * target roots in `dir`, which are parents too. A `path` attribute that
+ * names the file exactly (`pathDeclared(file)`) also declares it: production
+ * text naming it pins the file, so a remaining one is test-only (#477).
+ * Anything else is not proven, so the file is scanned.
  */
-export function testOnlyModule(file, read, pinned = () => false, memo = new Map(), rootsIn = () => []) {
+export function testOnlyModule(file, read, pinned = () => false, memo = new Map(), rootsIn = () => [],
+  pathDeclared = () => false) {
   if (!file.endsWith('.rs') || pinned(file)) return false;
   if (memo.has(file)) return memo.get(file);
   memo.set(file, false);
@@ -286,9 +310,10 @@ export function testOnlyModule(file, read, pinned = () => false, memo = new Map(
     if (source === null || !mention.test(source)) continue;
     const production = productionText(source);
     if (production.includes(`${name}.rs`) || production.includes(`${name}/`)) return false;
-    if (mention.test(production) && !testOnlyModule(candidate, read, pinned, memo, rootsIn)) return false;
+    if (mention.test(production) && !testOnlyModule(candidate, read, pinned, memo, rootsIn, pathDeclared)) return false;
     if (declaration.test(source)) declared = true;
   }
+  if (pathDeclared(file)) declared = true;
   memo.set(file, declared);
   return declared;
 }
@@ -332,6 +357,13 @@ export function scanEchoRevision(echoRepository, revision) {
   // by an expression the scan cannot resolve is `opaque`: all of its Rust files
   // are scanned. Each round can only add, so this reaches a fixed point.
   const rootsIn = (dir) => [...targets].filter((file) => path.posix.dirname(file) === (dir || '.'));
+  // Files any `#[path]` attribute names, gated or not; production ones are pinned below.
+  const pathNamed = new Set();
+  for (const file of rust) {
+    const source = read(file);
+    if (/\bpath\b/.test(source)) for (const target of exactPathAttributeTargets(file, source)) pathNamed.add(target);
+  }
+  const pathDeclared = (file) => pathNamed.has(file);
   let named = new Set();
   let opaque = new Set();
   let files;
@@ -341,7 +373,7 @@ export function scanEchoRevision(echoRepository, revision) {
     const pinned = (file) => targets.has(file) || currentNamed.has(file) || /(^|\/)src\/bin\//.test(file)
       || currentOpaque.has(crateOf(file));
     files = tree.filter((file) => (byPath(file) || currentNamed.has(file) || (file.endsWith('.rs') && currentOpaque.has(crateOf(file))))
-      && !testOnlyModule(file, read, pinned, memo, rootsIn));
+      && !testOnlyModule(file, read, pinned, memo, rootsIn, pathDeclared));
     const nextNamed = new Set();
     const nextOpaque = new Set();
     for (const file of files) {
